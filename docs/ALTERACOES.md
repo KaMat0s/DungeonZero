@@ -1,0 +1,242 @@
+# Relatório de alterações — 0.6.0 → 0.6.1 (fidelidade visual do Santuário)
+
+Pedido: refazer a arte com fidelidade às imagens oficiais.
+
+| Antes (0.6.0) | Agora (0.6.1) | Motivo |
+|---|---|---|
+| Cenário, mercadores e dragão desenhados à mão em pixel art (bustos de ~28 px) | Derivados das imagens oficiais: o Santuário é a imagem reduzida para a grade do jogo e recortada em 35 camadas; mercadores e dragão são recortes dela; retratos vêm das imagens individuais | fidelidade visual |
+| Layout com lojas no alto e salão nas linhas 7–18; portas embaixo ou nas laterais | Layout da imagem: lojas e balcões nas linhas 0–13, salão nas linhas 14–17, **porta só embaixo** (escadaria) | composição da imagem |
+| Santuário à esquerda/direita quando não havia espaço acima | Sempre acima; sem espaço, o andar é sorteado de novo (determinístico) | entrada única pela escadaria |
+| Gestos: cruzar braços, examinar, afiar; inclinar, apresentar, mexer; virar páginas, tecer, óculos | Piscar, inclinar a cabeça, acenar (Chloe); piscar, inclinar, erguer a sobrancelha (Luke); piscar, inclinar, reflexo nos óculos (Chrys) | só o que dá para animar a partir da pose oficial sem redesenhar os personagens |
+| Retrato = sprite do Santuário ampliado 5× | Retrato das imagens individuais ampliado 2×, com piscada e fala | detalhe dos rostos |
+| Escuridão ambiente igual à das masmorras | Mais leve no Santuário (`Palette.SANCTUARY_DARKNESS`) | a luz já está pintada na arte |
+
+## Adicionado
+- `tools/art/reference/` (as 4 imagens oficiais), `refscene.py`, `pixelize.py`, `sanctuary_ref.py`,
+  `merchants_ref.py`.
+- `LightingRenderer.render(..., darkness)`; `ShopPanel.portraitKey`.
+- `docs/santuario-comparacao.png` (imagem oficial × captura do jogo).
+
+## Removido
+- `tools/art/sanctuary.py`, `npcs.py`, `komodo.py`, `pixelfont.py` e os PNGs desenhados à mão do Santuário
+  (pastas `shops/`, antigas `environment/`, `npcs/`, `pets/`).
+
+## Compatibilidade
+- Mesma seed: os andares com o Santuário podem mudar em relação à 0.6.0 quando antes ele ficava na lateral.
+- Saves: o jogo não tem saves; nada a migrar.
+
+---
+
+# Relatório de alterações — 0.5.0 → 0.6.0 (Santuário dos Três Mercadores)
+
+## Comportamento alterado
+| Antes (0.5.0) | Agora | Motivo |
+|---|---|---|
+| 5–7 salas por andar | 5–7 salas **+ o Santuário** em todos os andares; a mesma seed gera andares diferentes dos da 0.5.0 | expansão (Safe Zone em todos os andares) |
+| Armas só davam bônus de ataque | Cada arma tem categoria, recarga, alcance, área, alvos e repulsão; a espada inicial mantém o golpe antigo | catálogo da Chloe |
+| Espada de Ferro +5, Lâmina do Abismo +20 | +7 e +24 (catálogo da Chloe) | documento da expansão |
+| Raridade "Épica" e "Consumível" | "Lendária"; poções têm raridade real; cada raridade tem símbolo (losangos) | documento da expansão |
+| Poção pequena "Poção pequena" | "Poção de Cura Menor" (25); Média e Grande seguem só em baús | catálogo do Luke |
+| Ouro era só pontuação | Ouro disponível, coletado, vendas e gasto separados; compras e vendas | economia |
+| Duração das frequências = base + segundos | (base + segundos) × (1 + poção + encantamento), teto de 2× | limites globais |
+| Fechar telas soltava todas as teclas | Teclas presas ficam suprimidas até serem soltas (`suppressHeld`) | bug encontrado pelo N07 |
+| Luzes como gradientes a cada quadro | Gradientes em cache | desempenho do Santuário |
+| Tela de fim só com a IA | [I] alterna IA e comércio | estatísticas da expansão |
+
+## Adicionado
+- **shop** (novo pacote): `ShopSystem`, `ShopInventory`, `ShopItem`, `ShopTransaction`, `StockGenerator`,
+  `StockRule`, `FloorStock`, `PriceCalculator`, `ShopConfig`, `MerchantId`, `TradeStatistics`.
+- **items:** `Wallet`, `Consumable`, `BuffPotion`, `BuffType`, `WeaponCategory`, `HitboxShape`, `WeaponEffect`;
+  preço base em todo `Item`; 10 armas e 10 poções novas no catálogo.
+- **entities:** `PlayerBuffs`; `npc/Merchant`, `npc/MerchantProfile`; `pets/KomodoDragon`, `PetState`,
+  `PetInteraction`.
+- **dungeon:** `RoomType.SAFE_ZONE`, `Tile.BLOCKED`, `Decoration` (camadas), `SanctuaryLayout`, `SafeZoneGenerator`.
+- **combat:** `ResonanceModifier` (9), `ResonanceEnchantment` (4), `ResonanceLoadout`, `ResonanceWeavingSystem`,
+  `WeavingLimits`; `Attack` com áreas por categoria; `ResonanceAbilities` com modificações, ondas do Colapso
+  Ecoante e atração do Gravitacional; habilidade preparada guarda a modificação.
+- **systems:** `InteractionSystem`, `DialogueSystem` (todas as falas do documento + algumas de venda), mouse no
+  `InputHandler`, 6 sons sintetizados novos.
+- **core:** `MerchantController`; estados `SHOP` e `DIALOGUE`.
+- **ui:** `ShopPanel`, `ShopLayout`, `ShopScreen`, `MerchantSessionView`, `CommerceReportPanel`; HUD de efeitos;
+  modificação ativa no painel da Ressonância.
+- **assets:** 122 PNGs em `src/main/resources/assets/` + `index.txt`; gerador em `tools/art/`.
+- **docs:** `MERCHANTS_DESIGN.md`; capturas `santuario.png`, `loja-chloe.png`, `loja-luke.png`, `tecelagem.png`,
+  `komodo.png`, `santuario-efeitos.png`.
+- **Testes:** 83 novos (S, E, W, P, C, N, SI).
+
+## Removido
+- Nada do jogo base. A tabela de armas antiga foi substituída pelo catálogo da Chloe (a Espada amaldiçoada continua
+  existindo, só em baús).
+
+---
+
+# Relatório de alterações — 0.4.0 → 0.5.0 (M3: itens e inventário)
+
+## Comportamento alterado
+| Antes (0.4.0) | Agora | Motivo |
+|---|---|---|
+| Ataque, defesa e vida máxima fixos | Valores efetivos = base + equipamentos (golpes, habilidades e dano recebido) | RF12/RF13, T08 |
+| Salas intermediárias só de combate | 1 sala de tesouro por andar (baú); sala especial com fonte de cura em andares com 6–7 salas e no 5º | seção 2.4/2.5 da especificação |
+| Inimigos deixavam só ouro | Também 12% de poção e 3% de equipamento | "coletar ouro, poções e equipamentos" |
+| E só usava a escadaria | E também abre baús e bebe da fonte; dica "[E] …" sobre o herói | RF10 |
+| I reservado | I abre o inventário (mundo congelado); R bebe poção; X descarta | seções 6.2 e 6.3 |
+| Dicas do tutorial em y = 62 | y = 88, abaixo do novo painel de poções | evitar sobreposição |
+| Barra das frequências com duração fixa | Considera o bônus de duração dos equipamentos | acessórios |
+
+## Adicionado
+- **items** (novo pacote, sem dependências):
+  - modelo: `Item`, `Equipment`, `Weapon`, `Armor`, `Accessory`, `Potion`;
+  - inventário: `ItemStack`, `Inventory` (12 espaços, pilhas de 5, 3 espaços de equipamento);
+  - mundo: `Chest`, `ItemCatalog` (tabela 3.4 + acessórios), `LootTable` (raridade por andar);
+  - tipos: `Rarity`, `ItemCategory`, `EquipmentSlot`, `ResonanceBonus`.
+- **entities:** `ItemDrop` (item no chão); `Player` com `Inventory`, `heal`, atributos base e efetivos.
+- **dungeon:** `Fountain`; símbolos de layout `C` (baú) e `F` (fonte), sólidos; layouts `TREASURE_VAULT` e
+  `SPECIAL_SHRINE`; o gerador cria as salas de tesouro e especiais e enche os baús.
+- **systems:**
+  - `ItemSystem`: coleta, baús, fonte, poções (recarga de 0,5 s; só consome se curar), equipar, desequipar e
+    descartar;
+  - ações `INVENTORY` (I), `USE_POTION` (R) e `DISCARD` (X);
+  - textos flutuantes de cura e de item;
+  - dica de tutorial sobre itens.
+- **combat:**
+  - habilidades com o ataque efetivo e o bônus de dano dos acessórios (`ResonanceAbilities.abilityPower`);
+  - bônus de duração das frequências (`ResonanceSystem.setFrequencyBonus`);
+  - Véu Glacial com duração extra;
+  - estatísticas de itens coletados, poções usadas e baús abertos.
+- **ai:** `AISystem.onPotionUsed()` (observação visível, para o perfil "cura").
+- **core:**
+  - `InventoryController` (navegação e ações da tela) e `ItemEventHandler` (retorno visual, estatísticas e IA);
+  - o `GameManager` passa a ter o estado INVENTORY funcional e o equipamento inicial.
+- **ui:**
+  - `InventoryScreen` (grade, equipados, atributos com prévia, descrição e ações);
+  - painel de poções no HUD e dica de interação;
+  - baús, fonte e itens no chão com brilho da raridade;
+  - cores de raridade.
+- **sprites:** 16 itens, baú aberto/fechado, fonte cheia/seca (`ItemSpriteData`).
+- **testes:** I01–I31, incluindo T07, T08 e T09 da especificação.
+
+## Sem alteração
+- Valores das tabelas 3.2–3.5 da especificação e do documento da Ressonância.
+- Janelas de esquiva perfeita, bloqueio e sequência de golpes.
+- Toda a IA da 0.4.0: os 51 testes continuam aprovados.
+
+---
+
+# Relatório de alterações — 0.3.0 → 0.4.0 (IA adaptativa)
+
+## Comportamento alterado
+| Antes (0.3.0) | Agora | Motivo |
+|---|---|---|
+| `systems/EnemyAISystem` + `Pathfinder` (BFS): perseguir, golpear e mirar | Pacote `ai` (observação, memórias, Utility AI, estados, A*, coordenação, aprendizado) | documento da IA adaptativa |
+| Inimigo via o jogador em qualquer direção dentro do alcance | Campo de visão de 140° antes do alerta, giro com velocidade limitada, reação de 0,20 s | percepção e justiça |
+| Todos atacavam ao mesmo tempo | No máx. 2 golpes corpo a corpo simultâneos (3 a partir do 4º andar com 5+ inimigos) | coordenação |
+| Golpe sempre com o mesmo aviso | Aviso variável, nunca abaixo de 0,30 s; golpe pesado e finta (Skeleton) | adaptação sem trapaça |
+| Flecha mirava a posição atual | Mira normal ou antecipada (máx. 64 px), sempre reta | previsão limitada |
+| 5º andar sem chefe | Arena do Dungeon Keeper (sala mais distante), 3 fases, vitória | requisito do documento |
+| Colapso Titânico só repelia | Também atordoa por 0,3 s os inimigos não imunes (interrompe preparação e guarda) | reação de combate |
+| Game Over só com estatísticas | + "O que a masmorra aprendeu sobre você" (dados reais); nova tela de **Vitória** | relatório |
+| F3 com FPS/colisões | + painel da IA; **F4** (com F3) mostra visão, rotas e última posição | diagnóstico |
+| HUD aparecia sob as telas finais | HUD oculto em Game Over e Vitória | legibilidade |
+
+## Adicionado
+- **ai** (novo pacote):
+  - `core` — `AIConfig`, `AIState`, `Strategy`, `Personality`, `CombatRole`, `AIStatistics`;
+  - `behavior` — `PlayerBehaviorTracker`, `PlayerBehaviorProfile`, `PatternDetector`, `BehaviorEvent`,
+    `ActionToken`, `BehaviorPattern`, `PlayerSample`, `PlayStyle`;
+  - `memory` — `EnemyMemory`, `DungeonMemory`, `StrategyHistory`;
+  - `decision` — `UtilityEvaluator`, `AdaptiveWeightSystem`, `AIContext`, `AIDecision`;
+  - `perception` — `PerceptionSystem`;
+  - `navigation` — `NavigationSystem` (A*), `NavigationPath`;
+  - `coordination` — `AttackReservationSystem`, `EnemyCoordinator`;
+  - `control` — `AIController`, `EnemyBehavior`, `AIWorld`, `AIEvents`;
+  - `enemies` — `SlimeAI`, `SkeletonAI`, `GoblinArcherAI`, `DungeonKeeperAI`, `BaseBehavior`;
+  - raiz — `AISystem` (fachada), `AINotices`, `AIReport`.
+- **entities:**
+  - `DungeonKeeper` (HP 350, ataque 15, defesa 2, lentidão máx. 20%, imune a repulsão);
+  - `Enemy` ganhou tipos de golpe (normal, pesado, finta, área), guarda frontal, atordoamento, ataque por
+    contato (investida) e orientação;
+  - `Projectile` ganhou dono.
+- **dungeon:** `RoomLayouts.BOSS_ARENA`, `RoomType.isHostile()`, `Floor.getBossRoom()`; o gerador cria a arena no 5º andar.
+- **combat:**
+  - `AttackOutcome.MISSED`;
+  - `CombatListener.onEnemyAttackResolved` / `onEnemyGuarded` (resultado de cada ataque inimigo, para o
+    aprendizado);
+  - guarda inimiga no `CombatSystem`;
+  - `DodgeSystem.wouldHit(Shape)`.
+- **systems:** `SoundSystem` (sons **originais sintetizados**: mudança de fase do Guardião e aviso da IA; silencioso
+  sem saída de áudio); `MessageSystem.Tone.AI`; ação `TOGGLE_AI_OVERLAY` (F4).
+- **ui:** `AIIndicatorRenderer` (avisos e ícones), `AIDebugOverlay`, `AIReportPanel`, `VictoryScreen`; o
+  `WorldRenderer` usa o tamanho real do sprite (Guardião de 48 px).
+- **sprites:** Guardião (2 quadros + conjuração) e ícones "?", olho e guarda.
+- **docs:** `AI_DESIGN.md`, `DESEMPENHO.md` e capturas do Guardião, diagnóstico, vitória e Game Over.
+- **testes:** AI01–AI50 (+ complemento), R26 com o chefe real, som; `AIBenchmark` (medição, fora da suíte).
+
+## Removido
+- `systems/EnemyAISystem`, `systems/Pathfinder` e `EnemyAISystemTest`: substituídos pelo pacote `ai`. Os
+  comportamentos testados (parede bloqueia a visão, contornar obstáculos, arqueiro mantém distância e mira) agora
+  estão em AI19–AI24.
+
+## Sem alteração
+- Todos os valores do documento da Ressonância, as janelas de esquiva perfeita e bloqueio, o dano das habilidades
+  e os atributos dos inimigos.
+- A adaptação **nunca** altera vida, dano, velocidade, defesa, alcance ou intervalos (AI38).
+
+---
+
+# Relatório de alterações — 0.2.0 (M2) → 0.3.0 (M2b)
+
+## Comportamento alterado
+| Antes (M2) | Agora | Motivo |
+|---|---|---|
+| Slime e Skeleton causavam dano por contato contínuo | Golpe anunciado ("!" + preparação de 0,45 s / 0,35 s), com id único | permitir esquiva perfeita e bloqueio verificáveis (seções 4.2 e 4.3) |
+| Projéteis sem identidade | Cada flecha tem id; ao ser esquivada, segue voando "resolvida" | R36 (uma flecha gera no máximo um evento) |
+| `GameManager` tratava entrada e eventos | `PlayerController` (entrada) + `CombatEventHandler` (eventos) | não concentrar responsabilidades |
+| Contagem de inimigos no `GameManager` | `CombatStatistics` (por partida) | estatísticas de Ressonância |
+| JAR `dungeon-zero.jar` | `DungeonZero.jar` | requisito 10.2 |
+| ESC sem função | Pausa com instruções; perder o foco da janela também pausa | R18 e controles |
+| Avisos e depuração no canto inferior esquerdo | Avisos acima do painel de Ressonância; depuração no canto inferior direito | o painel de Ressonância ocupa o canto inferior esquerdo |
+
+## Adicionado
+- **combat:** `DodgeSystem`, `BlockSystem`, `IncomingAttack`, `AttackOutcome`, `CombatAction`,
+  `CombatActionTracker`, `ResonanceType`, `ResonanceCombination`, `ResonanceConfig`, `ResonanceState`,
+  `ResonanceSystem`, `ResonanceListener`, `ResonanceAbilities`, `CombatStatistics`.
+- **systems:** `ParticleSystem`, `AreaEffectSystem`, `StatusEffectSystem`, `TutorialSystem`. `EffectSystem`
+  passou a ter efeitos com forma e tremor de tela; `MessageSystem` ganhou um canal de faixa.
+- **entities:**
+  - `Player`: estados de esquiva e de bloqueio, dano bloqueado e golpe especial;
+  - `Enemy`: golpe anunciado, lentidão sem acúmulo, defesa, resistência a lentidão e imunidade a repulsão,
+    gerador de ids de ataque.
+- **ui:** `ResonanceHUD`, `TutorialOverlay`, `PauseScreen`, `EffectRenderer`, `HUDColors`; `GameOverScreen` com
+  estatísticas; `WorldRenderer` com arco de bloqueio, aura da habilidade, "!" e ícone de lentidão.
+- **core:** `PlayerController`, `CombatEventHandler`, `WindowIcons`; modo `--smoke-test` em `Main`/`Game`.
+- **Assets:** símbolos das 3 frequências (chama, chevrons, escudo), "!", gelo, runa, silhuetas da esquiva; ícone
+  original em PNG (16/32/64/256) e ICO (16–256).
+- **Distribuição:** `scripts/*.bat` (CRLF), `.github/workflows/windows-release.yml`, `packaging/LEIA-ME.txt`,
+  `.gitattributes`.
+- **Testes:** `ResonanceSystemTest`, `DodgeBlockTest`, `ResonanceAbilitiesTest`, `ResonanceIntegrationTest`,
+  `CombatTestSupport`, `WindowIconsTest`, `MainTest`; `CombatSystemTest` reescrito (102 → 167 testes).
+
+## Parâmetros
+Nenhum valor numérico do documento foi alterado. Valores novos, definidos para a implementação:
+
+| Parâmetro | Valor |
+|---|---|
+| Preparação do golpe do Slime / Skeleton | 0,45 s / 0,35 s |
+| Alcance do golpe do Slime / Skeleton | 10 px / 16 px |
+| Alcance / largura da Ruptura | 120 px / 28 px |
+| Repulsão do Colapso | 40 px |
+| Recuo do bloqueio | 6 px |
+| Limite de partículas | 700 |
+
+## Decisões de regra (ambiguidades do documento)
+1. **Golpe no vazio** não gera progresso e não zera a sequência da Fúria. Só zeram o intervalo de 2 s e o dano
+   não bloqueado (texto da seção 3.2).
+2. **Com habilidade preparada**, nenhuma frequência é gerada e o progresso de golpes e bloqueios é zerado.
+3. **"Teria atingido"** (esquiva perfeita) considera a posição de onde a esquiva começou, durante a
+   invulnerabilidade. Sem isso, a esquiva tira o jogador do alcance antes do golpe e a perfeição seria quase
+   impossível.
+4. **Bloqueio** reduz 70% do dano, mas não concede invulnerabilidade pós-dano. Vários inimigos ainda desgastam a
+   defesa, o que impede que o bloqueio seja invencível.
+5. **Áreas do Véu** pertencem à sala: somem ao trocar de sala. Frequências e habilidade continuam com o jogador.
+6. **Tutorial:** dicas uma vez por sessão, apenas no 1º andar.
+7. **"Combinação mais utilizada":** conta os usos. Em empate, vale a ordem Ruptura → Véu → Colapso.

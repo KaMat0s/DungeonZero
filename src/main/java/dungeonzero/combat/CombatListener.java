@@ -1,0 +1,31 @@
+package dungeonzero.combat;
+
+import dungeonzero.entities.Enemy;
+
+/**
+ * Recebe os eventos de combate (Ressonância, efeitos visuais, mensagens e estatísticas).
+ */
+public interface CombatListener {
+
+    /** Golpe comum que causou dano pela primeira vez (uma vez por golpe, mesmo atingindo vários inimigos). */
+    void onValidPlayerAttack();
+
+    void onEnemyDamaged(Enemy enemy, int damage);
+
+    void onEnemyKilled(Enemy enemy);
+
+    /** Dano sofrido sem bloqueio. */
+    void onPlayerDamaged(int damage, double x, double y);
+
+    /** Ataque bloqueado; {@code damage} é o dano residual após a redução. */
+    void onAttackBlocked(long attackId, int damage, double x, double y);
+
+    /** Esquiva perfeita (uma por esquiva); {@code special} indica a esquiva que disparou uma habilidade. */
+    void onPerfectDodge(boolean special, double x, double y);
+
+    /** Resultado de um ataque inimigo (golpe, investida ou projétil com dono). Um evento por ataque. */
+    void onEnemyAttackResolved(Enemy enemy, AttackOutcome outcome);
+
+    /** Golpe do jogador reduzido pela guarda frontal de um inimigo. */
+    void onEnemyGuarded(Enemy enemy, int damage);
+}

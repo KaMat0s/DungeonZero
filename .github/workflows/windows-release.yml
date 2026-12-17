@@ -1,0 +1,114 @@
+# Dungeon Zero - distribuição Windows
+# Compila e testa com Maven (D01/D02), gera o JAR e o valida (D03/D04),
+# gera a versão portátil com runtime Java via jpackage e a valida (D05-D10),
+# gera o instalador opcional (WiX) e publica tudo como artefatos do workflow.
+name: Windows release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: D01/D02 - compilar, testar e gerar o JAR
+        run: mvn -B -ntp clean verify
+
+      - name: D03/D04 - JAR inicia, carrega assets e fecha normalmente
+        run: |
+          $p = Start-Process -FilePath java -ArgumentList '-jar','target\DungeonZero.jar','--smoke-test=5' `
+               -RedirectStandardOutput jar-smoke.txt -Wait -PassThru -NoNewWindow
+          Get-Content jar-smoke.txt
+          if ($p.ExitCode -ne 0) { throw "Teste de fumaça do JAR falhou (código $($p.ExitCode))" }
+
+      - name: Desempenho da IA no Windows (AIBenchmark, sem renderização)
+        run: |
+          java -cp "target\classes;target\test-classes" dungeonzero.ai.AIBenchmark | Tee-Object ai-benchmark.txt
+          if ($LASTEXITCODE -ne 0) { throw "AIBenchmark falhou (código $LASTEXITCODE)" }
+
+      - name: Versão portátil (scripts\package-windows.bat)
+        shell: cmd
+        run: call scripts\package-windows.bat
+
+      - name: D05 - pacote contém runtime Java próprio
+        run: |
+          $root = 'target\dist\DungeonZero'
+          foreach ($item in 'DungeonZero.exe','app\DungeonZero.jar','runtime\bin\java.dll','LEIA-ME.txt') {
+            if (-not (Test-Path (Join-Path $root $item))) { throw "Faltando: $item" }
+          }
+          "Tamanho total: {0:N1} MB" -f ((Get-ChildItem $root -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+
+      - name: D06/D07/D08/D09 - EXE sem Java no PATH, fora do código-fonte, em caminho com espaços
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'Pasta Com Espacos\Dungeon Zero Teste'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item -Recurse -Force 'target\dist\DungeonZero\*' $dest
+          $env:JAVA_HOME = ''
+          $env:PATH = 'C:\Windows\System32;C:\Windows'
+          if (Get-Command java -ErrorAction SilentlyContinue) { throw 'Java ainda está no PATH' }
+          $exe = Join-Path $dest 'DungeonZero.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test=5' -WorkingDirectory $dest -Wait -PassThru
+          "Código de saída do EXE: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "EXE falhou no teste de fumaça (código $($p.ExitCode))" }
+
+      - name: D10 - distribuição sem arquivos de desenvolvimento
+        run: |
+          $bad = Get-ChildItem 'target\dist\DungeonZero' -Recurse |
+                 Where-Object { $_.Name -match '\.(java|class|iml)$' -or $_.Name -in @('pom.xml','src','test-classes','.git') }
+          if ($bad) { $bad | ForEach-Object { $_.FullName }; throw 'Arquivos de desenvolvimento na distribuição' }
+          'Nenhum arquivo de desenvolvimento encontrado.'
+
+      - name: Instalador opcional (WiX 3)
+        id: installer
+        continue-on-error: true
+        shell: cmd
+        run: |
+          choco install wixtoolset --no-progress -y
+          set "PATH=%PATH%;C:\Program Files (x86)\WiX Toolset v3.14\bin;C:\Program Files (x86)\WiX Toolset v3.11\bin"
+          call scripts\package-installer.bat
+
+      - name: Publicar JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: DungeonZero-jar
+          path: target/DungeonZero.jar
+
+      - name: Publicar medição da IA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DungeonZero-ai-benchmark
+          path: ai-benchmark.txt
+
+      - name: Publicar versão portátil
+        uses: actions/upload-artifact@v4
+        with:
+          name: DungeonZero-Windows-x64-Portable
+          path: target/DungeonZero-Windows-x64-Portable.zip
+
+      - name: Publicar instalador
+        if: steps.installer.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DungeonZero-Setup
+          path: target/installer/DungeonZero-Setup.exe

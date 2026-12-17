@@ -1,0 +1,285 @@
+package dungeonzero.core;
+
+import dungeonzero.ai.AISystem;
+import dungeonzero.combat.AttackOutcome;
+import dungeonzero.combat.CombatListener;
+import dungeonzero.combat.CombatStatistics;
+import dungeonzero.combat.ResonanceAbilities;
+import dungeonzero.combat.ResonanceCombination;
+import dungeonzero.combat.ResonanceListener;
+import dungeonzero.combat.ResonanceState;
+import dungeonzero.combat.ResonanceSystem;
+import dungeonzero.combat.ResonanceType;
+import dungeonzero.entities.Enemy;
+import dungeonzero.entities.Player;
+import dungeonzero.systems.EffectSystem;
+import dungeonzero.systems.MessageSystem;
+import dungeonzero.systems.SoundSystem;
+import dungeonzero.systems.ParticleSystem;
+import dungeonzero.systems.TutorialSystem;
+import dungeonzero.utils.Palette;
+
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Traduz eventos de combate e de Ressonância em consequências: progresso da Ressonância, estatísticas,
+ * números flutuantes, partículas, faixas de aviso e dicas do tutorial. Também repassa à IA adaptativa os
+ * eventos reais que ela observa. Não contém regras de combate.
+ */
+final class CombatEventHandler implements CombatListener, ResonanceListener {
+
+    /** Partículas por segundo da aura de cada frequência ativa. */
+    private static final double AURA_RATE = 26;
+
+    private final EffectSystem effects;
+    private final ParticleSystem particles;
+    private final MessageSystem messages;
+    private final TutorialSystem tutorial;
+    private final Supplier<CombatStatistics> statistics;
+    private final Supplier<Player> player;
+    private final IntSupplier floorNumber;
+    private ResonanceSystem resonance;
+    private AISystem ai;
+    private SoundSystem sound = new SoundSystem(false);
+    private double auraAccumulator;
+
+    CombatEventHandler(EffectSystem effects, ParticleSystem particles, MessageSystem messages,
+                       TutorialSystem tutorial, Supplier<CombatStatistics> statistics,
+                       Supplier<Player> player, IntSupplier floorNumber) {
+        this.effects = effects;
+        this.particles = particles;
+        this.messages = messages;
+        this.tutorial = tutorial;
+        this.statistics = statistics;
+        this.player = player;
+        this.floorNumber = floorNumber;
+    }
+
+    /** Ligação feita após a criação do ResonanceSystem (que recebe este objeto como ouvinte). */
+    void attach(ResonanceSystem resonanceSystem) {
+        this.resonance = resonanceSystem;
+    }
+
+    /** Saída dos efeitos sonoros. */
+    void attach(SoundSystem soundSystem) {
+        this.sound = soundSystem;
+    }
+
+    /** Ligação com a IA adaptativa, que passa a receber os eventos de combate. */
+    void attach(AISystem aiSystem) {
+        this.ai = aiSystem;
+    }
+
+    // ---------- CombatListener ----------
+
+    @Override
+    public void onValidPlayerAttack() {
+        statistics.get().recordValidAttack();
+        resonance.onValidAttack();
+        tutorial.trigger(TutorialSystem.Tip.FURY, floorNumber.getAsInt());
+    }
+
+    @Override
+    public void onEnemyDamaged(Enemy enemy, int damage) {
+        ai.onPlayerAttackLanded(enemy);
+        ai.onEnemyDamaged(enemy, damage);
+        effects.spawn(String.valueOf(damage), enemy.getCenterX(), enemy.getY() - 20, EffectSystem.Kind.ENEMY_DAMAGE);
+        particles.burst(enemy.getCenterX(), enemy.getCenterY() - 6, 6, 40, 110, 0.3, 2, Palette.FX_IMPACT, 120);
+    }
+
+    @Override
+    public void onEnemyKilled(Enemy enemy) {
+        statistics.get().recordEnemyDefeated(false);
+        deathBurst(enemy);
+    }
+
+    @Override
+    public void onPlayerDamaged(int damage, double x, double y) {
+        ai.onPlayerDamaged(damage);
+        effects.spawn("-" + damage, x, y - 24, EffectSystem.Kind.PLAYER_DAMAGE);
+        particles.burst(x, y + 4, 8, 40, 120, 0.35, 2, Palette.FX_BLOOD, 160);
+        resonance.onUnblockedDamage();
+    }
+
+    @Override
+    public void onAttackBlocked(long attackId, int damage, double x, double y) {
+        statistics.get().recordBlockedAttack();
+        resonance.onBlock(attackId);
+        ai.onBlockSuccess(attackId);
+        effects.spawnBlockFlash(x, y - 8);
+        effects.spawn(damage > 0 ? "BLOQUEIO -" + damage : "BLOQUEIO", x, y - 30, EffectSystem.Kind.BLOCK);
+        particles.burst(x, y - 8, 12, 60, 160, 0.35, 2, Palette.FX_SILVER, 200);
+        tutorial.trigger(TutorialSystem.Tip.FORTRESS, floorNumber.getAsInt());
+    }
+
+    @Override
+    public void onPerfectDodge(boolean special, double x, double y) {
+        statistics.get().recordPerfectDodge();
+        ai.onPerfectDodge();
+        effects.spawnPerfectFlash(x, y - 8);
+        effects.spawn("PERFEITO", x, y - 34, EffectSystem.Kind.PERFECT);
+        particles.burst(x, y - 8, 16, 50, 150, 0.45, 2, Palette.FX_BLUE, 0);
+        if (!special) {
+            resonance.onPerfectDodge();
+        }
+    }
+
+    @Override
+    public void onEnemyAttackResolved(Enemy enemy, AttackOutcome outcome) {
+        ai.onEnemyAttackResolved(enemy, outcome);
+    }
+
+    @Override
+    public void onEnemyGuarded(Enemy enemy, int damage) {
+        ai.onEnemyGuarded(enemy, damage);
+        double gx = enemy.getCenterX() + enemy.getGuardDirX() * 10;
+        double gy = enemy.getCenterY() + enemy.getGuardDirY() * 10;
+        effects.spawnBlockFlash(gx, gy - 6);
+        effects.spawn(damage > 0 ? "GUARDA " + damage : "GUARDA", enemy.getCenterX(), enemy.getY() - 20,
+                EffectSystem.Kind.BLOCK);
+        particles.burst(gx, gy - 6, 8, 50, 130, 0.3, 2, Palette.FX_SILVER, 160);
+    }
+
+    /** O Guardião mudou de fase: onda de choque, partículas violetas e som (o aviso em texto vem da IA). */
+    void onKeeperPhase(Enemy keeper, int phase) {
+        sound.play(SoundSystem.Sound.KEEPER_PHASE);
+        effects.shake(4, 0.35);
+        effects.spawnShockwave(keeper.getCenterX(), keeper.getCenterY(), 120);
+        particles.burst(keeper.getCenterX(), keeper.getCenterY() - 10, 40, 80, 220, 0.8, 3, Palette.FX_ARCANE, 0);
+    }
+
+    /** Mensagem da IA na faixa de avisos. */
+    void showAINotice(String title, String subtitle, boolean keeper) {
+        messages.showBanner(title, subtitle, MessageSystem.Tone.AI);
+        if (!keeper) {
+            sound.play(SoundSystem.Sound.AI_NOTICE);
+        }
+    }
+
+    // ---------- ResonanceListener ----------
+
+    @Override
+    public void onFrequencyGenerated(ResonanceType type, boolean renewed) {
+        statistics.get().recordGenerated(type);
+        ai.onFrequency(type);
+        messages.showBanner(type.getAwakenMessage(), renewed ? "frequência renovada" : type.getDisplayName(),
+                toneOf(type));
+        Player p = player.get();
+        particles.burst(p.getCenterX(), p.getCenterY() - 10, 22, 60, 170, 0.6, 2, colorOf(type), 0);
+        tutorial.trigger(TutorialSystem.Tip.COMBINE, floorNumber.getAsInt());
+    }
+
+    @Override
+    public void onFrequencyExpired(ResonanceType type) {
+        messages.showBanner("RESSONÂNCIA DISSIPADA", type.getDisplayName(), MessageSystem.Tone.NEUTRAL);
+    }
+
+    @Override
+    public void onCombined(ResonanceCombination combination) {
+        statistics.get().recordCombination();
+        ai.onCombination(combination);
+        messages.showBanner(combination.getPreparedMessage(), "RESSONÂNCIA COMBINADA", MessageSystem.Tone.COMBO);
+        Player p = player.get();
+        particles.burst(p.getCenterX(), p.getCenterY() - 10, 16, 80, 200, 0.7, 3, colorOf(combination.getFirst()), 0);
+        particles.burst(p.getCenterX(), p.getCenterY() - 10, 16, 80, 200, 0.7, 3, colorOf(combination.getSecond()), 0);
+        tutorial.trigger(TutorialSystem.Tip.ABILITY, floorNumber.getAsInt());
+    }
+
+    @Override
+    public void onAbilityExpired(ResonanceCombination combination) {
+        messages.showBanner("RESSONÂNCIA DISSIPADA", combination.getDisplayName(), MessageSystem.Tone.NEUTRAL);
+    }
+
+    @Override
+    public void onAbilityConsumed(ResonanceCombination combination) {
+        statistics.get().recordAbilityUse(combination);
+        ai.onSpecialUsed(combination);
+        messages.showBanner(combination.getDisplayName().toUpperCase(), "habilidade liberada", MessageSystem.Tone.COMBO);
+    }
+
+    // ---------- Resultado das habilidades ----------
+
+    /** Contabiliza e mostra o resultado de uma habilidade de dano (Ruptura ou Colapso). */
+    void onAbilityResult(ResonanceAbilities.Result result) {
+        CombatStatistics stats = statistics.get();
+        stats.recordSpecialDamage(result.damage());
+        for (ResonanceAbilities.Hit hit : result.hits()) {
+            Enemy enemy = hit.enemy();
+            ai.onEnemyDamaged(enemy, hit.damage());
+            effects.spawn(String.valueOf(hit.damage()), enemy.getCenterX(), enemy.getY() - 20,
+                    EffectSystem.Kind.ENEMY_DAMAGE);
+            particles.burst(enemy.getCenterX(), enemy.getCenterY() - 6, 10, 60, 160, 0.4, 2, Palette.FX_IMPACT, 80);
+        }
+        for (Enemy enemy : result.killed()) {
+            stats.recordEnemyDefeated(true);
+            deathBurst(enemy);
+        }
+        if (result.healed() > 0) { // Ruptura Vital: energia carmesim volta ao jogador
+            effects.spawn("+" + result.healed(), result.startX(), result.startY() - 34, EffectSystem.Kind.HEAL);
+            particles.burst(result.startX(), result.startY() - 6, 12, 30, 90, 0.5, 2, Palette.FX_RED, -20);
+        }
+    }
+
+    /** Golpe comum iniciado (estatística da arma mais usada). */
+    void onWeaponSwing(Player player) {
+        dungeonzero.items.Weapon weapon = player.getWeapon();
+        statistics.get().recordWeaponSwing(weapon == null ? "Mãos nuas" : weapon.getName());
+    }
+
+    /** Habilidade disparada (registra a modificação, se houver). */
+    void onModifierUsed(dungeonzero.combat.ResonanceModifier modifier) {
+        if (modifier != null) {
+            statistics.get().recordModifierUse(modifier);
+        }
+    }
+
+    /** Segunda onda do Colapso Ecoante (mesmo local da primeira; não gera frequências). */
+    void onEchoWave(ResonanceAbilities.Result result) {
+        effects.spawnShockwave(result.startX(), result.startY(), 70);
+        particles.burst(result.startX(), result.startY(), 16, 60, 180, 0.5, 2, Palette.FX_SILVER, 40);
+        onAbilityResult(result);
+    }
+
+    /** Aura contínua das frequências ativas e da habilidade preparada. */
+    void updateAmbient(double deltaSeconds, Player p, ResonanceState state) {
+        auraAccumulator += deltaSeconds * AURA_RATE;
+        while (auraAccumulator >= 1) {
+            auraAccumulator -= 1;
+            for (ResonanceType type : state.getActiveTypes()) {
+                switch (type) {
+                    case RED -> particles.rise(p.getCenterX(), p.getCenterY() - 6, 12, 40, 0.7, 2, Palette.FX_EMBER);
+                    case BLUE -> particles.rise(p.getCenterX(), p.getCenterY() - 10, 14, 25, 0.5, 2, Palette.FX_BLUE);
+                    case GRAY -> particles.rise(p.getCenterX(), p.getCenterY() - 4, 12, 15, 0.45, 1, Palette.FX_SILVER);
+                }
+            }
+            ResonanceCombination prepared = state.getPrepared();
+            if (prepared != null) {
+                ResonanceType pick = particles.nextRandom() < 0.5 ? prepared.getFirst() : prepared.getSecond();
+                double angle = particles.nextRandom() * Math.PI * 2;
+                particles.emit(p.getCenterX() + Math.cos(angle) * 18, p.getCenterY() - 8 + Math.sin(angle) * 14,
+                        -Math.sin(angle) * 30, Math.cos(angle) * 20, 0, 0.5, 2, colorOf(pick));
+            }
+        }
+    }
+
+    private void deathBurst(Enemy enemy) {
+        particles.burst(enemy.getCenterX(), enemy.getCenterY() - 4, 18, 30, 120, 0.6, 2, Palette.FX_SMOKE, -20);
+    }
+
+    static int colorOf(ResonanceType type) {
+        return switch (type) {
+            case RED -> Palette.FX_RED;
+            case BLUE -> Palette.FX_BLUE;
+            case GRAY -> Palette.FX_SILVER;
+        };
+    }
+
+    static MessageSystem.Tone toneOf(ResonanceType type) {
+        return switch (type) {
+            case RED -> MessageSystem.Tone.RED;
+            case BLUE -> MessageSystem.Tone.BLUE;
+            case GRAY -> MessageSystem.Tone.GRAY;
+        };
+    }
+}

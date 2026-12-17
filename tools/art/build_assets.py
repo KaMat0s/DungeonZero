@@ -1,0 +1,35 @@
+"""Gera todos os PNGs empacotados do Dungeon Zero e o índice assets/index.txt.
+
+Itens e ícones: pixel art original desenhada em código. Santuário, mercadores, dragão e retratos: derivados das
+imagens oficiais de referência em tools/art/reference (ver sanctuary_ref.py e merchants_ref.py).
+
+Uso (na raiz do projeto): python3 tools/art/build_assets.py
+Os PNGs podem ser substituídos por artes novas com o mesmo nome e tamanho, sem alterar o código do jogo.
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from common import AssetWriter  # noqa: E402
+import items  # noqa: E402
+import sanctuary_ref  # noqa: E402
+import merchants_ref  # noqa: E402
+import icons  # noqa: E402
+
+# sanctuary_ref precisa vir antes de merchants_ref (calcula as máscaras da imagem oficial usadas pelos dois).
+MODULES = [items, sanctuary_ref, merchants_ref, icons]
+
+
+def main():
+    resources = os.path.join(HERE, '..', '..', 'src', 'main', 'resources')
+    writer = AssetWriter(os.path.normpath(resources))
+    for module in MODULES:
+        module.build(writer)
+    writer.write_index()
+    print(f'{len(writer.entries)} assets gerados')
+
+
+if __name__ == '__main__':
+    main()

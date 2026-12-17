@@ -1,0 +1,33 @@
+package dungeonzero.entities;
+
+import java.util.Random;
+
+/**
+ * Slime: persegue lentamente e golpeia corpo a corpo após 0,45 s de preparação. Base: 25 HP, ataque 5.
+ */
+public class Slime extends Enemy {
+
+    public static final int BASE_HP = 25;
+    public static final int BASE_ATTACK = 5;
+    private static final double FRAME_DURATION = 0.32;
+
+    public Slime(double x, double y, Difficulty difficulty) {
+        super(x, y, 22, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK),
+                55, 260, 1.1, 0.45, 10);
+    }
+
+    @Override
+    public String getName() {
+        return "Slime";
+    }
+
+    @Override
+    public String getSpriteKey() {
+        return "slime_" + ((int) (getAnimationTime() / FRAME_DURATION) % 2);
+    }
+
+    @Override
+    public int rollGold(Random random) {
+        return 2 + random.nextInt(3);
+    }
+}

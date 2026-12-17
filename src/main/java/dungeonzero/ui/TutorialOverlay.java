@@ -1,0 +1,74 @@
+package dungeonzero.ui;
+
+import dungeonzero.systems.TutorialSystem;
+import dungeonzero.utils.GameConfig;
+import dungeonzero.utils.Palette;
+
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Dica contextual do tutorial, no topo da tela, abaixo do HUD. Não bloqueia o jogo.
+ */
+public class TutorialOverlay {
+
+    private static final Font FONT = new Font(Font.MONOSPACED, Font.BOLD, 13);
+    private static final Font TAG = new Font(Font.MONOSPACED, Font.BOLD, 10);
+    private static final int MAX_WIDTH = 800;
+    private static final int TOP = 88; // abaixo dos painéis de status e de poções
+
+    public void render(Graphics2D g, TutorialSystem tutorial) {
+        TutorialSystem.Tip tip = tutorial.getCurrent();
+        if (tip == null) {
+            return;
+        }
+        int alpha = (int) Math.round(255 * tutorial.getAlpha());
+        g.setFont(FONT);
+        FontMetrics fm = g.getFontMetrics();
+        List<String> lines = wrap(tip.getText(), fm, MAX_WIDTH - 32);
+        int width = 0;
+        for (String line : lines) {
+            width = Math.max(width, fm.stringWidth(line));
+        }
+        int boxW = width + 32;
+        int boxH = 26 + lines.size() * 17;
+        int x = (GameConfig.SCREEN_WIDTH - boxW) / 2;
+        g.setColor(new Color(16, 11, 22, Math.min(alpha, 225)));
+        g.fillRect(x, TOP, boxW, boxH);
+        g.setColor(HUDColors.withAlpha(Palette.UI_BORDER_GOLD, alpha));
+        g.drawRect(x, TOP, boxW - 1, boxH - 1);
+        g.setFont(TAG);
+        g.setColor(HUDColors.withAlpha(Palette.UI_TEXT_GOLD, alpha));
+        g.drawString("DICA", x + 16, TOP + 14);
+        g.setFont(FONT);
+        for (int i = 0; i < lines.size(); i++) {
+            g.setColor(new Color(0, 0, 0, alpha));
+            g.drawString(lines.get(i), x + 17, TOP + 31 + i * 17);
+            g.setColor(HUDColors.withAlpha(Palette.UI_TEXT, alpha));
+            g.drawString(lines.get(i), x + 16, TOP + 30 + i * 17);
+        }
+    }
+
+    /** Quebra o texto em linhas que cabem na largura indicada. */
+    static List<String> wrap(String text, FontMetrics fm, int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            String candidate = line.length() == 0 ? word : line + " " + word;
+            if (fm.stringWidth(candidate) > maxWidth && line.length() > 0) {
+                lines.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line = new StringBuilder(candidate);
+            }
+        }
+        if (line.length() > 0) {
+            lines.add(line.toString());
+        }
+        return lines;
+    }
+}

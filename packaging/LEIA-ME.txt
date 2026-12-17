@@ -1,0 +1,142 @@
+==============================================================
+                        DUNGEON ZERO
+          RPG roguelike de fantasia sombria (pixel art)
+==============================================================
+
+COMO JOGAR
+----------
+1. Descompacte o arquivo DungeonZero-Windows-x64-Portable.zip
+   em qualquer pasta (por exemplo, na Área de Trabalho).
+2. Abra a pasta DungeonZero e dê dois cliques em DungeonZero.exe.
+
+Não é preciso instalar Java nem nenhum outro programa: o jogo
+já traz tudo de que precisa na pasta "runtime".
+Mantenha DungeonZero.exe junto das pastas "app" e "runtime".
+
+Se o Windows mostrar "O Windows protegeu o computador"
+(SmartScreen), clique em "Mais informações" e depois em
+"Executar assim mesmo". Isso acontece com jogos independentes
+que não têm assinatura digital paga.
+
+OBJETIVO
+--------
+Desça pelos cinco andares da masmorra, derrote os inimigos de
+cada sala e encontre a escadaria de saída. Ao limpar todas as
+salas de um andar, fique sobre a escadaria e aperte E.
+No quinto andar, a sala mais distante é a arena do GUARDIÃO DA
+MASMORRA. Derrote-o para vencer.
+
+CONTROLES
+---------
+  W A S D ou setas ... mover
+  ESPAÇO ............. atacar
+  SHIFT .............. esquivar
+  Q (segurar) ........ bloquear (protege só a frente)
+  E .................. escadaria, abrir baú, beber da fonte,
+                       conversar com um mercador
+  I .................. inventário (o jogo fica parado)
+  R .................. beber poção
+  ESC ................ pausar e ver as instruções completas
+  ENTER .............. nova partida (Game Over ou Vitória)
+  F3 ................. diagnóstico (FPS e decisões da IA)
+  F4 ................. com o F3 aberto: rotas e visão da IA
+
+RESSONÂNCIA
+-----------
+O herói gera energia lutando bem. Há três frequências:
+
+  FÚRIA (vermelha, símbolo de chama)
+    Acerte 3 golpes seguidos, com no máximo 2 s entre eles.
+
+  REFLEXO (azul, símbolo de setas)
+    Quando aparecer "!" sobre um inimigo, ele vai golpear.
+    Esquive (SHIFT) no instante do golpe: ESQUIVA PERFEITA.
+
+  FORTALEZA (cinza, símbolo de escudo)
+    Bloqueie (Q) 2 ataques diferentes em até 5 s.
+
+Cada frequência dura 8 s. Duas frequências DIFERENTES se
+combinam sozinhas em uma habilidade, que dura 10 s:
+
+  Fúria + Reflexo ..... RUPTURA CARMESIM
+                        próximo ataque vira um corte perfurante
+  Reflexo + Fortaleza . VÉU GLACIAL
+                        próxima esquiva deixa uma área que
+                        deixa os inimigos lentos
+  Fúria + Fortaleza ... COLAPSO TITÂNICO
+                        próximo ataque vira uma onda de impacto
+
+O painel no canto inferior esquerdo mostra as frequências, o
+tempo restante e a tecla que ativa a habilidade preparada.
+
+SANTUÁRIO DO ABISMO
+-------------------
+Todo andar tem um Santuário: uma sala segura, sem inimigos,
+onde nada acontece com as suas frequências e poções enquanto
+você está lá dentro. A entrada é pela escadaria de baixo.
+Pare na frente do balcão e aperte E:
+
+  A Forja da Chloe ..... armas (cada tipo golpeia diferente:
+                         adaga rápida, lança comprida, machado
+                         em arco, martelo que empurra...)
+  O Caldeirão do Luke .. poções de cura e de efeito (fúria,
+                         fortaleza, agilidade, reflexo...)
+  O Ateliê da Chrys .... modifica as habilidades da Ressonância
+                         (cada modificação tem uma vantagem e
+                         uma desvantagem) e vende encantamentos
+
+Nas lojas: setas escolhem, ENTER compra/confirma, ESC volta.
+O mouse também funciona. Chloe e Luke compram seus itens por
+40% do preço. O estoque melhora a cada andar.
+O dragão-de-komodo da Chrys é manso: pode dizer oi (E).
+
+ITENS E INVENTÁRIO
+------------------
+Você começa com uma espada enferrujada, roupa de aventureiro e
+uma poção pequena. Itens no chão são guardados ao encostar.
+Todo andar tem uma SALA DE TESOURO com um baú (abra com E) e
+alguns têm uma FONTE DE CURA (use uma vez, com E).
+
+No inventário (I):
+  setas/WASD ...... escolher o espaço
+  ENTER/ESPAÇO .... equipar, beber ou desequipar
+  X ............... largar o item no chão
+  I ou ESC ........ fechar
+
+São 12 espaços; poções iguais empilham até 5. Arma soma
+ataque, armadura soma defesa e acessórios dão bônus menores e
+melhoram a Ressonância. A tela mostra a mudança antes de
+equipar (ex.: "Defesa 2 -> 9"). Poções só são gastas se
+curarem algo. Itens são mantidos entre andares e perdidos na
+morte.
+
+A MASMORRA APRENDE
+------------------
+Os inimigos observam como você luta (só o que eles veem) e se
+adaptam aos poucos: quem só ataca de frente encontra guardas e
+contra-ataques; quem só bloqueia é flanqueado; quem esquiva
+sempre no aviso enfrenta fintas e ritmos variados.
+Nada disso é trapaça: os inimigos nunca ficam mais fortes,
+mais rápidos ou com avisos mais curtos. Mude de estratégia e
+eles precisarão aprender de novo.
+
+Sinais na tela:
+  "!" ............. golpe a caminho (esquive ou bloqueie)
+  "?" ............. inimigo investigando um ruído ou onde
+                    você foi visto por último
+  olho ............ inimigo mudou de tática pelo que observou
+  arco claro ...... guarda frontal: ataque pelos lados
+  círculo roxo .... golpe em área do Guardião
+  faixa roxa ...... investida do Guardião (saia da linha)
+
+O Guardião usa o que a masmorra aprendeu nos andares
+anteriores e muda de fase com 70% e 35% de vida.
+Ao fim da partida, a tela mostra "O que a masmorra aprendeu
+sobre você". Nada é salvo: uma nova partida começa do zero.
+
+PROBLEMAS?
+----------
+- O jogo não abre: confira se a pasta foi totalmente extraída
+  do ZIP (não rode o .exe de dentro do ZIP).
+- A janela pausa sozinha ao trocar de programa: é proposital.
+  Aperte ESC para continuar.

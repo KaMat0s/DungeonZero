@@ -1,0 +1,15 @@
+package dungeonzero.ui;
+
+/** Telas da interface de um mercador. */
+public enum ShopScreen {
+    MENU,
+    BUY,
+    SELL,
+    TALK,
+    /** Chrys: modificações de Ressonância por combinação. */
+    WEAVE,
+    /** Chrys: encantamentos de frequência. */
+    ENCHANT,
+    /** Chrys: resumo das modificações adquiridas e equipadas. */
+    CONSULT
+}

@@ -1,0 +1,463 @@
+package dungeonzero.entities;
+
+import dungeonzero.items.EquipmentSlot;
+import dungeonzero.items.Inventory;
+import dungeonzero.items.Weapon;
+import dungeonzero.items.WeaponCategory;
+import dungeonzero.items.Wallet;
+import dungeonzero.utils.GameConfig;
+
+import java.awt.geom.Rectangle2D;
+
+/**
+ * Personagem controlado pelo jogador: atributos, vida, intenção de movimento, orientação,
+ * estados de ataque, esquiva e bloqueio, invulnerabilidade, ouro, inventário e animação.
+ * Ataque, defesa e vida máxima efetivos = valores base + bônus dos itens equipados.
+ * As regras (colisão, dano, validação de esquiva e bloqueio) ficam nos sistemas; aqui fica o estado.
+ */
+public class Player extends Entity {
+
+    public static final int HITBOX_WIDTH = 20;
+    public static final int HITBOX_HEIGHT = 14;
+
+    private static final double FRAME_DURATION = 0.14;
+    /** Ciclo de caminhada: passo A, parado, passo B, parado. */
+    private static final int[] WALK_CYCLE = {1, 0, 2, 0};
+
+    private final int baseMaxHp;
+    private int hp;
+    private final int baseAttack;
+    private final int baseDefense;
+    private final double speed;
+    private final Wallet wallet = new Wallet();
+    private final PlayerBuffs buffs = new PlayerBuffs();
+    private boolean leftHandStrike;
+    private final Inventory inventory = new Inventory();
+
+    private Direction facing = Direction.DOWN;
+    private boolean moving;
+    private double velocityX;
+    private double velocityY;
+    private double animationTime;
+
+    private double attackTimer;
+    private double attackCooldown;
+    private Direction attackDirection = Direction.DOWN;
+    private boolean specialAttack;
+    private double invulnerabilityTimer;
+
+    private double dodgeRemaining;
+    private double dodgeElapsed;
+    private double dodgeCooldown;
+    private double dodgeDirX;
+    private double dodgeDirY;
+    private Rectangle2D.Double dodgeOrigin;
+    private boolean perfectDodgeAwarded;
+    private boolean specialDodge;
+
+    private boolean blocking;
+    private Direction blockDirection = Direction.DOWN;
+
+    public Player(double x, double y) {
+        super(x, y, HITBOX_WIDTH, HITBOX_HEIGHT);
+        this.baseMaxHp = GameConfig.PLAYER_MAX_HP;
+        this.hp = baseMaxHp;
+        this.baseAttack = GameConfig.PLAYER_BASE_ATTACK;
+        this.baseDefense = GameConfig.PLAYER_BASE_DEFENSE;
+        this.speed = GameConfig.PLAYER_SPEED;
+    }
+
+    /** Cria o jogador centralizado no tile indicado. */
+    public static Player atTile(int col, int row) {
+        int t = GameConfig.TILE_SIZE;
+        return new Player(col * t + (t - HITBOX_WIDTH) / 2.0, row * t + (t - HITBOX_HEIGHT) / 2.0);
+    }
+
+    /**
+     * Define a intenção de movimento a partir da entrada (-1, 0 ou 1 por eixo).
+     * O vetor é normalizado para que a diagonal não seja mais rápida.
+     */
+    public void setMoveInput(double inputX, double inputY) {
+        double length = Math.hypot(inputX, inputY);
+        if (length == 0) {
+            moving = false;
+            velocityX = 0;
+            velocityY = 0;
+            return;
+        }
+        moving = true;
+        double currentSpeed = getCurrentSpeed();
+        velocityX = inputX / length * currentSpeed;
+        velocityY = inputY / length * currentSpeed;
+        if (!blocking) {
+            facing = Direction.fromInput(inputX, inputY, facing);
+        }
+    }
+
+    /** Velocidade de caminhada atual (reduzida durante o bloqueio). */
+    public double getCurrentSpeed() {
+        double base = speed * buffs.speedMultiplier();
+        return blocking ? base * (1 - GameConfig.BLOCK_SPEED_PENALTY) : base;
+    }
+
+    @Override
+    public void update(double deltaSeconds) {
+        if (moving) {
+            animationTime += deltaSeconds;
+        } else {
+            animationTime = 0;
+        }
+        attackTimer = Math.max(0, attackTimer - deltaSeconds);
+        attackCooldown = Math.max(0, attackCooldown - deltaSeconds);
+        invulnerabilityTimer = Math.max(0, invulnerabilityTimer - deltaSeconds);
+        dodgeCooldown = Math.max(0, dodgeCooldown - deltaSeconds);
+        if (dodgeRemaining > 0) {
+            dodgeElapsed += deltaSeconds;
+            dodgeRemaining = Math.max(0, dodgeRemaining - deltaSeconds);
+        }
+    }
+
+    // ---------- Combate ----------
+
+    /** Verdadeiro se o jogador pode golpear: intervalo cumprido, sem bloquear e sem esquivar. */
+    public boolean canAttack() {
+        return isAlive() && attackCooldown <= 0 && !blocking && !isDodging();
+    }
+
+    /**
+     * Inicia um golpe na direção atual, se permitido.
+     *
+     * @param special verdadeiro para golpes de habilidade especial (sem efeito visual de golpe comum)
+     * @return verdadeiro se o golpe começou
+     */
+    public boolean beginAttack(boolean special) {
+        if (!canAttack()) {
+            return false;
+        }
+        attackDirection = facing;
+        attackTimer = getAttackDuration();
+        attackCooldown = getAttackCooldownSeconds();
+        specialAttack = special;
+        leftHandStrike = !leftHandStrike;
+        return true;
+    }
+
+    // ---------- Arma equipada ----------
+
+    /** Arma equipada, ou null (mãos nuas). */
+    public Weapon getWeapon() {
+        return inventory.getEquipped(EquipmentSlot.WEAPON) instanceof Weapon weapon ? weapon : null;
+    }
+
+    /** Categoria do golpe (mãos nuas usam o golpe de espada com os valores padrão). */
+    public WeaponCategory getWeaponCategory() {
+        Weapon weapon = getWeapon();
+        return weapon == null ? WeaponCategory.SWORD : weapon.getWeaponCategory();
+    }
+
+    /** Intervalo entre golpes da arma equipada. */
+    public double getAttackCooldownSeconds() {
+        Weapon weapon = getWeapon();
+        return weapon == null ? GameConfig.PLAYER_ATTACK_COOLDOWN : weapon.getCooldown();
+    }
+
+    /** Janela de acerto do golpe (depende da categoria). */
+    public double getAttackDuration() {
+        Weapon weapon = getWeapon();
+        return weapon == null ? GameConfig.PLAYER_ATTACK_DURATION : weapon.getWeaponCategory().getSwingSeconds();
+    }
+
+    /** Alcance do golpe (px). */
+    public double getAttackReach() {
+        Weapon weapon = getWeapon();
+        return weapon == null ? GameConfig.PLAYER_ATTACK_RANGE : weapon.getReach();
+    }
+
+    /** Lâminas duplas alternam o lado a cada golpe. */
+    public boolean isLeftHandStrike() {
+        return leftHandStrike;
+    }
+
+    /** Efeitos temporários (poções). */
+    public PlayerBuffs getBuffs() {
+        return buffs;
+    }
+
+    /** Inicia um golpe comum. */
+    public boolean beginAttack() {
+        return beginAttack(false);
+    }
+
+    public boolean isAttacking() {
+        return attackTimer > 0;
+    }
+
+    public boolean isSpecialAttack() {
+        return specialAttack;
+    }
+
+    // ---------- Esquiva ----------
+
+    /** Pode esquivar: vivo, fora do intervalo de recarga, sem bloquear, sem golpear e sem esquiva em curso. */
+    public boolean canDodge() {
+        return isAlive() && dodgeCooldown <= 0 && !blocking && !isAttacking() && !isDodging();
+    }
+
+    /**
+     * Inicia a esquiva na direção (já normalizada) indicada. Guarda a caixa de colisão de origem, usada para
+     * verificar se um ataque teria atingido o jogador caso ele não tivesse esquivado.
+     *
+     * @param special verdadeiro quando a esquiva dispara uma habilidade (não gera Ressonância)
+     */
+    public void startDodge(double dirX, double dirY, boolean special) {
+        dodgeDirX = dirX;
+        dodgeDirY = dirY;
+        dodgeRemaining = GameConfig.DODGE_DURATION;
+        dodgeElapsed = 0;
+        dodgeCooldown = GameConfig.DODGE_COOLDOWN * buffs.dodgeCooldownMultiplier();
+        dodgeOrigin = getBounds();
+        perfectDodgeAwarded = false;
+        specialDodge = special;
+    }
+
+    public boolean isDodging() {
+        return dodgeRemaining > 0;
+    }
+
+    /** Invulnerável na parte inicial da esquiva. */
+    public boolean isDodgeInvulnerable() {
+        return isDodging() && dodgeElapsed < GameConfig.DODGE_INVULNERABILITY;
+    }
+
+    public double getDodgeElapsed() {
+        return dodgeElapsed;
+    }
+
+    public double getDodgeRemaining() {
+        return dodgeRemaining;
+    }
+
+    public double getDodgeCooldown() {
+        return dodgeCooldown;
+    }
+
+    public double getDodgeDirX() {
+        return dodgeDirX;
+    }
+
+    public double getDodgeDirY() {
+        return dodgeDirY;
+    }
+
+    /** Caixa de colisão no instante em que a esquiva começou (ou null se nunca esquivou). */
+    public Rectangle2D.Double getDodgeOrigin() {
+        return dodgeOrigin == null ? null : new Rectangle2D.Double(dodgeOrigin.x, dodgeOrigin.y,
+                dodgeOrigin.width, dodgeOrigin.height);
+    }
+
+    public boolean isSpecialDodge() {
+        return specialDodge;
+    }
+
+    /**
+     * Registra a esquiva perfeita da esquiva atual.
+     *
+     * @return verdadeiro apenas na primeira vez por esquiva
+     */
+    public boolean markPerfectDodge() {
+        if (perfectDodgeAwarded || !isDodging()) {
+            return false;
+        }
+        perfectDodgeAwarded = true;
+        return true;
+    }
+
+    // ---------- Bloqueio ----------
+
+    /** Pode iniciar o bloqueio: vivo, sem esquivar e sem golpe em andamento. */
+    public boolean canStartBlock() {
+        return isAlive() && !isDodging() && !isAttacking();
+    }
+
+    /** Entra ou sai da postura defensiva. A direção de defesa fica travada na orientação atual. */
+    public void setBlocking(boolean value) {
+        if (value && !blocking) {
+            blockDirection = facing;
+        }
+        blocking = value && isAlive();
+    }
+
+    public boolean isBlocking() {
+        return blocking;
+    }
+
+    public Direction getBlockDirection() {
+        return blockDirection;
+    }
+
+    /** Progresso do golpe atual, de 0 (início) a 1 (fim). */
+    public double getAttackProgress() {
+        return 1 - attackTimer / getAttackDuration();
+    }
+
+    public Direction getAttackDirection() {
+        return attackDirection;
+    }
+
+    /**
+     * Aplica dano já calculado. Ignorado durante a invulnerabilidade.
+     *
+     * @return dano efetivamente aplicado (0 se ignorado)
+     */
+    public int takeDamage(int amount) {
+        if (amount <= 0 || isInvulnerable() || !isAlive()) {
+            return 0;
+        }
+        int applied = Math.min(amount, hp);
+        hp -= applied;
+        invulnerabilityTimer = GameConfig.PLAYER_INVULNERABILITY;
+        if (hp == 0) {
+            blocking = false;
+        }
+        return applied;
+    }
+
+    /**
+     * Aplica dano reduzido por bloqueio. Não concede invulnerabilidade: vários inimigos podem desgastar a defesa.
+     *
+     * @return dano efetivamente aplicado
+     */
+    public int takeBlockedDamage(int amount) {
+        if (amount <= 0 || !isAlive()) {
+            return 0;
+        }
+        int applied = Math.min(amount, hp);
+        hp -= applied;
+        if (hp == 0) {
+            blocking = false;
+        }
+        return applied;
+    }
+
+    /** Invulnerável após sofrer dano (não inclui a esquiva). */
+    public boolean isInvulnerable() {
+        return invulnerabilityTimer > 0;
+    }
+
+    public boolean isAlive() {
+        return hp > 0;
+    }
+
+    // ---------- Ouro ----------
+
+    /** Ouro coletado na exploração (moedas, baús e recompensas). */
+    public void addGold(int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Quantidade de ouro negativa");
+        }
+        wallet.collect(amount);
+    }
+
+    /** Ouro disponível para gastar. */
+    public int getGold() {
+        return wallet.getAvailable();
+    }
+
+    /** Carteira com o saldo e as estatísticas de ouro da partida. */
+    public Wallet getWallet() {
+        return wallet;
+    }
+
+    // ---------- Animação e consultas ----------
+
+    /** Quadro de animação atual: 0 parado, 1 e 2 passos da caminhada. */
+    public int getAnimationFrame() {
+        if (!moving) {
+            return 0;
+        }
+        int phase = (int) (animationTime / FRAME_DURATION) % WALK_CYCLE.length;
+        return WALK_CYCLE[phase];
+    }
+
+    public double getVelocityX() {
+        return velocityX;
+    }
+
+    public double getVelocityY() {
+        return velocityY;
+    }
+
+    public boolean isMoving() {
+        return moving;
+    }
+
+    public Direction getFacing() {
+        return facing;
+    }
+
+    public int getHp() {
+        return hp;
+    }
+
+    /** Vida máxima efetiva (base + equipamentos). */
+    public int getMaxHp() {
+        return baseMaxHp + inventory.getMaxHpBonus();
+    }
+
+    /**
+     * Ataque efetivo. Ordem de cálculo: base + equipamentos (valores fixos) → poções (percentuais somados) →
+     * Ressonância (as habilidades multiplicam este valor). Usado no dano dos golpes e das habilidades.
+     */
+    public int getAttack() {
+        return (int) Math.round((baseAttack + inventory.getAttackBonus()) * buffs.attackMultiplier());
+    }
+
+    /** Defesa efetiva: (base + armadura + acessório) x poções. Usada no dano recebido. */
+    public int getDefense() {
+        return (int) Math.round((baseDefense + inventory.getDefenseBonus()) * buffs.defenseMultiplier());
+    }
+
+    /** Ataque sem efeitos de poções (base + equipamentos). */
+    public int getEquipmentAttack() {
+        return baseAttack + inventory.getAttackBonus();
+    }
+
+    public int getBaseAttack() {
+        return baseAttack;
+    }
+
+    public int getBaseDefense() {
+        return baseDefense;
+    }
+
+    public int getBaseMaxHp() {
+        return baseMaxHp;
+    }
+
+    public Inventory getInventory() {
+        return inventory;
+    }
+
+    /**
+     * Recupera vida sem ultrapassar o máximo.
+     *
+     * @return quanto foi recuperado
+     */
+    public int heal(int amount) {
+        if (amount <= 0 || !isAlive()) {
+            return 0;
+        }
+        int healed = Math.min(amount, getMaxHp() - hp);
+        hp += healed;
+        return healed;
+    }
+
+    /** Ajusta a vida depois de trocar equipamentos (a vida nunca fica acima do novo máximo). */
+    public void onEquipmentChanged() {
+        hp = Math.min(hp, getMaxHp());
+    }
+
+    public double getSpeed() {
+        return speed;
+    }
+}

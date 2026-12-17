@@ -1,0 +1,7 @@
+# Scripts do Windows precisam de CRLF; scripts e código em LF.
+*.bat text eol=crlf
+*.java text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.png binary
+*.ico binary

@@ -1,0 +1,216 @@
+package dungeonzero.combat;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Regras da Ressonância:
+ * <ul>
+ *   <li>Fúria: golpes válidos consecutivos; Reflexo: esquiva perfeita; Fortaleza: bloqueios distintos.</li>
+ *   <li>Cada frequência dura {@code frequencyDuration}; gerar de novo renova a duração.</li>
+ *   <li>Duas frequências diferentes são consumidas na hora e formam a habilidade (a ordem não importa).</li>
+ *   <li>Só uma habilidade preparada por vez, válida por {@code abilityDuration}; enquanto ela existe,
+ *       nenhuma frequência é gerada e o progresso fica parado.</li>
+ *   <li>A habilidade é consumida pela próxima ação correspondente.</li>
+ * </ul>
+ * Os temporizadores só avançam em {@link #update(double)}, que o jogo chama apenas no estado PLAYING.
+ */
+public class ResonanceSystem {
+
+    private final ResonanceConfig config;
+    private final ResonanceState state = new ResonanceState();
+    private final CombatActionTracker tracker;
+    private final ResonanceListener listener;
+    private double frequencyBonusSeconds;
+    private double potionFrequencyFraction;
+    private ResonanceLoadout loadout = new ResonanceLoadout();
+
+    /** Habilidade preparada consumida, com a modificação fixada na preparação. */
+    public record PreparedAbility(ResonanceCombination combination, ResonanceModifier modifier) {
+    }
+
+    public ResonanceSystem(ResonanceConfig config, ResonanceListener listener) {
+        this.config = config;
+        this.tracker = new CombatActionTracker(config);
+        this.listener = listener;
+    }
+
+    public void update(double deltaSeconds) {
+        tracker.update(deltaSeconds);
+        List<ResonanceType> expired = new ArrayList<>();
+        for (ResonanceType type : ResonanceType.values()) {
+            if (state.isActive(type)) {
+                double remaining = state.getRemaining(type) - deltaSeconds;
+                if (remaining <= 0) {
+                    expired.add(type);
+                } else {
+                    state.setRemaining(type, remaining);
+                }
+            }
+        }
+        for (ResonanceType type : expired) {
+            state.remove(type);
+            listener.onFrequencyExpired(type);
+        }
+        ResonanceCombination prepared = state.getPrepared();
+        if (prepared != null) {
+            double remaining = state.getPreparedRemaining() - deltaSeconds;
+            if (remaining <= 0) {
+                state.clearPrepared();
+                listener.onAbilityExpired(prepared);
+            } else {
+                state.setPreparedRemaining(remaining);
+            }
+        }
+    }
+
+    // ---------- Ações do combate ----------
+
+    /** Golpe comum que causou dano (cada golpe é informado uma única vez). */
+    public void onValidAttack() {
+        if (isGenerationBlocked()) {
+            return;
+        }
+        if (tracker.registerValidAttack()) {
+            generate(ResonanceType.RED);
+        }
+    }
+
+    /** Esquiva perfeita (uma por esquiva, nunca a esquiva que disparou uma habilidade). */
+    public void onPerfectDodge() {
+        if (!isGenerationBlocked()) {
+            generate(ResonanceType.BLUE);
+        }
+    }
+
+    /** Ataque inimigo bloqueado, identificado pelo id do ataque. */
+    public void onBlock(long attackId) {
+        if (isGenerationBlocked()) {
+            return;
+        }
+        if (tracker.registerBlock(attackId)) {
+            generate(ResonanceType.GRAY);
+        }
+    }
+
+    /** Dano recebido sem bloqueio reinicia a sequência de golpes. */
+    public void onUnblockedDamage() {
+        tracker.resetAttackStreak();
+    }
+
+    /**
+     * Consome a habilidade preparada se ela for ativada pela ação informada.
+     *
+     * @return a habilidade consumida, ou null se não houver habilidade para essa ação
+     */
+    public ResonanceCombination consume(CombatAction action) {
+        PreparedAbility ability = consumePrepared(action);
+        return ability == null ? null : ability.combination();
+    }
+
+    /** Consome a habilidade preparada, devolvendo também a modificação fixada quando ela foi preparada. */
+    public PreparedAbility consumePrepared(CombatAction action) {
+        ResonanceCombination prepared = state.getPrepared();
+        if (prepared == null || prepared.getTrigger() != action) {
+            return null;
+        }
+        ResonanceModifier modifier = state.getPreparedModifier();
+        state.clearPrepared();
+        listener.onAbilityConsumed(prepared);
+        return new PreparedAbility(prepared, modifier);
+    }
+
+    /** Modificações e encantamento usados nas próximas preparações (as já preparadas não mudam). */
+    public void setLoadout(ResonanceLoadout loadout) {
+        this.loadout = loadout == null ? new ResonanceLoadout() : loadout;
+    }
+
+    public ResonanceLoadout getLoadout() {
+        return loadout;
+    }
+
+    /** Fração extra de duração das frequências vinda de poções (Elixir de Ressonância). */
+    public void setPotionFrequencyBonus(double fraction) {
+        if (fraction < 0) {
+            throw new IllegalArgumentException("Bônus negativo");
+        }
+        this.potionFrequencyFraction = fraction;
+    }
+
+    /**
+     * Duração de uma nova frequência: (base + segundos de equipamento) x (1 + poção + encantamento),
+     * limitada a 2x a base ({@link WeavingLimits}).
+     */
+    public double frequencyDurationFor(ResonanceType type) {
+        ResonanceEnchantment enchantment = loadout.getEnchantment();
+        double fraction = potionFrequencyFraction + (enchantment == null ? 0 : enchantment.frequencyBonus(type));
+        return WeavingLimits.duration(config.frequencyDuration(), frequencyBonusSeconds, fraction);
+    }
+
+    /** Duração de uma nova habilidade preparada (Harmonia do Abismo +30%), limitada a 2x. */
+    public double abilityDuration() {
+        ResonanceEnchantment enchantment = loadout.getEnchantment();
+        return WeavingLimits.duration(config.abilityDuration(), 0,
+                enchantment == null ? 0 : enchantment.getAbilityBonus());
+    }
+
+    /** Habilidade preparada para a ação, sem consumir (ou null). */
+    public ResonanceCombination peek(CombatAction action) {
+        ResonanceCombination prepared = state.getPrepared();
+        return prepared != null && prepared.getTrigger() == action ? prepared : null;
+    }
+
+    /** Descarta frequências, habilidade e progresso, sem emitir eventos (novo andar, morte, nova partida). */
+    public void reset() {
+        state.clear();
+        tracker.resetAll();
+    }
+
+    /**
+     * Segundos extras de duração das frequências, vindos dos equipamentos. Vale para as próximas frequências geradas;
+     * não altera as janelas de esquiva perfeita, bloqueio ou sequência de golpes.
+     */
+    public void setFrequencyBonus(double seconds) {
+        if (seconds < 0) {
+            throw new IllegalArgumentException("Bônus negativo");
+        }
+        this.frequencyBonusSeconds = seconds;
+    }
+
+    public double getFrequencyBonus() {
+        return frequencyBonusSeconds;
+    }
+
+    public boolean isGenerationBlocked() {
+        return state.getPrepared() != null;
+    }
+
+    private void generate(ResonanceType type) {
+        boolean renewed = state.isActive(type);
+        state.activate(type, frequencyDurationFor(type));
+        listener.onFrequencyGenerated(type, renewed);
+        for (ResonanceType other : ResonanceType.values()) {
+            if (other != type && state.isActive(other)) {
+                ResonanceCombination combination = ResonanceCombination.of(type, other);
+                state.remove(type);
+                state.remove(other);
+                state.prepare(combination, abilityDuration(), loadout.modifierFor(combination));
+                tracker.resetAll();
+                listener.onCombined(combination);
+                return;
+            }
+        }
+    }
+
+    public ResonanceState getState() {
+        return state;
+    }
+
+    public CombatActionTracker getTracker() {
+        return tracker;
+    }
+
+    public ResonanceConfig getConfig() {
+        return config;
+    }
+}

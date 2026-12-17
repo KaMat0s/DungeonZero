@@ -1,0 +1,218 @@
+package dungeonzero.items;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * Catálogo de todos os itens do jogo, com os preços base. As armas e poções seguem os catálogos da Chloe e do Luke
+ * (expansão do Santuário); armaduras e acessórios vêm do marco de itens. Todos os parâmetros dos itens ficam aqui.
+ */
+public final class ItemCatalog {
+
+    // ---------- Armas (as dez da Chloe, a espada inicial e uma espada encontrada só em baús) ----------
+    public static final String RUSTY_SWORD = "rusty_sword";
+    public static final String IRON_DAGGER = "iron_dagger";
+    public static final String IRON_SWORD = "iron_sword";
+    public static final String CRIMSON_SABER = "crimson_saber";
+    public static final String WAR_AXE = "war_axe";
+    public static final String GUARDIAN_SPEAR = "guardian_spear";
+    public static final String TITANIC_HAMMER = "titanic_hammer";
+    public static final String TWIN_FANGS = "twin_fangs";
+    public static final String SPECTRAL_SCYTHE = "spectral_scythe";
+    public static final String ABYSS_BLADE = "abyss_blade";
+    public static final String RESONANCE_SWORD = "resonance_sword";
+    public static final String CURSED_SWORD = "cursed_sword";
+    // ---------- Armaduras ----------
+    public static final String ADVENTURER_CLOTHES = "adventurer_clothes";
+    public static final String LEATHER_ARMOR = "leather_armor";
+    public static final String IRON_ARMOR = "iron_armor";
+    public static final String ABYSS_ARMOR = "abyss_armor";
+    // ---------- Acessórios ----------
+    public static final String BONE_CHARM = "bone_charm";
+    public static final String VIGIL_RING = "vigil_ring";
+    public static final String CRIMSON_AMULET = "crimson_amulet";
+    public static final String GLACIAL_TALISMAN = "glacial_talisman";
+    public static final String ABYSS_HEART = "abyss_heart";
+    // ---------- Poções (as dez do Luke e duas encontradas só na masmorra) ----------
+    public static final String POTION_SMALL = "potion_small";
+    public static final String POTION_GREATER = "potion_greater";
+    public static final String ELIXIR_VITAL = "elixir_vital";
+    public static final String POTION_FURY = "potion_fury";
+    public static final String POTION_FORTITUDE = "potion_fortitude";
+    public static final String POTION_AGILITY = "potion_agility";
+    public static final String POTION_REFLEX = "potion_reflex";
+    public static final String POTION_REGENERATION = "potion_regeneration";
+    public static final String ELIXIR_RESONANCE = "elixir_resonance";
+    public static final String ELIXIR_ABYSS = "elixir_abyss";
+    public static final String POTION_MEDIUM = "potion_medium";
+    public static final String POTION_LARGE = "potion_large";
+
+    /** As dez armas vendidas pela Chloe, na ordem do catálogo. */
+    public static final List<String> CHLOE_WEAPONS = List.of(IRON_DAGGER, IRON_SWORD, CRIMSON_SABER, WAR_AXE,
+            GUARDIAN_SPEAR, TITANIC_HAMMER, TWIN_FANGS, SPECTRAL_SCYTHE, ABYSS_BLADE, RESONANCE_SWORD);
+    /** Os dez consumíveis vendidos pelo Luke, na ordem do catálogo. */
+    public static final List<String> LUKE_POTIONS = List.of(POTION_SMALL, POTION_GREATER, ELIXIR_VITAL, POTION_FURY,
+            POTION_FORTITUDE, POTION_AGILITY, POTION_REFLEX, POTION_REGENERATION, ELIXIR_RESONANCE, ELIXIR_ABYSS);
+    /** Itens que só existem nas lojas (nunca saem de baús ou inimigos). */
+    private static final Set<String> SHOP_EXCLUSIVE = Set.of(RESONANCE_SWORD);
+
+    private static final Map<String, Supplier<Item>> FACTORIES = new LinkedHashMap<>();
+
+    static {
+        weapon(RUSTY_SWORD, "Espada enferrujada", "Lâmina gasta das catacumbas. Melhor que as mãos nuas.",
+                Rarity.COMMON, 12, 0, WeaponCategory.SWORD, 0.40, 30, WeaponEffect.NONE);
+        weapon(IRON_DAGGER, "Adaga de Ferro", "Curta e rápida. Feita para quem não gosta de esperar.",
+                Rarity.COMMON, 45, 4, WeaponCategory.DAGGER, 0.25, 30, WeaponEffect.NONE);
+        weapon(IRON_SWORD, "Espada de Ferro", "Equilibrada, honesta e confiável. Forjada pela Chloe.",
+                Rarity.COMMON, 65, 7, WeaponCategory.SWORD, 0.45, 44, WeaponEffect.NONE);
+        weapon(CRIMSON_SABER, "Sabre Carmesim", "Curvo, leve e afiado. Corta e já está pronto de novo.",
+                Rarity.UNCOMMON, 110, 10, WeaponCategory.SABER, 0.35, 48, WeaponEffect.NONE);
+        weapon(WAR_AXE, "Machado de Guerra", "Pesado. Cada golpe varre tudo o que estiver na frente.",
+                Rarity.UNCOMMON, 140, 15, WeaponCategory.AXE, 0.85, 48, WeaponEffect.NONE);
+        weapon(GUARDIAN_SPEAR, "Lança do Guardião", "Mantém a morte a dois passos de distância.",
+                Rarity.UNCOMMON, 135, 11, WeaponCategory.SPEAR, 0.65, 85, WeaponEffect.NONE);
+        weapon(TITANIC_HAMMER, "Martelo Titânico", "Lento como uma sentença e igualmente definitivo.",
+                Rarity.RARE, 180, 20, WeaponCategory.HAMMER, 1.10, 42, WeaponEffect.NONE);
+        weapon(TWIN_FANGS, "Presas Gêmeas", "Duas lâminas curtas que nunca param de morder.",
+                Rarity.RARE, 170, 9, WeaponCategory.DUAL_BLADES, 0.20, 32, WeaponEffect.NONE);
+        weapon(SPECTRAL_SCYTHE, "Foice Espectral", "A lâmina atravessa a névoa e o que estiver nela.",
+                Rarity.RARE, 220, 18, WeaponCategory.SCYTHE, 0.80, 72, WeaponEffect.NONE);
+        weapon(ABYSS_BLADE, "Lâmina do Abismo", "Corta como se o próprio vazio tivesse fio.",
+                Rarity.LEGENDARY, 260, 24, WeaponCategory.SWORD, 0.60, 60, WeaponEffect.NONE);
+        weapon(RESONANCE_SWORD, "Espada da Ressonância", "Vibra com as frequências de quem a empunha.",
+                Rarity.LEGENDARY, 300, 16, WeaponCategory.SWORD, 0.50, 55, WeaponEffect.RESONANCE_FOCUS);
+        weapon(CURSED_SWORD, "Espada amaldiçoada", "Sussurra o nome de quem a empunhou antes de você.",
+                Rarity.RARE, 150, 12, WeaponCategory.SWORD, 0.45, 40, WeaponEffect.NONE);
+
+        FACTORIES.put(ADVENTURER_CLOTHES, () -> new Armor(ADVENTURER_CLOTHES, "Roupa de aventureiro",
+                "Tecido grosso e uma capa vermelha. Nada além disso.", Rarity.COMMON, 10, 0));
+        FACTORIES.put(LEATHER_ARMOR, () -> new Armor(LEATHER_ARMOR, "Armadura de couro",
+                "Couro curtido e rebites de bronze.", Rarity.UNCOMMON, 50, 3));
+        FACTORIES.put(IRON_ARMOR, () -> new Armor(IRON_ARMOR, "Armadura de ferro",
+                "Placas pesadas que já pararam muitas lâminas.", Rarity.RARE, 110, 7));
+        FACTORIES.put(ABYSS_ARMOR, () -> new Armor(ABYSS_ARMOR, "Armadura do abismo",
+                "Fria ao toque. Absorve a luz e os golpes.", Rarity.LEGENDARY, 220, 12));
+
+        FACTORIES.put(BONE_CHARM, () -> new Accessory(BONE_CHARM, "Amuleto de osso",
+                "Um ossinho amarrado num cordão. Dá sorte, dizem.", Rarity.COMMON, 20, 0, 1, 0, ResonanceBonus.NONE));
+        FACTORIES.put(VIGIL_RING, () -> new Accessory(VIGIL_RING, "Anel da Vigília",
+                "A safira azul brilha quando você está em perigo.", Rarity.UNCOMMON, 70, 0, 0, 15,
+                new ResonanceBonus(1.5, 0, 0)));
+        FACTORIES.put(CRIMSON_AMULET, () -> new Accessory(CRIMSON_AMULET, "Amuleto Carmesim",
+                "Pulsa no ritmo da Fúria.", Rarity.RARE, 120, 2, 0, 0, new ResonanceBonus(0, 0.20, 0)));
+        FACTORIES.put(GLACIAL_TALISMAN, () -> new Accessory(GLACIAL_TALISMAN, "Talismã Glacial",
+                "Um cristal que nunca derrete.", Rarity.RARE, 120, 0, 2, 0, new ResonanceBonus(0, 0, 1.5)));
+        FACTORIES.put(ABYSS_HEART, () -> new Accessory(ABYSS_HEART, "Coração do Abismo",
+                "Ainda bate. Ressoa com tudo o que você faz.", Rarity.LEGENDARY, 240, 2, 0, 20,
+                new ResonanceBonus(3.0, 0.10, 0)));
+
+        heal(POTION_SMALL, "Poção de Cura Menor", "Um gole amargo e vermelho.", Rarity.COMMON, 25, 0xD83A3A, 25, 0);
+        heal(POTION_GREATER, "Poção de Cura Maior", "Espessa, quente e com gosto de canela.",
+                Rarity.UNCOMMON, 55, 0xE8505A, 60, 0);
+        heal(ELIXIR_VITAL, "Elixir Vital", "Rosa-brilhante. O Luke jura que é a receita da avó dele.",
+                Rarity.RARE, 85, 0xFF7AA8, 0, 0.5);
+        buff(POTION_FURY, "Poção de Fúria", "Ferve dentro do frasco. E dentro de você.",
+                Rarity.COMMON, 45, 0xE8612C, BuffType.FURY, 20);
+        buff(POTION_FORTITUDE, "Poção de Fortaleza", "Pesada como chumbo; a pele endurece como pedra.",
+                Rarity.COMMON, 45, 0x9AA8B8, BuffType.FORTITUDE, 25);
+        buff(POTION_AGILITY, "Poção de Agilidade", "Verde e efervescente. Os pés ficam leves.",
+                Rarity.COMMON, 40, 0x5CD66C, BuffType.AGILITY, 20);
+        buff(POTION_REFLEX, "Poção de Reflexo", "Azul-elétrica. O mundo parece mais lento.",
+                Rarity.UNCOMMON, 55, 0x4AA8FF, BuffType.REFLEX, 20);
+        buff(POTION_REGENERATION, "Poção de Regeneração", "As feridas fecham enquanto você anda.",
+                Rarity.UNCOMMON, 60, 0x7FE3A6, BuffType.REGENERATION, 10);
+        buff(ELIXIR_RESONANCE, "Elixir de Ressonância", "Violeta e cintilante. Faz as frequências ecoarem.",
+                Rarity.RARE, 90, 0xA65CFF, BuffType.RESONANCE, 30);
+        buff(ELIXIR_ABYSS, "Elixir do Abismo", "Negro como a masmorra. Força em troca de proteção.",
+                Rarity.RARE, 100, 0x4A2470, BuffType.ABYSS, 20);
+        heal(POTION_MEDIUM, "Poção de Cura Média", "Morna, com cheiro de ferro.", Rarity.UNCOMMON, 40, 0xC43434, 50, 0);
+        heal(POTION_LARGE, "Poção de Cura Grande", "Brilha no escuro como uma brasa.",
+                Rarity.RARE, 65, 0xFF7A3A, 75, 0);
+    }
+
+    private static void weapon(String id, String name, String description, Rarity rarity, int price, int attack,
+                               WeaponCategory category, double cooldown, int reach, WeaponEffect effect) {
+        FACTORIES.put(id, () -> new Weapon(id, name, description, rarity, price, attack, category, cooldown, reach,
+                effect));
+    }
+
+    private static void heal(String id, String name, String description, Rarity rarity, int price, int tint,
+                             int amount, double fraction) {
+        FACTORIES.put(id, () -> new Potion(id, name, description, rarity, price, tint, amount, fraction));
+    }
+
+    private static void buff(String id, String name, String description, Rarity rarity, int price, int tint,
+                             BuffType type, double seconds) {
+        FACTORIES.put(id, () -> new BuffPotion(id, name, description, rarity, price, tint, type, seconds));
+    }
+
+    private ItemCatalog() {
+    }
+
+    /** Cria uma instância do item pelo identificador. */
+    public static Item create(String id) {
+        Supplier<Item> factory = FACTORIES.get(id);
+        if (factory == null) {
+            throw new IllegalArgumentException("Item desconhecido: " + id);
+        }
+        return factory.get();
+    }
+
+    public static Equipment equipment(String id) {
+        Item item = create(id);
+        if (!(item instanceof Equipment equipment)) {
+            throw new IllegalArgumentException("Não é equipamento: " + id);
+        }
+        return equipment;
+    }
+
+    public static Potion potion(String id) {
+        Item item = create(id);
+        if (!(item instanceof Potion potion)) {
+            throw new IllegalArgumentException("Não é poção: " + id);
+        }
+        return potion;
+    }
+
+    public static List<String> ids() {
+        return Collections.unmodifiableList(new ArrayList<>(FACTORIES.keySet()));
+    }
+
+    public static Weapon weapon(String id) {
+        Item item = create(id);
+        if (!(item instanceof Weapon weapon)) {
+            throw new IllegalArgumentException("Não é arma: " + id);
+        }
+        return weapon;
+    }
+
+    /** Verdadeiro se o item existe só nas lojas (fora dos sorteios de baús e inimigos). */
+    public static boolean isShopExclusive(String id) {
+        return SHOP_EXCLUSIVE.contains(id);
+    }
+
+    /** Equipamentos de uma raridade que podem sair de baús e inimigos (sem os exclusivos das lojas). */
+    public static List<String> equipmentIds(Rarity rarity) {
+        List<String> out = new ArrayList<>();
+        for (String id : FACTORIES.keySet()) {
+            Item item = create(id);
+            if (item instanceof Equipment && item.getRarity() == rarity && !SHOP_EXCLUSIVE.contains(id)) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    /** Equipamento inicial: espada enferrujada e roupa de aventureiro equipadas, e uma Poção de Cura Menor. */
+    public static void giveStartingKit(Inventory inventory) {
+        inventory.clear();
+        inventory.forceEquip(equipment(RUSTY_SWORD));
+        inventory.forceEquip(equipment(ADVENTURER_CLOTHES));
+        inventory.add(create(POTION_SMALL));
+    }
+}

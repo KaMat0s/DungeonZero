@@ -1,0 +1,5 @@
+# Dependências do gerador de assets (tools/art/build_assets.py). Tudo roda localmente, sem internet.
+# Instalação: pip install -r tools/art/requirements.txt
+pillow>=10
+numpy>=1.24
+opencv-python-headless>=4.8
