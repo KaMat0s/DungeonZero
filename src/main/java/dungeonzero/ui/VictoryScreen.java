@@ -24,7 +24,7 @@ public class VictoryScreen {
 
     public void render(Graphics2D g, GameView view) {
         g.setColor(OVERLAY);
-        g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+        ScreenBounds.fill(g);
         g.setFont(TITLE);
         centered(g, "VITÓRIA", 96, Palette.UI_TEXT_GOLD);
         g.setFont(SUBTITLE);

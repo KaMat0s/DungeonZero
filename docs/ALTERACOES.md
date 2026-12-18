@@ -1,3 +1,22 @@
+# Relatório de alterações — 1.0.1 → 1.0.2 (tela cheia cobrindo o monitor, imagem em alta resolução)
+
+| Antes (1.0.1) | Agora | Motivo |
+|---|---|---|
+| Em 16:9 ficavam faixas pretas dos lados (o jogo é 3:2) | O mundo cobre o monitor todo: a sala ocupa a altura e a rocha da masmorra continua nas laterais, escurecendo para a borda (`WorldRenderer.renderSurroundings`); nada é esticado nem cortado | pedido do Kaique |
+| HUD dentro da área de 960×640 | HUD preso aos cantos do monitor (a área lógica do HUD é a largura visível, 1138 em 16:9) | mais espaço livre na sala |
+| Quadro inteiro desenhado em 960×640 e ampliado | Quadro final na resolução real do monitor: o mundo (pixel art e luz) é desenhado na resolução do jogo e ampliado sem filtro; HUD, menus, lojas, inventário e textos são desenhados direto em 1920×1080 | texto e interface nítidos |
+| Telas de 960×640 (menus, lojas, inventário, nível) só na área central | Centralizadas, com o escurecimento de fundo cobrindo o monitor todo (`ScreenBounds`) | consistência |
+| Menu inicial com a arte reduzida para 960 px | Arte 16:9 ocupando o monitor; com a tela ampliada usa versões em alta resolução recortadas da imagem oficial sem redução (`ui/screen/title_hd`, gerada por `tools/art/title_ref.py`) | imagem melhor |
+
+As camadas do menu em alta resolução são redimensionadas uma vez para o tamanho do monitor e guardadas.
+
+Desempenho medido (Linux, sem placa de vídeo): desenhar um quadro em 1920×1080 custa ~9 ms (antes, ~5 ms em
+960×640); na janela real a 1920×1080 o jogo ficou em 60 FPS. A primeira tentativa (mundo todo desenhado em
+1920×1080) custava 17–19 ms por causa da luz translúcida e foi descartada. Teste M18 reescrito para a nova
+geometria.
+
+---
+
 # Relatório de alterações — 1.0.0 → 1.0.1 (tela cheia)
 
 | Antes (1.0.0) | Agora | Motivo |

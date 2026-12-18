@@ -8,8 +8,10 @@ esquivas perfeitas e bloqueios) gera energia que se combina em habilidades espec
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
-> **1.0.1:** o jogo abre em **tela cheia** (sem bordas, no monitor atual, sem mudar a resolução). A imagem é
-> ampliada mantendo a proporção 3:2, com faixas pretas nas sobras; **F11** ou Opções → Tela cheia volta à janela.
+> **1.0.2:** em tela cheia o jogo **cobre o monitor inteiro** (ex.: 1920×1080) sem distorcer: a sala ocupa a altura
+> toda e a rocha da masmorra continua dos lados; o HUD vai para os cantos do monitor. Interface, textos e menus são
+> desenhados na resolução real do monitor (nítidos) e o menu inicial usa a arte oficial em alta resolução.
+> **F11** ou Opções → Tela cheia volta à janela de 960×640 (desde a 1.0.1).
 >
 > **Versão 1.0.0 — Expansão para a game jam:** 20 andares; bioma **Cavernas da Corrupção** (6–20) com os 10 inimigos
 > da folha oficial, elites e corrupção cristalina; chefes **Cavaleiro Profanado** (10), **Mantenedor Fúngico** (15) e
@@ -357,6 +359,8 @@ Resumo; o projeto completo está em [`docs/AI_DESIGN.md`](docs/AI_DESIGN.md).
 - **Desempenho medido** ([`docs/DESEMPENHO.md`](docs/DESEMPENHO.md)):
   - 60 FPS em combate e contra o chefe nas Criptas (Linux, Xvfb, janela real);
   - Cavernas (1.0.0): custo por quadro de ~6 ms em média e p99 até 16,3 ms (sem janela; FPS não medido);
+  - tela cheia 1920×1080 (1.0.2): ~9 ms para desenhar um quadro e 60 FPS na janela real (Linux, Xvfb, sem placa de
+    vídeo); o Windows não foi medido;
   - IA com média de 0,004–0,036 ms por quadro até 16 inimigos.
 
 ## Parâmetros de balanceamento
@@ -474,7 +478,7 @@ items → (nenhum: modelo puro)
 
 ## Testes
 
-**444 testes automatizados, todos aprovados** (1.0.1). Da expansão: F01–F10, X01–X14, C01–C13 e C23–C24 (postura,
+**444 testes automatizados, todos aprovados** (1.0.2). Da expansão: F01–F10, X01–X14, C01–C13 e C23–C24 (postura,
 armaduras, acerto colado), EL01–EL10 (elites), L01–L11 (loot e forja), K01–K02, V01–V12 (inimigos das Cavernas),
 Z01–Z09 (corrupção e geração), B01–B09 (chefes), M16, H01–H02 e BB01–BB02 (balanceamento com bot); M17–M18 (tela cheia). O relatório
 completo — M01–M18, S01–S10, E01–E13, W01–W09, P01–P10, C01–C22,

@@ -34,7 +34,7 @@ public class LevelUpScreen {
 
     public void render(Graphics2D g, LevelUpView view, Player player) {
         g.setColor(OVERLAY);
-        g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+        ScreenBounds.fill(g);
         double t = view.getOpenSeconds();
         g.setFont(TITLE);
         int glow = (int) (200 + 55 * Math.sin(t * 5));

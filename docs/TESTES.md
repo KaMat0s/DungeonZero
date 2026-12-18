@@ -551,8 +551,8 @@ das Cavernas em todas as fases, forja e acessórios, HUD em 100% e 130%. Arquivo
 | Teste | Arquivo | O que cobre |
 |---|---|---|
 | M17 | `core/MenuTest` | tela cheia ligada por padrão; Opções e F11 alternam, avisam a janela e gravam |
-| M18 | `core/MenuTest` | área desenhada mantém 3:2 (1920×1080 → 1620×1080 com faixas de 150 px); clique no monitor cai no mesmo botão |
+| M18 | `core/MenuTest` | 1.0.2: em 1920×1080 o mundo visível vira 1138×640 (16:9, sem distorcer), telas de 960×640 centralizadas com fundo cobrindo o monitor, arte do menu ocupando o monitor; cliques no menu inicial e nas Opções caem nos botões certos |
 
-Verificação em janela real (Xvfb 1920×1080, teclado e mouse via `java.awt.Robot`): o jogo abriu em tela cheia com
-faixas laterais, F11 passou para janela e voltou, e o clique em "Opções" na tela ampliada abriu as Opções. Não foi
+Verificação em janela real (Xvfb 1920×1080, teclado e mouse via `java.awt.Robot`), 1.0.2: menu inicial, Opções,
+jogo, inventário e pausa cobrindo o monitor inteiro, cliques nos botões certos e 60 FPS no diagnóstico (F3). Não foi
 verificado no Windows nem com escala de exibição do Windows diferente de 100%.

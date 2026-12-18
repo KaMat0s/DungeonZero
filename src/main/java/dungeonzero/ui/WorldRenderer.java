@@ -111,6 +111,59 @@ public class WorldRenderer {
         g.translate(-shakeX, -shakeY);
     }
 
+    /**
+     * Rocha em volta da sala, nas margens que completam a proporção do monitor (em 16:9, dos lados). Usa o topo de
+     * parede do bioma alinhado à grade da sala e escurece em direção às bordas da tela; acompanha o tremor.
+     *
+     * @param offsetX margem à esquerda (a sala começa aqui)
+     * @param offsetY margem no alto
+     */
+    public void renderSurroundings(Graphics2D g, GameView view, int viewW, int viewH, int offsetX, int offsetY) {
+        if (offsetX <= 0 && offsetY <= 0) {
+            return;
+        }
+        Room room = view.getCurrentRoom();
+        boolean caverns = Biome.of(view.getFloorNumber()) == Biome.CAVERNS;
+        BufferedImage rock = assets.get((caverns ? "cave_" : "") + "wall_top");
+        int roomW = room.getWidthPx();
+        int roomH = room.getHeightPx();
+        int shakeX = view.getEffects().getShakeOffsetX();
+        int shakeY = view.getEffects().getShakeOffsetY();
+        int originX = offsetX + shakeX;
+        int originY = offsetY + shakeY;
+        int startCol = -Math.floorDiv(originX + T - 1, T) - 1;
+        int startRow = -Math.floorDiv(originY + T - 1, T) - 1;
+        int endCol = (viewW - originX) / T + 1;
+        int endRow = (viewH - originY) / T + 1;
+        for (int row = startRow; row <= endRow; row++) {
+            for (int col = startCol; col <= endCol; col++) {
+                int x = originX + col * T;
+                int y = originY + row * T;
+                boolean insideRoom = col >= 0 && row >= 0 && col * T < roomW && row * T < roomH;
+                if (!insideRoom) {
+                    g.drawImage(rock, x, y, null);
+                }
+            }
+        }
+        // Escurece: já sombrio junto à sala e quase preto na borda do monitor.
+        Color near = new Color(0, 0, 0, caverns ? 150 : 120);
+        Color far = new Color(0, 0, 0, 238);
+        if (offsetX > 0) {
+            g.setPaint(new GradientPaint(originX, 0, near, originX - offsetX, 0, far));
+            g.fillRect(0, 0, originX, viewH);
+            int right = originX + roomW;
+            g.setPaint(new GradientPaint(right, 0, near, right + offsetX, 0, far));
+            g.fillRect(right, 0, viewW - right, viewH);
+        }
+        if (offsetY > 0) {
+            g.setPaint(new GradientPaint(0, originY, near, 0, originY - offsetY, far));
+            g.fillRect(originX, 0, roomW, originY);
+            int bottom = originY + roomH;
+            g.setPaint(new GradientPaint(0, bottom, near, 0, bottom + offsetY, far));
+            g.fillRect(originX, bottom, roomW, viewH - bottom);
+        }
+    }
+
     // ---------- Elementos dinâmicos da sala ----------
 
     private void drawDoors(Graphics2D g, Room room) {

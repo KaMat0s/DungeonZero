@@ -91,7 +91,7 @@ public final class ShopPanel {
         Theme theme = theme(id);
         Player player = view.getPlayer();
         g.setColor(OVERLAY);
-        g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+        ScreenBounds.fill(g);
         Rectangle p = ShopLayout.PANEL;
         g.setColor(theme.panel());
         g.fillRect(p.x, p.y, p.width, p.height);

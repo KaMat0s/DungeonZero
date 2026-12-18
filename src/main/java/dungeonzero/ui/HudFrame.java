@@ -14,10 +14,23 @@ public final class HudFrame {
     private HudFrame() {
     }
 
-    /** Define a escala atual (1,0 = 100%). */
+    /** Define a escala atual (1,0 = 100%) sobre a tela lógica padrão (960×640). */
     public static void setScale(double scale) {
-        width = (int) Math.round(GameConfig.SCREEN_WIDTH / scale);
-        height = (int) Math.round(GameConfig.SCREEN_HEIGHT / scale);
+        set(GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT, scale);
+    }
+
+    /**
+     * Define a tela lógica visível (em tela cheia 16:9 ela é mais larga que 960, e os painéis vão para os cantos do
+     * monitor) e a escala da interface.
+     */
+    public static void set(int logicalWidth, int logicalHeight, double scale) {
+        width = (int) Math.round(logicalWidth / scale);
+        height = (int) Math.round(logicalHeight / scale);
+    }
+
+    /** Volta à tela lógica padrão sem escala. */
+    public static void reset() {
+        setScale(1.0);
     }
 
     public static int width() {

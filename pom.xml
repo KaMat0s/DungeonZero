@@ -6,7 +6,7 @@
 
     <groupId>br.com.dungeonzero</groupId>
     <artifactId>dungeon-zero</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
     <packaging>jar</packaging>
 
     <name>Dungeon Zero</name>
@@ -18,7 +18,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <main.class>dungeonzero.Main</main.class>
         <!-- Versão numérica usada também pelo jpackage (o Windows exige o formato X.Y.Z). -->
-        <app.version>1.0.1</app.version>
+        <app.version>1.0.2</app.version>
         <junit.version>5.10.2</junit.version>
     </properties>
 

@@ -59,14 +59,28 @@ public class MenuScreen {
     }
 
     /**
+     * Fundo animado do menu inicial e, na tela principal, os itens (recortes da mesma arte). Desenhado com a
+     * transformação da arte 16:9, que em tela cheia ocupa o monitor todo.
+     */
+    public void renderBackdrop(Graphics2D g, MenuView menu) {
+        if (menu.getScreen() == MenuView.Screen.MAIN) {
+            title.render(g, menu);
+        } else {
+            title.renderBackground(g, menu.getMenuTime());
+        }
+    }
+
+    /**
+     * Painéis do menu (opções, estatísticas, créditos, pausa…) e avisos. A tela principal fica em
+     * {@link #renderBackdrop}.
+     *
      * @param inGame verdadeiro quando há uma partida por trás (pausa): o fundo é a partida congelada
      */
     public void render(Graphics2D g, MenuView menu, ResonanceConfig config, boolean inGame) {
-        if (!inGame && menu.getScreen() != MenuView.Screen.MAIN) {
-            title.renderBackground(g, menu.getMenuTime());
-        }
         switch (menu.getScreen()) {
-            case MAIN -> title.render(g, menu);
+            case MAIN -> {
+                // Itens do menu inicial: desenhados com a arte, em renderBackdrop.
+            }
             case PAUSE -> {
                 overlay(g);
                 g.setFont(HEADER);
@@ -256,7 +270,7 @@ public class MenuScreen {
 
     private static void overlay(Graphics2D g) {
         g.setColor(PAUSE_OVERLAY);
-        g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+        ScreenBounds.fill(g);
     }
 
     private static void centered(Graphics2D g, String text, int y, Color color) {

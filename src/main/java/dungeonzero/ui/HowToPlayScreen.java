@@ -33,7 +33,7 @@ public class HowToPlayScreen {
     public void render(Graphics2D g, ResonanceConfig cfg) {
         int w = GameConfig.SCREEN_WIDTH;
         g.setColor(OVERLAY);
-        g.fillRect(0, 0, w, GameConfig.SCREEN_HEIGHT);
+        ScreenBounds.fill(g);
         g.setFont(TITLE);
         centered(g, "COMO JOGAR", 70, Palette.UI_TEXT_GOLD);
 

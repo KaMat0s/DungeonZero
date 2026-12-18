@@ -480,21 +480,38 @@ class MenuTest {
     }
 
     @Test
-    @DisplayName("M18 — Tela cheia mantém a proporção 3:2 (faixas pretas) e o mouse continua acertando os botões")
-    void fullscreenViewport() {
-        java.awt.Rectangle hd = GamePanel.viewport(1920, 1080);
-        assertEquals(new java.awt.Rectangle(150, 0, 1620, 1080), hd);
-        assertEquals(new java.awt.Rectangle(0, 0, 960, 640), GamePanel.viewport(960, 640));
-        java.awt.Rectangle tall = GamePanel.viewport(1280, 1024);
-        assertEquals(1280, tall.width);
-        assertEquals(853, tall.height);
-        assertEquals((1024 - 853) / 2, tall.y);
-        // Centro do botão "Opções" na tela lógica → posição no monitor 1080p → de volta à tela lógica.
+    @DisplayName("M18 — Tela cheia 1920×1080: mundo cobre a tela toda sem distorcer; menus centralizados; mouse acerta")
+    void fullscreenLayout() {
+        GamePanel.Layout hd = GamePanel.layout(1920, 1080);
+        assertEquals(1.6875, hd.scale(), 1e-9, "telas de 960×640 cabem inteiras na altura");
+        assertEquals(150, hd.boxX(), 1e-9);
+        assertEquals(0, hd.boxY(), 1e-9);
+        assertEquals(1138, hd.viewW(), "o mundo visível ganha rocha dos lados até 16:9");
+        assertEquals(640, hd.viewH());
+        assertEquals(89, hd.marginX());
+        assertEquals(1920.0 / 1138, hd.hudScale(), 1e-9);
+        assertEquals(1920.0 / 1080, hd.viewW() / (double) hd.viewH(), 0.002, "mesma proporção do monitor");
+        assertEquals(2.0, hd.artScale(), 1e-9, "arte 16:9 do menu ocupa o monitor todo");
+        assertEquals(-100, hd.artY(), 1e-9);
+        java.awt.Rectangle full = hd.fullScreenInBox();
+        assertTrue(full.x <= -88 && full.x + full.width >= 960 + 88, "escurecimento cobre as laterais: " + full);
+
+        GamePanel.Layout window = GamePanel.layout(960, 640);
+        assertEquals(1.0, window.scale(), 1e-9);
+        assertEquals(960, window.viewW());
+        assertEquals(0, window.artX(), 1e-9);
+        assertEquals(0, window.artY(), 1e-9);
+
+        // Clique no centro de "Opções": na arte (menu inicial) e numa tela centralizada.
         java.awt.Rectangle row = TitleLayout.row(2);
-        int sx = hd.x + (int) Math.round(row.getCenterX() * hd.width / 960.0);
-        int sy = hd.y + (int) Math.round(row.getCenterY() * hd.height / 640.0);
-        java.awt.Point logical = new java.awt.Point(GamePanel.toLogical(sx, hd, true), GamePanel.toLogical(sy, hd, false));
-        assertTrue(row.contains(logical), "clique no monitor cai no mesmo botão: " + logical);
-        assertTrue(GamePanel.toLogical(10, hd, true) < 0, "faixa preta fica fora da tela do jogo");
+        java.awt.geom.Point2D.Double screen = new java.awt.geom.Point2D.Double();
+        hd.art().transform(new java.awt.geom.Point2D.Double(row.getCenterX(), row.getCenterY()), screen);
+        java.awt.geom.Point2D.Double back = GamePanel.toLogical(screen, hd.art());
+        assertTrue(row.contains(back), "menu inicial: " + back);
+        java.awt.Rectangle opt = MenuLayout.optionRow(0);
+        hd.box().transform(new java.awt.geom.Point2D.Double(opt.getCenterX(), opt.getCenterY()), screen);
+        assertTrue(opt.contains(GamePanel.toLogical(screen, hd.box())), "opções centralizadas");
+        assertTrue(GamePanel.toLogical(new java.awt.geom.Point2D.Double(10, 500), hd.box()).x < 0,
+                "lateral fica fora das telas de 960×640");
     }
 }

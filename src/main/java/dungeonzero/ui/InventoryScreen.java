@@ -60,7 +60,7 @@ public class InventoryScreen {
         Inventory inventory = player.getInventory();
         int selection = view.getInventorySelection();
         g.setColor(OVERLAY);
-        g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+        ScreenBounds.fill(g);
         HUD.drawPanel(g, PANEL_X, PANEL_Y, PANEL_W, PANEL_H);
         g.setFont(TITLE);
         centered(g, "INVENTÁRIO", PANEL_Y + 44, Palette.UI_TEXT_GOLD);

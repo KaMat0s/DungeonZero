@@ -136,3 +136,22 @@ Ambiente: o mesmo contêiner Linux (2 vCPUs, OpenJDK 21, renderização por soft
 Leitura: em média o quadro usa cerca de 6 ms (36% do orçamento); 99% dos quadros ficam abaixo de 16,4 ms. Há picos
 isolados de 33–57 ms (menos de 1% dos quadros; causa não isolada: coleta de lixo, compilação JIT ou o próprio
 ambiente). Nesses quadros o jogo perderia 2–3 quadros. O tempo do bot está incluído e não existe no jogo real.
+
+## Tela cheia 1920×1080 (1.0.2)
+
+Custo de desenhar um quadro (`GamePanel.renderFrame`) e de copiá-lo para a tela, sem janela, andar 8, 600 quadros
+medidos depois de 300 de aquecimento:
+
+| Saída | Desenhar o quadro | Copiar para a tela |
+|---|---|---|
+| 960×640 (janela) | 5,1 ms | 0,4 ms |
+| 1920×1080 | 9,1 ms | 2,2 ms |
+| 2560×1440 | 11,1 ms | 3,6 ms |
+
+Na janela real (Xvfb 1920×1080, sem placa de vídeo) o diagnóstico (F3) mostrou **60 FPS** durante o jogo. O
+Windows não foi medido. Foi descartada uma versão que desenhava o mundo inteiro em 1920×1080 (17–19 ms por quadro:
+a camada de luz translúcida ampliada custava 11 ms sozinha).
+
+No menu inicial, a primeira versão redimensionava a arte em alta resolução a cada quadro e caía para 35 FPS; as
+camadas passaram a ser redimensionadas uma vez e guardadas, e o teste de fumaça do JAR em 1920×1080 voltou a
+60 FPS (duas execuções).

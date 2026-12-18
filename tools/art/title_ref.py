@@ -26,6 +26,17 @@ FOLDER = 'ui/screen/title'
 SCREEN_W, SCREEN_H = 960, 640
 SCALE = SCREEN_W / 1672.0
 OFFSET_Y = 50  # (640 - 540) / 2
+PREFIX = 'title_'
+
+# Versão em alta resolução (tela cheia): a imagem oficial sem redução (1672 px de largura), com as mesmas faixas
+# proporcionais (87 px ≈ 50 × 1672/960). O jogo usa estes PNGs quando a tela do menu é ampliada (ex.: 1920×1080) e
+# os desenha no lugar dos de 960 px, nas mesmas posições.
+HD = dict(SCREEN_W=1672, SCREEN_H=1115, SCALE=1.0, OFFSET_Y=87, FOLDER='ui/screen/title_hd', PREFIX='hd_title_')
+SD = dict(SCREEN_W=SCREEN_W, SCREEN_H=SCREEN_H, SCALE=SCALE, OFFSET_Y=OFFSET_Y, FOLDER=FOLDER, PREFIX=PREFIX)
+
+
+def _use(profile):
+    globals().update(profile)
 
 # Itens: (chave, retângulo do ícone, retângulo do rótulo) — x0, y0, x1, y1 na imagem original.
 ITEMS = [
@@ -86,8 +97,9 @@ def _ink(src, rect, background):
 def _bands(canvas):
     """Faixas de 50 px: repetem a primeira/última linha da imagem e escurecem até quase preto."""
     # Linha da borda suavizada na horizontal: sem ela a repetição vira listras verticais.
-    top = cv2.GaussianBlur(canvas[OFFSET_Y:OFFSET_Y + 1].astype(np.float32), (61, 1), 0)[0]
-    bottom = cv2.GaussianBlur(canvas[SCREEN_H - OFFSET_Y - 1:SCREEN_H - OFFSET_Y].astype(np.float32), (61, 1), 0)[0]
+    k = int(round(61 * SCREEN_W / 960)) | 1
+    top = cv2.GaussianBlur(canvas[OFFSET_Y:OFFSET_Y + 1].astype(np.float32), (k, 1), 0)[0]
+    bottom = cv2.GaussianBlur(canvas[SCREEN_H - OFFSET_Y - 1:SCREEN_H - OFFSET_Y].astype(np.float32), (k, 1), 0)[0]
     void = np.array([8, 5, 12, 255], np.float32)
     for i in range(OFFSET_Y):
         t = (OFFSET_Y - i) / OFFSET_Y  # 1 na borda da tela
@@ -105,7 +117,8 @@ def _flicker(base, frames):
     out = []
     for i in range(frames):
         phase = 2 * np.pi * i / frames
-        gain = 1 + 0.14 * np.sin(phase + yy * 0.045 - xx * 0.012)
+        k = 960 / SCREEN_W  # mesma onda em qualquer resolução
+        gain = 1 + 0.14 * np.sin(phase + (yy * 0.045 - xx * 0.012) * k)
         f = hsv.copy()
         f[..., 2] = np.where(purple, np.clip(v * gain, 0, 255), v)
         frame = base.copy()
@@ -123,7 +136,7 @@ def _runes(crop, frames):
     out = []
     for i in range(frames):
         phase = 2 * np.pi * i / frames
-        gain = 1 + 0.22 * np.sin(phase - yy * 0.05)
+        gain = 1 + 0.22 * np.sin(phase - yy * 0.05 * 960 / SCREEN_W)
         f = hsv.copy()
         f[..., 2] = np.where(glow, np.clip(v * gain, 0, 255), v)
         frame = crop.copy()
@@ -133,6 +146,13 @@ def _runes(crop, frames):
 
 
 def build(writer):
+    for profile in (SD, HD):
+        _use(profile)
+        _build(writer)
+    _use(SD)
+
+
+def _build(writer):
     src = np.asarray(Image.open(REFERENCE).convert('RGB'))
     lum = src.astype(np.float32).mean(axis=2)
     background = np.median(src[600:700, 420:520].reshape(-1, 3), axis=0)
@@ -157,11 +177,11 @@ def build(writer):
     full = np.dstack([clean, np.full(src.shape[:2], 255, np.uint8)])
     base = _bands(_resize_rgba(full))
     for i, frame in enumerate(_flicker(base, 4)):
-        writer.save(f'title_bg_{i}', FOLDER, Image.fromarray(frame, 'RGBA'))
+        writer.save(f'{PREFIX}bg_{i}', FOLDER, Image.fromarray(frame, 'RGBA'))
 
     runes = _crop(base, RUNES).copy()
     for i, frame in enumerate(_runes(runes, 4)):
-        writer.save(f'title_runes_{i}', FOLDER, Image.fromarray(frame, 'RGBA'))
+        writer.save(f'{PREFIX}runes_{i}', FOLDER, Image.fromarray(frame, 'RGBA'))
 
     # --- moldura de seleção (sem o texto e a seta de dentro) ---
     frame_src = src.copy()
@@ -174,14 +194,14 @@ def build(writer):
     alpha = cv2.morphologyEx(alpha, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
     alpha[iy0:iy1, ix0:ix1] = 1
     frame_rgba = np.dstack([frame_src, alpha * 255])
-    writer.save('title_frame', FOLDER, Image.fromarray(_crop(_resize_rgba(frame_rgba), FRAME), 'RGBA'))
+    writer.save(f'{PREFIX}frame', FOLDER, Image.fromarray(_crop(_resize_rgba(frame_rgba), FRAME), 'RGBA'))
 
     # --- seta, ícones e rótulos ---
     arrow = _ink(src, ARROW, interior)
-    writer.save('title_arrow', FOLDER, Image.fromarray(_crop(_resize_rgba(arrow), ARROW), 'RGBA'))
+    writer.save(f'{PREFIX}arrow', FOLDER, Image.fromarray(_crop(_resize_rgba(arrow), ARROW), 'RGBA'))
     for key, icon, label in ITEMS:
         if icon:
             ink = _ink(src, icon, background)
-            writer.save(f'title_icon_{key}', FOLDER, Image.fromarray(_crop(_resize_rgba(ink), icon), 'RGBA'))
+            writer.save(f'{PREFIX}icon_{key}', FOLDER, Image.fromarray(_crop(_resize_rgba(ink), icon), 'RGBA'))
         ink = _ink(src, label, interior if key == 'new_game' else background)
-        writer.save(f'title_label_{key}', FOLDER, Image.fromarray(_crop(_resize_rgba(ink), label), 'RGBA'))
+        writer.save(f'{PREFIX}label_{key}', FOLDER, Image.fromarray(_crop(_resize_rgba(ink), label), 'RGBA'))

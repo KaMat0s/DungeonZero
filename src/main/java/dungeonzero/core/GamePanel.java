@@ -8,6 +8,8 @@ import dungeonzero.ui.InventoryScreen;
 import dungeonzero.ui.LevelUpScreen;
 import dungeonzero.ui.MenuScreen;
 import dungeonzero.ui.HudFrame;
+import dungeonzero.ui.ScreenBounds;
+import dungeonzero.ui.MenuView;
 import dungeonzero.ui.ResonanceHUD;
 import dungeonzero.ui.ShopPanel;
 import dungeonzero.ui.TutorialOverlay;
@@ -31,17 +33,40 @@ import java.awt.GraphicsConfiguration;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.awt.image.VolatileImage;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Point2D;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.function.IntSupplier;
 
 /**
- * Superfície de desenho. O GameLoop renderiza o quadro em um buffer fora da tela
- * ({@link #renderFrame()}) e o Swing apenas copia o último quadro pronto em paintComponent.
- * Assim, lógica e desenho ocorrem na mesma thread, sem condições de corrida com o estado do jogo.
+ * Superfície de desenho. O GameLoop renderiza o quadro fora da tela ({@link #renderFrame()}) e o Swing apenas
+ * copia o último quadro pronto em paintComponent. Assim, lógica e desenho ocorrem na mesma thread, sem condições
+ * de corrida com o estado do jogo.
+ * <p>
+ * O quadro final tem a resolução real do monitor (em 1920×1080, 1920×1080 pixels):
+ * <ul>
+ *   <li><b>mundo</b> (pixel art e luz): desenhado na resolução do jogo, com a sala de 960×640 ocupando a altura
+ *       toda e margens que completam a proporção do monitor (em 16:9, a rocha em volta da sala, dos lados), e
+ *       ampliado sem borrar por uma cópia rápida. A luz e as transparências ficam na resolução do jogo, onde
+ *       custam pouco;</li>
+ *   <li><b>interface</b>: desenhada direto na resolução do monitor (texto e contornos nítidos). O HUD vai para os
+ *       cantos do monitor; menus, lojas e telas de 960×640 ficam centralizados e
+ *       o escurecimento de fundo deles cobre a tela toda; a arte 16:9 do menu inicial ocupa o monitor inteiro.</li>
+ * </ul>
+ * A cópia para a tela (paintComponent) é 1:1, sem custo de ampliação. Em janela de 960×640 o resultado é o mesmo
+ * de antes (escala 1).
  */
 public final class GamePanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
+
+    private static final int W = GameConfig.SCREEN_WIDTH;
+    private static final int H = GameConfig.SCREEN_HEIGHT;
+    /** Altura útil da arte do menu (16:9) dentro da tela lógica; o resto são faixas. */
+    private static final int ART_HEIGHT = 540;
+    private static final int ART_TOP = 50;
 
     private final GameManager manager;
     private final WorldRenderer worldRenderer;
@@ -60,10 +85,17 @@ public final class GamePanel extends JPanel {
 
     private BufferedImage backBuffer;
     private BufferedImage frontBuffer;
-    /** Tela ampliada por inteiro, usada só em escalas fracionárias (tela cheia). Só a thread do Swing usa. */
-    private VolatileImage upscaledImage;
+    /** Mundo na resolução do jogo (viewW×viewH), só usado pela thread do jogo. */
+    private BufferedImage worldBuffer;
+    private Layout frontLayout;
     private IntSupplier fpsSupplier = () -> 0;
     private volatile long framesRendered;
+    /** Tamanho de saída em pixels reais do monitor (atualizado pela thread do Swing). */
+    private volatile int outputWidth = W;
+    private volatile int outputHeight = H;
+    private volatile double deviceScale = 1.0;
+    /** Transformação (lógica → pixels reais) das telas que o mouse usa, publicada a cada quadro. */
+    private volatile AffineTransform mouseTransform = new AffineTransform();
 
     public GamePanel(GameManager manager, AssetManager assets) {
         this.manager = manager;
@@ -76,14 +108,109 @@ public final class GamePanel extends JPanel {
         this.resonanceHUD = new ResonanceHUD(assets);
         this.tutorialOverlay = new TutorialOverlay();
         this.menuScreen = new MenuScreen(assets);
-        this.backBuffer = createBuffer();
-        this.frontBuffer = createBuffer();
-        Dimension size = new Dimension(GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+        Dimension size = new Dimension(W, H);
         setPreferredSize(size);
         setMinimumSize(size);
         setBackground(Palette.VOID);
         setFocusable(true);
         setDoubleBuffered(true);
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                updateOutputSize();
+            }
+
+            @Override
+            public void componentShown(ComponentEvent e) {
+                updateOutputSize();
+            }
+        });
+    }
+
+    /**
+     * Geometria de um quadro para uma saída de {@code outW}×{@code outH} pixels reais.
+     *
+     * @param scale    escala das telas de 960×640 (cabem inteiras, centralizadas)
+     * @param boxX     canto esquerdo da área de 960×640 na saída
+     * @param boxY     topo da área de 960×640 na saída
+     * @param viewW    largura lógica do mundo visível (sala + margens que completam a proporção do monitor)
+     * @param viewH    altura lógica do mundo visível
+     * @param artScale escala da arte do menu (16:9): o maior tamanho que cabe, centralizado
+     * @param artX     posição da tela lógica do menu (com as faixas) na saída
+     * @param artY     idem, vertical
+     */
+    record Layout(int outW, int outH, double scale, double boxX, double boxY, int viewW, int viewH,
+                  double artScale, double artX, double artY) {
+
+        int marginX() {
+            return (viewW - W) / 2;
+        }
+
+        int marginY() {
+            return (viewH - H) / 2;
+        }
+
+        /** Telas de 960×640: centralizadas e inteiras. */
+        AffineTransform box() {
+            AffineTransform t = AffineTransform.getTranslateInstance(boxX, boxY);
+            t.scale(scale, scale);
+            return t;
+        }
+
+        /** Menu inicial: a arte 16:9 ocupa o máximo da tela (as faixas de cima e de baixo ficam de fora). */
+        AffineTransform art() {
+            AffineTransform t = AffineTransform.getTranslateInstance(artX, artY);
+            t.scale(artScale, artScale);
+            return t;
+        }
+
+        /** HUD: a tela lógica do mundo visível (cantos = cantos do monitor). */
+        double hudScale() {
+            return outW / (double) viewW;
+        }
+
+        /** Retângulo da tela inteira nas coordenadas das telas de 960×640. */
+        Rectangle fullScreenInBox() {
+            int x = (int) Math.floor(-boxX / scale);
+            int y = (int) Math.floor(-boxY / scale);
+            return new Rectangle(x, y, (int) Math.ceil(outW / scale) + 2, (int) Math.ceil(outH / scale) + 2);
+        }
+    }
+
+    static Layout layout(int outW, int outH) {
+        if (outW <= 0 || outH <= 0) {
+            outW = W;
+            outH = H;
+        }
+        double scale = Math.min(outW / (double) W, outH / (double) H);
+        double boxX = (outW - W * scale) / 2;
+        double boxY = (outH - H * scale) / 2;
+        int viewW = Math.max(W, (int) Math.round(outW / scale));
+        int viewH = Math.max(H, (int) Math.round(outH / scale));
+        // margem par: a sala fica centralizada em pixels inteiros
+        viewW += (viewW - W) % 2;
+        viewH += (viewH - H) % 2;
+        double artScale = Math.min(outW / (double) W, outH / (double) ART_HEIGHT);
+        double artX = (outW - W * artScale) / 2;
+        double artY = (outH - ART_HEIGHT * artScale) / 2 - ART_TOP * artScale;
+        return new Layout(outW, outH, scale, boxX, boxY, viewW, viewH, artScale, artX, artY);
+    }
+
+    /** Força o tamanho de saída (capturas e medições sem janela). */
+    void setOutputSize(int width, int height) {
+        outputWidth = width;
+        outputHeight = height;
+    }
+
+    /** Lê o tamanho do painel em pixels reais (inclui a escala de exibição do Windows). */
+    private void updateOutputSize() {
+        GraphicsConfiguration gc = getGraphicsConfiguration();
+        double device = gc == null ? 1.0 : gc.getDefaultTransform().getScaleX();
+        deviceScale = device;
+        if (getWidth() > 0 && getHeight() > 0) {
+            outputWidth = (int) Math.round(getWidth() * device);
+            outputHeight = (int) Math.round(getHeight() * device);
+        }
     }
 
     /** Encaminha o mouse ao InputHandler, convertendo a posição para a tela lógica (960x640). */
@@ -91,7 +218,8 @@ public final class GamePanel extends JPanel {
         MouseAdapter adapter = new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
-                input.mouseMoved(logicalX(e.getX()), logicalY(e.getY()));
+                Point2D.Double p = logical(e.getX(), e.getY());
+                input.mouseMoved((int) Math.floor(p.x), (int) Math.floor(p.y));
             }
 
             @Override
@@ -102,7 +230,8 @@ public final class GamePanel extends JPanel {
             @Override
             public void mousePressed(MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e)) {
-                    input.mouseClicked(logicalX(e.getX()), logicalY(e.getY()));
+                    Point2D.Double p = logical(e.getX(), e.getY());
+                    input.mouseClicked((int) Math.floor(p.x), (int) Math.floor(p.y));
                 }
             }
         };
@@ -110,34 +239,20 @@ public final class GamePanel extends JPanel {
         addMouseMotionListener(adapter);
     }
 
-    private int logicalX(int x) {
-        return toLogical(x, viewport(getWidth(), getHeight()), true);
+    private Point2D.Double logical(int panelX, int panelY) {
+        Point2D.Double device = new Point2D.Double(panelX * deviceScale, panelY * deviceScale);
+        return toLogical(device, mouseTransform);
     }
 
-    private int logicalY(int y) {
-        return toLogical(y, viewport(getWidth(), getHeight()), false);
-    }
-
-    /**
-     * Área onde a tela lógica (960×640) é desenhada num painel do tamanho dado: o maior tamanho que cabe mantendo a
-     * proporção 3:2, centralizado (faixas pretas nas sobras). Painel vazio = a própria tela lógica.
-     */
-    static Rectangle viewport(int width, int height) {
-        if (width <= 0 || height <= 0) {
-            return new Rectangle(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+    /** Converte um ponto em pixels reais para a tela lógica da transformação dada. */
+    static Point2D.Double toLogical(Point2D.Double device, AffineTransform transform) {
+        try {
+            Point2D.Double out = new Point2D.Double();
+            transform.inverseTransform(device, out);
+            return out;
+        } catch (NoninvertibleTransformException e) {
+            return new Point2D.Double(device.x, device.y);
         }
-        double scale = Math.min(width / (double) GameConfig.SCREEN_WIDTH, height / (double) GameConfig.SCREEN_HEIGHT);
-        int w = (int) Math.round(GameConfig.SCREEN_WIDTH * scale);
-        int h = (int) Math.round(GameConfig.SCREEN_HEIGHT * scale);
-        return new Rectangle((width - w) / 2, (height - h) / 2, w, h);
-    }
-
-    /** Converte uma coordenada do painel para a tela lógica (fora da área desenhada vira negativo ou além da borda). */
-    static int toLogical(int value, Rectangle viewport, boolean horizontal) {
-        int origin = horizontal ? viewport.x : viewport.y;
-        int size = horizontal ? viewport.width : viewport.height;
-        int logical = horizontal ? GameConfig.SCREEN_WIDTH : GameConfig.SCREEN_HEIGHT;
-        return (int) Math.floor((value - origin) * (double) logical / size);
     }
 
     public void setFpsSupplier(IntSupplier fpsSupplier) {
@@ -146,12 +261,15 @@ public final class GamePanel extends JPanel {
 
     /** Desenha o estado atual no buffer de trás e o publica. Chamado pela thread do GameLoop. */
     public void renderFrame() {
+        Layout layout = layout(outputWidth, outputHeight);
+        if (backBuffer == null || backBuffer.getWidth() != layout.outW() || backBuffer.getHeight() != layout.outH()) {
+            backBuffer = new BufferedImage(layout.outW(), layout.outH(), BufferedImage.TYPE_INT_RGB);
+        }
         Graphics2D g = backBuffer.createGraphics();
         try {
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            drawFrame(g);
+            pixelHints(g);
+            drawWorld(g, layout);
+            drawInterface(g, layout);
         } finally {
             g.dispose();
         }
@@ -159,9 +277,17 @@ public final class GamePanel extends JPanel {
             BufferedImage swap = frontBuffer;
             frontBuffer = backBuffer;
             backBuffer = swap;
+            frontLayout = layout;
         }
         framesRendered++;
         repaint();
+    }
+
+    private static void pixelHints(Graphics2D g) {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
     }
 
     /** Total de quadros desenhados desde a abertura (usado no teste de fumaça). */
@@ -172,120 +298,141 @@ public final class GamePanel extends JPanel {
     /** Cópia do último quadro publicado (usado para capturas e verificação visual). */
     public BufferedImage snapshot() {
         synchronized (bufferLock) {
-            BufferedImage copy = createBuffer();
-            Graphics2D g = copy.createGraphics();
-            g.drawImage(frontBuffer, 0, 0, null);
-            g.dispose();
+            Layout layout = frontLayout == null ? layout(W, H) : frontLayout;
+            BufferedImage copy = new BufferedImage(layout.outW(), layout.outH(), BufferedImage.TYPE_INT_RGB);
+            if (frontBuffer != null) {
+                Graphics2D g = copy.createGraphics();
+                g.drawImage(frontBuffer, 0, 0, null);
+                g.dispose();
+            }
             return copy;
         }
     }
 
-    private void drawFrame(Graphics2D g) {
-        g.setColor(Palette.VOID);
-        g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
-        if (manager.getState() == GameState.MENU || manager.getPlayer() == null) {
-            menuScreen.render(g, manager.getMenu(), manager.getResonanceConfig(), false);
+    // ---------- mundo ----------
+
+    private void drawWorld(Graphics2D screen, Layout layout) {
+        if (isMenu()) {
+            screen.setColor(Palette.VOID);
+            screen.fillRect(0, 0, layout.outW(), layout.outH());
             return;
         }
+        if (worldBuffer == null || worldBuffer.getWidth() != layout.viewW()
+                || worldBuffer.getHeight() != layout.viewH()) {
+            worldBuffer = new BufferedImage(layout.viewW(), layout.viewH(), BufferedImage.TYPE_INT_RGB);
+        }
+        Graphics2D g = worldBuffer.createGraphics();
+        pixelHints(g);
+        g.setColor(Palette.VOID);
+        g.fillRect(0, 0, layout.viewW(), layout.viewH());
+        worldRenderer.renderSurroundings(g, manager, layout.viewW(), layout.viewH(), layout.marginX(),
+                layout.marginY());
+        g.translate(layout.marginX(), layout.marginY());
         worldRenderer.render(g, manager);
-        double fade = manager.getTransitionAlpha();
-        if (fade > 0) {
-            g.setColor(new Color(0, 0, 0, (int) Math.round(255 * Math.min(1, fade))));
-            g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
-        }
-        boolean runEnded = manager.getState() == GameState.GAME_OVER || manager.getState() == GameState.VICTORY;
-        if (!runEnded) {
-            // Escala da interface: os painéis são desenhados ampliados numa tela virtual menor (presos aos cantos).
-            double scale = manager.getUiScale();
-            Graphics2D hudG = (Graphics2D) g.create();
-            hudG.scale(scale, scale);
-            HudFrame.setScale(scale);
-            hud.render(hudG, manager);
-            resonanceHUD.render(hudG, manager);
-            if (manager.getState() == GameState.PLAYING && !manager.getCurrentRoom().isSafeZone()) {
-                tutorialOverlay.render(hudG, manager.getTutorial()); // no Santuário as dicas não cobrem as placas
-            }
-            hudG.dispose();
-            HudFrame.setScale(1.0);
-        }
         if (manager.isDebugVisible()) {
             debugOverlay.render(g, manager, fpsSupplier.getAsInt());
             aiDebugOverlay.render(g, manager, manager.isAIOverlayVisible());
         }
-        if (manager.getState() == GameState.PAUSED) {
-            menuScreen.render(g, manager.getMenu(), manager.getResonanceConfig(), true);
-        } else if (manager.getState() == GameState.GAME_OVER) {
-            gameOverScreen.render(g, manager);
-        } else if (manager.getState() == GameState.VICTORY) {
-            victoryScreen.render(g, manager);
-        } else if (manager.getState() == GameState.INVENTORY) {
-            inventoryScreen.render(g, manager);
-        } else if (manager.getState() == GameState.LEVEL_UP) {
-            levelUpScreen.render(g, manager.getLevelUp(), manager.getPlayer());
-        } else if (manager.getState() == GameState.SHOP || manager.getState() == GameState.DIALOGUE) {
-            shopPanel.render(g, manager);
+        g.translate(-layout.marginX(), -layout.marginY());
+        g.dispose();
+        // Ampliação sem filtro: pixels nítidos e cópia barata (≈1 ms em 1920×1080 sem placa de vídeo).
+        screen.drawImage(worldBuffer, 0, 0, layout.outW(), layout.outH(), null);
+        double fade = manager.getTransitionAlpha();
+        if (fade > 0) {
+            screen.setColor(new Color(0, 0, 0, (int) Math.round(255 * Math.min(1, fade))));
+            screen.fillRect(0, 0, layout.outW(), layout.outH());
         }
     }
+
+    private boolean isMenu() {
+        return manager.getState() == GameState.MENU || manager.getPlayer() == null;
+    }
+
+    // ---------- interface ----------
+
+    private void drawInterface(Graphics2D g, Layout layout) {
+        ScreenBounds.set(layout.fullScreenInBox());
+        try {
+            if (isMenu()) {
+                MenuView menu = manager.getMenu();
+                Graphics2D art = (Graphics2D) g.create();
+                art.transform(layout.art());
+                art.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                menuScreen.renderBackdrop(art, menu);
+                art.dispose();
+                if (menu.getScreen() == MenuView.Screen.MAIN) {
+                    mouseTransform = layout.art();
+                } else {
+                    Graphics2D box = boxGraphics(g, layout);
+                    menuScreen.render(box, menu, manager.getResonanceConfig(), false);
+                    box.dispose();
+                    mouseTransform = layout.box();
+                }
+                return;
+            }
+            boolean runEnded = manager.getState() == GameState.GAME_OVER
+                    || manager.getState() == GameState.VICTORY;
+            if (!runEnded) {
+                // HUD preso aos cantos do monitor; a escala da interface amplia sobre a tela lógica do mundo visível.
+                double uiScale = manager.getUiScale();
+                Graphics2D hudG = (Graphics2D) g.create();
+                hudG.scale(layout.hudScale() * uiScale, layout.hudScale() * uiScale);
+                HudFrame.set(layout.viewW(), layout.viewH(), uiScale);
+                hud.render(hudG, manager);
+                resonanceHUD.render(hudG, manager);
+                if (manager.getState() == GameState.PLAYING && !manager.getCurrentRoom().isSafeZone()) {
+                    tutorialOverlay.render(hudG, manager.getTutorial()); // no Santuário as dicas não cobrem as placas
+                }
+                hudG.dispose();
+                HudFrame.reset();
+            }
+            Graphics2D box = boxGraphics(g, layout);
+            switch (manager.getState()) {
+                case PAUSED -> menuScreen.render(box, manager.getMenu(), manager.getResonanceConfig(), true);
+                case GAME_OVER -> gameOverScreen.render(box, manager);
+                case VICTORY -> victoryScreen.render(box, manager);
+                case INVENTORY -> inventoryScreen.render(box, manager);
+                case LEVEL_UP -> levelUpScreen.render(box, manager.getLevelUp(), manager.getPlayer());
+                case SHOP, DIALOGUE -> shopPanel.render(box, manager);
+                default -> {
+                    // jogando: só o HUD
+                }
+            }
+            box.dispose();
+            mouseTransform = layout.box();
+        } finally {
+            ScreenBounds.reset();
+        }
+    }
+
+    private static Graphics2D boxGraphics(Graphics2D g, Layout layout) {
+        Graphics2D box = (Graphics2D) g.create();
+        box.transform(layout.box());
+        // Ícones e retratos em pixel art ampliados sem borrar; o texto já sai na resolução real.
+        box.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        return box;
+    }
+
+    // ---------- cópia para a tela (thread do Swing) ----------
 
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
         Graphics2D g = (Graphics2D) graphics;
-        g.setColor(Color.BLACK);
-        g.fillRect(0, 0, getWidth(), getHeight());
-        Rectangle view = viewport(getWidth(), getHeight());
-        // Escala real em pixels do monitor (inclui a escala de exibição do Windows, ex.: 150%).
         double device = g.getTransform().getScaleX();
-        double scale = view.width * device / GameConfig.SCREEN_WIDTH;
+        if (Math.abs(device - deviceScale) > 1e-6
+                || Math.round(getWidth() * device) != outputWidth || Math.round(getHeight() * device) != outputHeight) {
+            updateOutputSize();
+        }
         synchronized (bufferLock) {
-            if (Math.abs(scale - Math.rint(scale)) < 0.01 || scale < 1) {
-                // Escala inteira: pixels nítidos e iguais.
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                        RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                g.drawImage(frontBuffer, view.x, view.y, view.width, view.height, null);
+            if (frontBuffer == null) {
+                g.setColor(Color.BLACK);
+                g.fillRect(0, 0, getWidth(), getHeight());
                 return;
             }
-            // Escala fracionária (ex.: 1080p = 1,69×): amplia por inteiro sem filtro e reduz suavemente o pouco que
-            // sobra. Os pixels ficam do mesmo tamanho e só as bordas recebem uma leve suavização.
-            int factor = (int) Math.ceil(scale);
-            VolatileImage upscaled = upscaled(factor);
-            if (upscaled == null) {
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(frontBuffer, view.x, view.y, view.width, view.height, null);
-                return;
-            }
-            Graphics2D ug = upscaled.createGraphics();
-            try {
-                ug.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                        RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                ug.drawImage(frontBuffer, 0, 0, upscaled.getWidth(), upscaled.getHeight(), null);
-            } finally {
-                ug.dispose();
-            }
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g.drawImage(upscaled, view.x, view.y, view.width, view.height, null);
+            // O quadro já está no tamanho real do monitor: cópia 1:1 (só difere por um quadro ao trocar de modo).
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(frontBuffer, 0, 0, getWidth(), getHeight(), null);
         }
-    }
-
-    /** Imagem intermediária (acelerada pela placa de vídeo quando possível) da tela ampliada {@code factor} vezes. */
-    private VolatileImage upscaled(int factor) {
-        GraphicsConfiguration gc = getGraphicsConfiguration();
-        if (gc == null) {
-            return null;
-        }
-        int w = GameConfig.SCREEN_WIDTH * factor;
-        int h = GameConfig.SCREEN_HEIGHT * factor;
-        if (upscaledImage == null || upscaledImage.getWidth() != w
-                || upscaledImage.validate(gc) == VolatileImage.IMAGE_INCOMPATIBLE) {
-            if (upscaledImage != null) {
-                upscaledImage.flush();
-            }
-            upscaledImage = gc.createCompatibleVolatileImage(w, h);
-        }
-        return upscaledImage;
-    }
-
-    private static BufferedImage createBuffer() {
-        return new BufferedImage(GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT, BufferedImage.TYPE_INT_RGB);
     }
 }

@@ -28,7 +28,7 @@ public class GameOverScreen {
     public void render(Graphics2D g, GameView view) {
         int w = GameConfig.SCREEN_WIDTH;
         g.setColor(OVERLAY);
-        g.fillRect(0, 0, w, GameConfig.SCREEN_HEIGHT);
+        ScreenBounds.fill(g);
         g.setFont(TITLE);
         centered(g, "GAME OVER", 110, TITLE_COLOR);
 
