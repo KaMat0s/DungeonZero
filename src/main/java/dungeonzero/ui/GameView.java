@@ -93,4 +93,10 @@ public interface GameView {
 
     /** Estatísticas comerciais da partida. */
     dungeonzero.shop.TradeStatistics getTradeStatistics();
+
+    /** Menus (inicial, pausa, opções, como jogar). */
+    MenuView getMenu();
+
+    /** XP necessária para o próximo nível do jogador (0 no nível máximo). */
+    int getXpToNext();
 }

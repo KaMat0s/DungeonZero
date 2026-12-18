@@ -3,6 +3,7 @@ package dungeonzero.ui;
 import dungeonzero.combat.ResonanceCombination;
 import dungeonzero.combat.ResonanceEnchantment;
 import dungeonzero.combat.ResonanceModifier;
+import dungeonzero.items.Weapon;
 import dungeonzero.shop.MerchantId;
 import dungeonzero.shop.ShopInventory;
 
@@ -55,4 +56,7 @@ public interface MerchantSessionView {
 
     /** Rótulo da ação secundária (vazio se não houver). */
     String getSecondaryLabel();
+
+    /** Arma equipada que a forja da Chloe aprimoraria (null se nenhuma). */
+    Weapon getForgeTarget();
 }

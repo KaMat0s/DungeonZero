@@ -113,7 +113,8 @@ public class ResonanceAbilities {
                     || !LineOfSight.isClear(room, startX, startY, enemy.getCenterX(), enemy.getCenterY())) {
                 continue;
             }
-            int damage = enemy.takeDamage(DamageCalculator.damage(power, enemy.getDefense()));
+            int damage = enemy.takeDamage(Math.max(1, (int) Math.round(
+                    DamageCalculator.damage(power, enemy.getTotalDefense()) * enemy.abilityDamageFactor())));
             if (damage > 0) {
                 hit.add(new Hit(enemy, damage));
                 total += damage;
@@ -175,7 +176,8 @@ public class ResonanceAbilities {
                     || !LineOfSight.isClear(room, cx, cy, enemy.getCenterX(), enemy.getCenterY())) {
                 continue;
             }
-            int damage = enemy.takeDamage(DamageCalculator.damage(power, enemy.getDefense()));
+            int damage = enemy.takeDamage(Math.max(1, (int) Math.round(
+                    DamageCalculator.damage(power, enemy.getTotalDefense()) * enemy.abilityDamageFactor())));
             if (damage > 0) {
                 hit.add(new Hit(enemy, damage));
                 total += damage;
@@ -189,7 +191,9 @@ public class ResonanceAbilities {
                     } else {
                         combat.applyKnockback(enemy, cx, cy, config.collapseKnockback(), room);
                     }
-                    if (!enemy.isKnockbackImmune()) {
+                    // Impacto pesado: pressiona a postura (a quebra é anunciada pelo jogo no mesmo quadro).
+                    enemy.addPosture(PostureRules.get().collapsePressure());
+                    if (!enemy.isKnockbackImmune() && !enemy.isPostureBroken()) {
                         enemy.stun(COLLAPSE_STUN_SECONDS); // atordoamento breve: interrompe preparação e guarda
                     }
                 }

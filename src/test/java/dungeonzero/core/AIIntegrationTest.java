@@ -236,12 +236,29 @@ class AIIntegrationTest {
         assertTrue(boss.isLocked());
         run(2);
         assertNotNull(manager.getAI().getController(keeper));
-        keeper.takeDamage((int) (keeper.getMaxHp() * 0.35));
+        keeper.takeDamage((int) (keeper.getMaxHp() * 0.55));
         run(0.2);
         assertEquals(2, keeper.getPhase());
         assertTrue(manager.getSound().getRequested() >= 1, "Mudança de fase com retorno sonoro");
         keeper.takeDamage(keeper.getMaxHp() * 2);
         manager.update(DT);
+        assertTrue(manager.getState() != GameState.VICTORY, "o Guardião abre o caminho; a campanha segue até o 20");
+        assertFalse(boss.getItems().isEmpty(), "recompensa garantida do chefe");
+        for (int i = 5; i < 20; i++) {
+            manager.advanceFloor();
+        }
+        manager.forceState(GameState.PLAYING); // a escolha de nível pendente fica para depois
+        Room arena = manager.getFloor().getBossRoom();
+        dungeonzero.entities.Enemy malakar = arena.getEnemies().get(0);
+        assertTrue(malakar instanceof dungeonzero.entities.caverns.Malakar);
+        Point s2 = arena.getSpawnTile();
+        Player at2 = Player.atTile(s2.x, s2.y);
+        manager.placePlayer(arena, at2.getX(), at2.getY());
+        run(1);
+        malakar.takeDamage(malakar.getMaxHp() * 2);
+        for (int i = 0; i < 120 && manager.getState() != GameState.VICTORY; i++) {
+            manager.update(DT);
+        }
         assertEquals(GameState.VICTORY, manager.getState());
         assertFalse(manager.getAI().buildReport().isEmpty());
         input.keyPressed(KeyEvent.VK_ENTER);

@@ -56,6 +56,28 @@ class SanctuaryIntegrationTest {
         game.update(DT);
     }
 
+    /** Limpar a sala dá experiência: escolhe as melhorias pendentes e desfaz o efeito delas (o teste mede outra
+     * coisa). */
+    private void resolveLevelUps() {
+        for (int i = 0; i < 2000; i++) {
+            boolean open = game.getState() == GameState.LEVEL_UP;
+            if (!open && game.getPlayer().getProgress().getPendingLevelUps() == 0) {
+                // Os testes daqui medem outros sistemas: a melhoria sorteada não pode mudar os números.
+                game.getPlayer().getAttributes().resetProgress();
+                game.getPlayer().onEquipmentChanged();
+                return;
+            }
+            if (open && game.getLevelUp().getOpenSeconds() > 0.4) {
+                input.keyPressed(KeyEvent.VK_ENTER);
+                game.update(DT);
+                input.keyReleased(KeyEvent.VK_ENTER);
+            } else {
+                game.update(DT);
+            }
+        }
+        throw new AssertionError("Escolha de nível não terminou");
+    }
+
     /** Coloca o jogador com o centro no ponto informado. */
     private void standAt(Room room, double cx, double cy) {
         Player p = game.getPlayer();
@@ -137,6 +159,9 @@ class SanctuaryIntegrationTest {
         game.getPlayer().getBuffs().apply(BuffType.FURY, 20);
         standAt(combatRoom(), 200, 300);
         combatRoom().getEnemies().clear();
+        game.update(DT);
+        resolveLevelUps();
+        game.getPlayer().getBuffs().apply(BuffType.FURY, 20);
         run(2);
         double running = game.getPlayer().getBuffs().remaining(BuffType.FURY);
         assertEquals(18, running, 0.05);

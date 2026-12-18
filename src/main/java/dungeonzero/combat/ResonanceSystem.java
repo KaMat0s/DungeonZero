@@ -22,6 +22,8 @@ public class ResonanceSystem {
     private final CombatActionTracker tracker;
     private final ResonanceListener listener;
     private double frequencyBonusSeconds;
+    /** Eficiência de ressonância do jogador menos 1 (atributo; 0 = base). */
+    private double efficiencyBonus;
     private double potionFrequencyFraction;
     private ResonanceLoadout loadout = new ResonanceLoadout();
 
@@ -138,12 +140,13 @@ public class ResonanceSystem {
     }
 
     /**
-     * Duração de uma nova frequência: (base + segundos de equipamento) x (1 + poção + encantamento),
+     * Duração de uma nova frequência: (base + segundos de equipamento) x (1 + poção + encantamento + eficiência),
      * limitada a 2x a base ({@link WeavingLimits}).
      */
     public double frequencyDurationFor(ResonanceType type) {
         ResonanceEnchantment enchantment = loadout.getEnchantment();
-        double fraction = potionFrequencyFraction + (enchantment == null ? 0 : enchantment.frequencyBonus(type));
+        double fraction = potionFrequencyFraction + efficiencyBonus
+                + (enchantment == null ? 0 : enchantment.frequencyBonus(type));
         return WeavingLimits.duration(config.frequencyDuration(), frequencyBonusSeconds, fraction);
     }
 
@@ -175,6 +178,11 @@ public class ResonanceSystem {
             throw new IllegalArgumentException("Bônus negativo");
         }
         this.frequencyBonusSeconds = seconds;
+    }
+
+    /** Eficiência de ressonância do jogador (atributo; 1,0 = base). */
+    public void setEfficiency(double efficiency) {
+        this.efficiencyBonus = Math.max(-0.5, efficiency - 1);
     }
 
     public double getFrequencyBonus() {

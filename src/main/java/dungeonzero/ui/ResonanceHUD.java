@@ -50,8 +50,8 @@ public class ResonanceHUD {
 
     public void render(Graphics2D g, GameView view) {
         loadout = view.getResonanceLoadout();
-        int x = MARGIN;
-        int y = GameConfig.SCREEN_HEIGHT - PANEL_HEIGHT - MARGIN;
+        int x = HudFrame.width() - PANEL_WIDTH - MARGIN; // canto inferior direito
+        int y = HudFrame.height() - PANEL_HEIGHT - MARGIN;
         HUD.drawPanel(g, x, y, PANEL_WIDTH, PANEL_HEIGHT);
         ResonanceState state = view.getResonanceState();
         CombatActionTracker tracker = view.getActionTracker();
@@ -194,7 +194,7 @@ public class ResonanceHUD {
         // Abaixo da área das dicas do tutorial (que ficam no topo).
         int y = 214 - (int) Math.round((1 - enter) * 10);
         int width = fm.stringWidth(title);
-        int x = (GameConfig.SCREEN_WIDTH - width) / 2;
+        int x = (HudFrame.width() - width) / 2;
         g.setColor(new Color(8, 4, 12, Math.min(a, 170)));
         g.fillRect(x - 24, y - 30, width + 48, 50);
         g.setColor(HUDColors.withAlpha(color, a));
@@ -209,7 +209,7 @@ public class ResonanceHUD {
             g.setFont(BANNER_SUB);
             FontMetrics sm = g.getFontMetrics();
             g.setColor(HUDColors.withAlpha(Palette.UI_TEXT, a));
-            g.drawString(subtitle, (GameConfig.SCREEN_WIDTH - sm.stringWidth(subtitle)) / 2, y + 14);
+            g.drawString(subtitle, (HudFrame.width() - sm.stringWidth(subtitle)) / 2, y + 14);
         }
     }
 }

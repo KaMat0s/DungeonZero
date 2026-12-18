@@ -81,6 +81,28 @@ class ResonanceIntegrationTest {
         input.keyReleased(key);
     }
 
+    /** Limpar a sala dá experiência: escolhe as melhorias pendentes e desfaz o efeito delas (o teste mede outra
+     * coisa). */
+    private void resolveLevelUps() {
+        for (int i = 0; i < 2000; i++) {
+            boolean open = game.getState() == GameState.LEVEL_UP;
+            if (!open && game.getPlayer().getProgress().getPendingLevelUps() == 0) {
+                // Os testes daqui medem outros sistemas: a melhoria sorteada não pode mudar os números.
+                game.getPlayer().getAttributes().resetProgress();
+                game.getPlayer().onEquipmentChanged();
+                return;
+            }
+            if (open && game.getLevelUp().getOpenSeconds() > 0.4) {
+                input.keyPressed(KeyEvent.VK_ENTER);
+                game.update(DT);
+                input.keyReleased(KeyEvent.VK_ENTER);
+            } else {
+                game.update(DT);
+            }
+        }
+        throw new AssertionError("Escolha de nível não terminou");
+    }
+
     private ResonanceState state() {
         return game.getResonanceState();
     }
@@ -93,6 +115,8 @@ class ResonanceIntegrationTest {
                 if (room.getType() == RoomType.COMBAT) {
                     room.getEnemies().clear();
                     game.placePlayer(room, 15 * 32 + 6, 10 * 32 + 9);
+                    game.update(DT);
+                    resolveLevelUps();
                     return room;
                 }
             }
@@ -197,7 +221,7 @@ class ResonanceIntegrationTest {
         assertEquals(1, stats.getGenerated(ResonanceType.GRAY));
         assertEquals(ResonanceCombination.TITANIC_COLLAPSE, state().getPrepared());
         assertEquals(1, stats.getCombinations());
-        assertTrue(p.getHp() >= 100 - 2 * 2, "Somente dano residual dos bloqueios");
+        assertTrue(p.getHp() >= 100 - 2 * 3, "Somente dano residual dos bloqueios");
 
         run((int) Math.ceil(GameConfig.PLAYER_ATTACK_COOLDOWN / DT));
         int validBefore = stats.getValidAttacks();

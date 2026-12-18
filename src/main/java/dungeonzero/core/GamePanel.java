@@ -5,7 +5,9 @@ import dungeonzero.ui.DebugOverlay;
 import dungeonzero.ui.GameOverScreen;
 import dungeonzero.ui.HUD;
 import dungeonzero.ui.InventoryScreen;
-import dungeonzero.ui.PauseScreen;
+import dungeonzero.ui.LevelUpScreen;
+import dungeonzero.ui.MenuScreen;
+import dungeonzero.ui.HudFrame;
 import dungeonzero.ui.ResonanceHUD;
 import dungeonzero.ui.ShopPanel;
 import dungeonzero.ui.TutorialOverlay;
@@ -45,11 +47,12 @@ public final class GamePanel extends JPanel {
     private final GameOverScreen gameOverScreen;
     private final VictoryScreen victoryScreen = new VictoryScreen();
     private final InventoryScreen inventoryScreen;
+    private final LevelUpScreen levelUpScreen = new LevelUpScreen();
     private final ShopPanel shopPanel;
     private final AIDebugOverlay aiDebugOverlay = new AIDebugOverlay();
     private final ResonanceHUD resonanceHUD;
     private final TutorialOverlay tutorialOverlay;
-    private final PauseScreen pauseScreen;
+    private final MenuScreen menuScreen;
     private final Object bufferLock = new Object();
 
     private BufferedImage backBuffer;
@@ -67,7 +70,7 @@ public final class GamePanel extends JPanel {
         this.gameOverScreen = new GameOverScreen();
         this.resonanceHUD = new ResonanceHUD(assets);
         this.tutorialOverlay = new TutorialOverlay();
-        this.pauseScreen = new PauseScreen(assets);
+        this.menuScreen = new MenuScreen(assets);
         this.backBuffer = createBuffer();
         this.frontBuffer = createBuffer();
         Dimension size = new Dimension(GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
@@ -153,7 +156,8 @@ public final class GamePanel extends JPanel {
     private void drawFrame(Graphics2D g) {
         g.setColor(Palette.VOID);
         g.fillRect(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
-        if (manager.getPlayer() == null) {
+        if (manager.getState() == GameState.MENU || manager.getPlayer() == null) {
+            menuScreen.render(g, manager.getMenu(), manager.getResonanceConfig(), false);
             return;
         }
         worldRenderer.render(g, manager);
@@ -164,24 +168,33 @@ public final class GamePanel extends JPanel {
         }
         boolean runEnded = manager.getState() == GameState.GAME_OVER || manager.getState() == GameState.VICTORY;
         if (!runEnded) {
-            hud.render(g, manager);
-            resonanceHUD.render(g, manager);
-        }
-        if (manager.getState() == GameState.PLAYING && !manager.getCurrentRoom().isSafeZone()) {
-            tutorialOverlay.render(g, manager.getTutorial()); // no Santuário as dicas não cobrem as placas
+            // Escala da interface: os painéis são desenhados ampliados numa tela virtual menor (presos aos cantos).
+            double scale = manager.getUiScale();
+            Graphics2D hudG = (Graphics2D) g.create();
+            hudG.scale(scale, scale);
+            HudFrame.setScale(scale);
+            hud.render(hudG, manager);
+            resonanceHUD.render(hudG, manager);
+            if (manager.getState() == GameState.PLAYING && !manager.getCurrentRoom().isSafeZone()) {
+                tutorialOverlay.render(hudG, manager.getTutorial()); // no Santuário as dicas não cobrem as placas
+            }
+            hudG.dispose();
+            HudFrame.setScale(1.0);
         }
         if (manager.isDebugVisible()) {
             debugOverlay.render(g, manager, fpsSupplier.getAsInt());
             aiDebugOverlay.render(g, manager, manager.isAIOverlayVisible());
         }
         if (manager.getState() == GameState.PAUSED) {
-            pauseScreen.render(g, manager);
+            menuScreen.render(g, manager.getMenu(), manager.getResonanceConfig(), true);
         } else if (manager.getState() == GameState.GAME_OVER) {
             gameOverScreen.render(g, manager);
         } else if (manager.getState() == GameState.VICTORY) {
             victoryScreen.render(g, manager);
         } else if (manager.getState() == GameState.INVENTORY) {
             inventoryScreen.render(g, manager);
+        } else if (manager.getState() == GameState.LEVEL_UP) {
+            levelUpScreen.render(g, manager.getLevelUp(), manager.getPlayer());
         } else if (manager.getState() == GameState.SHOP || manager.getState() == GameState.DIALOGUE) {
             shopPanel.render(g, manager);
         }

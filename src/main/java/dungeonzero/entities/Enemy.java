@@ -1,5 +1,7 @@
 package dungeonzero.entities;
 
+import dungeonzero.utils.Balance;
+
 import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
@@ -30,13 +32,13 @@ public abstract class Enemy extends Entity {
     /** Tipos de golpe anunciado. */
     public enum StrikeKind { NORMAL, HEAVY, FEINT, SLAM }
 
-    private final int maxHp;
+    private int maxHp;
     private int hp;
-    private final int attack;
-    private final double speed;
+    private int attack;
+    private double speed;
     private final double detectionRange;
-    private final double attackInterval;
-    private final double windupSeconds;
+    private double attackInterval;
+    private double windupSeconds;
     private final double strikeReach;
 
     private double attackCooldown;
@@ -64,6 +66,22 @@ public abstract class Enemy extends Entity {
     private double stunTimer;
     private double slowFactor;
 
+    private EliteModifier elite;
+    private boolean commanded;
+    private double wardTimer;
+    private double lastX = Double.NaN;
+    private double lastY = Double.NaN;
+    private boolean moving;
+
+    private double maxPosture;
+    private double posture;
+    private double postureIdle;
+    private double brokenTimer;
+    private double postureImmunity;
+    private boolean breakEvent;
+    private double postureExposure;
+    private final int interruptResistance;
+
     private boolean contactAttackActive;
     private boolean contactAttackResolved;
     private long contactAttackId;
@@ -84,6 +102,10 @@ public abstract class Enemy extends Entity {
         this.attackInterval = attackInterval;
         this.windupSeconds = windupSeconds;
         this.strikeReach = strikeReach;
+        String type = getClass().getSimpleName();
+        Balance balance = Balance.get();
+        this.maxPosture = balance.numberOr("posture.enemy." + type, 0);
+        this.interruptResistance = (int) balance.numberOr("interrupt.enemy." + type, 1);
     }
 
     /** Gera um identificador único para um ataque inimigo (golpe ou projétil). */
@@ -128,10 +150,15 @@ public abstract class Enemy extends Entity {
     @Override
     public void update(double deltaSeconds) {
         animationTime += deltaSeconds;
+        moving = Math.abs(getX() - lastX) + Math.abs(getY() - lastY) > 0.05;
+        lastX = getX();
+        lastY = getY();
         attackCooldown = Math.max(0, attackCooldown - deltaSeconds);
         hurtTimer = Math.max(0, hurtTimer - deltaSeconds);
         guardCooldown = Math.max(0, guardCooldown - deltaSeconds);
         stunTimer = Math.max(0, stunTimer - deltaSeconds);
+        wardTimer = Math.max(0, wardTimer - deltaSeconds);
+        updatePosture(deltaSeconds);
         if (guardTimer > 0) {
             guardTimer = Math.max(0, guardTimer - deltaSeconds);
         }
@@ -182,7 +209,7 @@ public abstract class Enemy extends Entity {
     }
 
     public void resetAttackCooldown() {
-        attackCooldown = attackInterval;
+        attackCooldown = commanded ? attackInterval * EliteModifier.COMMAND_INTERVAL : attackInterval;
     }
 
     /** Define a recarga do próximo ataque (variação de ritmo). */
@@ -272,7 +299,7 @@ public abstract class Enemy extends Entity {
     public int getStrikeAttack() {
         double multiplier = strikeKind == StrikeKind.HEAVY ? HEAVY_DAMAGE_MULTIPLIER
                 : strikeKind == StrikeKind.SLAM ? 1.3 : 1.0;
-        return (int) Math.round(attack * multiplier);
+        return (int) Math.round(attack * multiplier * commandFactor());
     }
 
     /** Define o raio do golpe circular (SLAM). */
@@ -355,6 +382,217 @@ public abstract class Enemy extends Entity {
         return guardDirY;
     }
 
+    // ---------- Elite ----------
+
+    /** Transforma o inimigo em elite (uma vez, logo depois de criado). Vida cheia com o novo máximo. */
+    public void makeElite(EliteModifier modifier) {
+        if (modifier == null || elite != null) {
+            throw new IllegalStateException("Elite inválido ou já aplicado");
+        }
+        elite = modifier;
+        maxHp = Math.max(1, (int) Math.round(maxHp * modifier.hpMultiplier()));
+        hp = maxHp;
+        attack = Math.max(1, (int) Math.round(attack * modifier.damageMultiplier()));
+        speed *= modifier.speedMultiplier();
+        attackInterval *= modifier.attackIntervalMultiplier();
+        windupSeconds = Math.max(MIN_WINDUP_SECONDS, windupSeconds * modifier.windupMultiplier());
+        maxPosture *= modifier.postureMultiplier();
+    }
+
+    /** Modificador de elite, ou null para inimigos comuns. */
+    public EliteModifier getElite() {
+        return elite;
+    }
+
+    public boolean isElite() {
+        return elite != null;
+    }
+
+    /** Sob a aura de um Comandante vivo e próximo (atualizado pelo jogo a cada quadro). */
+    public void setCommanded(boolean commanded) {
+        this.commanded = commanded && elite != EliteModifier.COMMANDER;
+    }
+
+    public boolean isCommanded() {
+        return commanded;
+    }
+
+    /** Dano de um disparo (sem multiplicador de golpe), com a aura de comando. */
+    public int getRangedAttack() {
+        return (int) Math.round(attack * commandFactor());
+    }
+
+    /** Mudou de posição desde a última atualização (escolha de quadros de caminhada). */
+    public boolean isMoving() {
+        return moving;
+    }
+
+    /** Estrutura parada (cristais de chefe): não recebe inteligência nem se move. */
+    public boolean isStructure() {
+        return false;
+    }
+
+    // ---------- Proteções e golpes situacionais ----------
+
+    /** Fração do dano recebida pela proteção de cristal de um Crystal Sentinel. */
+    public static final double WARD_DAMAGE = 0.5;
+
+    /** Protege o inimigo por alguns segundos (Crystal Sentinel): recebe metade do dano. */
+    public void ward(double seconds) {
+        wardTimer = Math.max(wardTimer, seconds);
+    }
+
+    public boolean isWarded() {
+        return wardTimer > 0;
+    }
+
+    /**
+     * Fator aplicado ao dano de um golpe do jogador vindo de ({@code sourceX}, {@code sourceY}). Padrão: proteção
+     * de cristal ativa ou não. Espécies com resistência frontal sobrescrevem (chamando esta versão).
+     */
+    public double incomingDamageFactor(double sourceX, double sourceY) {
+        return wardTimer > 0 ? WARD_DAMAGE : 1.0;
+    }
+
+    /**
+     * Multiplicador do golpe liberado contra o jogador na posição e direção dadas (ex.: ataque pelas costas do
+     * Corrupted Stalker). Padrão 1.
+     */
+    public double strikeMultiplier(double playerX, double playerY, double facingX, double facingY) {
+        return 1.0;
+    }
+
+    /** Multiplicador de dano da aura de comando. */
+    private double commandFactor() {
+        return commanded ? EliteModifier.COMMAND_DAMAGE : 1.0;
+    }
+
+    /** Defesa total contra golpes do jogador: a da espécie mais a do elite. */
+    public final int getTotalDefense() {
+        return getDefense() + (elite == null ? 0 : elite.defenseBonus());
+    }
+
+    /** Fração do dano de habilidades de Ressonância que o inimigo recebe. */
+    public double abilityDamageFactor() {
+        return elite == EliteModifier.RESONANT ? EliteModifier.RESONANT_ABILITY_DAMAGE : 1.0;
+    }
+
+    /** Nome com o título de elite. */
+    public String getDisplayName() {
+        return elite == null ? getName() : getName() + " " + elite.getDisplayName();
+    }
+
+    // ---------- Postura ----------
+
+    /** Escala a postura base pela coluna "posture" do andar (chamado pela geração). */
+    public void scalePosture(double multiplier) {
+        maxPosture *= multiplier;
+    }
+
+    public boolean hasPosture() {
+        return maxPosture > 0;
+    }
+
+    public double getMaxPosture() {
+        return maxPosture;
+    }
+
+    public double getPosture() {
+        return posture;
+    }
+
+    /** Postura quebrada: atordoado e recebendo dano extra. */
+    public boolean isPostureBroken() {
+        return brokenTimer > 0;
+    }
+
+    /** Chefe recém-quebrado: a postura não acumula por alguns segundos (sem quebras em sequência). */
+    public boolean isPostureImmune() {
+        return postureImmunity > 0;
+    }
+
+    /** Chefes têm quebra mais curta e imunidade depois dela. */
+    public boolean isBoss() {
+        return false;
+    }
+
+    /**
+     * Pressão sobre a postura.
+     *
+     * @return verdadeiro se a postura quebrou com este golpe
+     */
+    public boolean addPosture(double amount) {
+        if (!hasPosture() || !isAlive() || amount <= 0 || isPostureBroken() || isPostureImmune()) {
+            return false;
+        }
+        posture += amount * (postureExposure > 0 ? EXPOSED_POSTURE_MULTIPLIER : 1);
+        postureIdle = 0;
+        if (posture < maxPosture) {
+            return false;
+        }
+        Balance b = Balance.get();
+        double seconds = isBoss() ? b.number("posture.bossBreakSeconds") : b.number("posture.breakSeconds");
+        posture = 0;
+        brokenTimer = seconds;
+        breakEvent = true;
+        if (isBoss()) {
+            postureImmunity = seconds + b.number("posture.bossImmunitySeconds");
+        }
+        stun(seconds);
+        return true;
+    }
+
+    /** Multiplicador da pressão de postura enquanto o inimigo está exposto (comprometido num combo). */
+    public static final double EXPOSED_POSTURE_MULTIPLIER = 2.0;
+
+    /** Expõe a postura por alguns segundos: golpes pressionam em dobro (janela de quebra dos chefes). */
+    public void exposePosture(double seconds) {
+        postureExposure = Math.max(postureExposure, seconds);
+    }
+
+    public boolean isPostureExposed() {
+        return postureExposure > 0;
+    }
+
+    private void updatePosture(double dt) {
+        postureExposure = Math.max(0, postureExposure - dt);
+        brokenTimer = Math.max(0, brokenTimer - dt);
+        postureImmunity = Math.max(0, postureImmunity - dt);
+        if (posture <= 0) {
+            return;
+        }
+        postureIdle += dt;
+        Balance b = Balance.get();
+        if (postureIdle >= b.number("posture.regenDelay")) {
+            posture = Math.max(0, posture - maxPosture * b.number("posture.regenPerSecond") * dt);
+        }
+    }
+
+    /** Quebra de postura ainda não anunciada (efeitos visuais e sonoros); lê e limpa. */
+    public boolean consumeBreakEvent() {
+        boolean had = breakEvent;
+        breakEvent = false;
+        return had;
+    }
+
+    /** Força necessária para interromper a preparação deste inimigo. */
+    public int getInterruptResistance() {
+        return interruptResistance;
+    }
+
+    /**
+     * Interrompe a preparação em andamento (golpe forte no momento certo). Breve cambaleio, sem quebrar a postura.
+     *
+     * @return verdadeiro se havia preparação para interromper
+     */
+    public boolean interrupt(double staggerSeconds) {
+        if (!isAlive() || !isWindingUp()) {
+            return false;
+        }
+        stun(staggerSeconds);
+        return true;
+    }
+
     // ---------- Atordoamento ----------
 
     /** Atordoa por um curto período: interrompe preparação, guarda e ataques em andamento. */
@@ -404,14 +642,16 @@ public abstract class Enemy extends Entity {
     }
 
     public int getContactAttack() {
-        return (int) Math.round(attack * contactMultiplier);
+        return (int) Math.round(attack * contactMultiplier * commandFactor());
     }
 
     // ---------- Lentidão ----------
 
     /** Define a lentidão atual (0 a 1), limitada pela resistência do inimigo. Não acumula: substitui. */
     public void setSlowFactor(double slow) {
-        this.slowFactor = Math.max(0, Math.min(slow, getMaxSlow()));
+        double cap = elite == EliteModifier.RESONANT ? Math.min(getMaxSlow(), EliteModifier.RESONANT_MAX_SLOW)
+                : getMaxSlow();
+        this.slowFactor = Math.max(0, Math.min(slow, cap));
     }
 
     public double getSlowFactor() {
@@ -455,7 +695,7 @@ public abstract class Enemy extends Entity {
         return hurtTimer > 0;
     }
 
-    protected double getAnimationTime() {
+    public double getAnimationTime() {
         return animationTime;
     }
 

@@ -20,11 +20,14 @@ que não têm assinatura digital paga.
 
 OBJETIVO
 --------
-Desça pelos cinco andares da masmorra, derrote os inimigos de
+Desça pelos 20 andares da masmorra, derrote os inimigos de
 cada sala e encontre a escadaria de saída. Ao limpar todas as
 salas de um andar, fique sobre a escadaria e aperte E.
-No quinto andar, a sala mais distante é a arena do GUARDIÃO DA
-MASMORRA. Derrote-o para vencer.
+Andares 1 a 5: Criptas. Andares 6 a 20: Cavernas da Corrupção
+(fuja das áreas violeta: elas enchem a barra de corrupção).
+Chefes: Dungeon Keeper (5), Cavaleiro Profanado (10),
+Mantenedor Fúngico (15) e Malakar (20). Derrote Malakar para
+vencer. A escada dos andares 5, 10 e 15 fica na arena do chefe.
 
 CONTROLES
 ---------
@@ -36,8 +39,10 @@ CONTROLES
                        conversar com um mercador
   I .................. inventário (o jogo fica parado)
   R .................. beber poção
-  ESC ................ pausar e ver as instruções completas
-  ENTER .............. nova partida (Game Over ou Vitória)
+  ESC ................ menu de pausa (continuar, opções,
+                       como jogar, voltar ao menu)
+  ENTER .............. confirmar; nova partida (Game Over
+                       ou Vitória). ESC nessas telas: menu
   F3 ................. diagnóstico (FPS e decisões da IA)
   F4 ................. com o F3 aberto: rotas e visão da IA
 
@@ -140,3 +145,6 @@ PROBLEMAS?
   do ZIP (não rode o .exe de dentro do ZIP).
 - A janela pausa sozinha ao trocar de programa: é proposital.
   Aperte ESC para continuar.
+- Volume e dicas: menu inicial > Opções (ficam salvos).
+- "Menu principal" na pausa guarda a partida; "Continuar" volta a
+  ela. Fechar o jogo encerra a partida (não há save em disco).

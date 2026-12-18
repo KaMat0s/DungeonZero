@@ -45,12 +45,12 @@ class GameManagerTest {
     }
 
     @Test
-    @DisplayName("T02 — Move 180 px em 1 s (3 px/quadro a 60 FPS)")
+    @DisplayName("T02 — Move 190 px em 1 s: base 180 + 10 da roupa de aventureiro (armadura leve)")
     void movesAtSpecSpeed() {
         double startX = manager.getPlayer().getX();
         input.keyPressed(KeyEvent.VK_D);
         run(60, 1 / 60.0);
-        assertEquals(startX + 180, manager.getPlayer().getX(), 1e-6);
+        assertEquals(startX + 190, manager.getPlayer().getX(), 1e-6);
     }
 
     @Test

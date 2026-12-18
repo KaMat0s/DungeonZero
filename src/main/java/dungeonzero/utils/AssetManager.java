@@ -32,6 +32,10 @@ public final class AssetManager {
 
     /** Índice dos PNGs empacotados (chave=caminho relativo a /assets/). */
     public static final String INDEX = "/assets/index.txt";
+    /** PNGs nesta pasta já estão na resolução da tela (960x640) e não são ampliados. */
+    public static final String SCREEN_RESOLUTION_FOLDER = "ui/screen/";
+    /** Inimigos recortados da arte oficial: já na resolução da tela, com variantes espelhada e de dano. */
+    public static final String NATIVE_ENEMY_FOLDER = "enemies/";
 
     private final Map<String, BufferedImage> sprites = new HashMap<>();
     private final Map<String, BufferedImage> unscaled = new HashMap<>();
@@ -68,6 +72,11 @@ public final class AssetManager {
         }
         register("wall_face", TileTextures.wallFace());
         register("wall_top", TileTextures.wallTop());
+        for (int v = 0; v < TileTextures.FLOOR_VARIANTS; v++) {
+            register("cave_floor_" + v, TileTextures.cavernFloor(v));
+        }
+        register("cave_wall_face", TileTextures.cavernWallFace());
+        register("cave_wall_top", TileTextures.cavernWallTop());
         loadPackagedAssets();
     }
 
@@ -106,9 +115,16 @@ public final class AssetManager {
                     throw new IllegalStateException("Linha inválida no índice de assets: " + line);
                 }
                 String key = line.substring(0, eq);
-                BufferedImage image = readPng("/assets/" + line.substring(eq + 1));
+                String path = line.substring(eq + 1);
+                BufferedImage image = readPng("/assets/" + path);
                 unscaled.put(key, image);
-                register(key, image);
+                if (path.startsWith(SCREEN_RESOLUTION_FOLDER)) {
+                    sprites.put(key, image); // arte já na resolução da tela (ex.: menu inicial)
+                } else if (path.startsWith(NATIVE_ENEMY_FOLDER)) {
+                    registerEnemyImage(key, image);
+                } else {
+                    register(key, image);
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Falha ao ler " + INDEX, e);
@@ -204,7 +220,12 @@ public final class AssetManager {
     /** Registra as 4 variantes do inimigo: direita, esquerda e as duas com flash de dano. */
     private void registerEnemy(String key, String[] grid) {
         registerGrid(key, grid);
-        BufferedImage right = get(key);
+        registerEnemyImage(key, get(key));
+    }
+
+    /** Sprite de inimigo virado para a direita, com as variantes espelhada e de dano (silhueta branca). */
+    private void registerEnemyImage(String key, BufferedImage right) {
+        sprites.put(key, right);
         BufferedImage left = PixelArt.flipHorizontal(right);
         sprites.put(key + LEFT_SUFFIX, left);
         sprites.put(key + FLASH_SUFFIX, PixelArt.whiteSilhouette(right));

@@ -199,7 +199,7 @@ public class InventoryScreen {
                 x + 12, y + 42, Palette.UI_TEXT_MUTED);
         int ly = y + 62;
         for (String line : item.getEffectLines()) {
-            HUD.shadowText(g, line, x + 12, ly, BETTER);
+            HUD.shadowText(g, line, x + 12, ly, Equipment.isDrawbackLine(line) ? WORSE : BETTER);
             ly += 16;
         }
         HUD.shadowText(g, item.getDescription(), x + 12, ly + 2, Palette.UI_TEXT_MUTED);

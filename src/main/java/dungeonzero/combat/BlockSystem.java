@@ -37,8 +37,13 @@ public class BlockSystem {
         return cos >= Math.cos(HALF_ARC_RADIANS) - 1e-9;
     }
 
-    /** Dano que atravessa o bloqueio. */
+    /** Dano que atravessa o bloqueio com a eficiência base. */
     public int reduce(int damage) {
-        return Math.max(0, (int) Math.round(damage * (1 - GameConfig.BLOCK_DAMAGE_REDUCTION)));
+        return reduce(damage, GameConfig.BLOCK_DAMAGE_REDUCTION);
+    }
+
+    /** Dano que atravessa o bloqueio com a eficiência informada (atributo do jogador, 0–1). */
+    public int reduce(int damage, double efficiency) {
+        return Math.max(0, (int) Math.round(damage * (1 - efficiency)));
     }
 }

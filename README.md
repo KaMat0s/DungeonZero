@@ -1,18 +1,35 @@
 # Dungeon Zero
 
 RPG roguelike 2D de fantasia sombria, top-down, em **Java 17+, Java Swing e pixel art**.
-Desça pelos cinco andares de uma masmorra gerada a cada partida e derrote o Dungeon Keeper.
+Desça pelos **20 andares** de uma masmorra gerada a cada partida: as Criptas (1–5) e as **Cavernas da Corrupção**
+(6–20), com chefes nos andares 5, 10, 15 e 20, até derrotar **Malakar, o Coração Corrompido**.
 A identidade do jogo é o **Sistema de Ressonância de Combate**: lutar bem (golpes em sequência,
 esquivas perfeitas e bloqueios) gera energia que se combina em habilidades especiais.
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
-> **Versão 0.6.1 — Santuário dos Três Mercadores:** uma sala segura em todo andar com **Chloe** (10 armas com
+> **Versão 1.0.0 — Expansão para a game jam:** 20 andares; bioma **Cavernas da Corrupção** (6–20) com os 10 inimigos
+> da folha oficial, elites e corrupção cristalina; chefes **Cavaleiro Profanado** (10), **Mantenedor Fúngico** (15) e
+> **Malakar** (20) recortados das folhas oficiais; XP e níveis com melhorias à escolha; postura e quebra; classes de
+> armadura; raridade Épica; forja da Chloe; acessórios da Chrys; HUD novo com minimapa, escala da interface e
+> "Reduzir tremor". Referência completa: [`docs/EXPANSAO.md`](docs/EXPANSAO.md). Balanceamento medido por simulação:
+> [`docs/BALANCEAMENTO.md`](docs/BALANCEAMENTO.md).
+>
+> | Cavernas | Cavaleiro Profanado | Mantenedor Fúngico | Malakar |
+> |---|---|---|---|
+> | ![](docs/cavernas.png) | ![](docs/cavaleiro-profanado.png) | ![](docs/mantenedor-fungico.png) | ![](docs/malakar-corrupcao.png) |
+>
+> **Versão 0.7.0 — Menu e opções (M5):** o menu inicial reproduz a arte oficial (`tools/art/reference/menu.png`):
+> Novo Jogo, Continuar, Opções, Estatísticas, Créditos e Sair, com chamas e runas animadas. Opções de volume
+> (música e efeitos) e de dicas do tutorial, salvas entre as sessões; estatísticas acumuladas de todas as partidas;
+> a pausa virou um menu (Continuar, Opções, Como jogar, Menu principal).
+>
+> **Santuário dos Três Mercadores (0.6):** uma sala segura em todo andar com **Chloe** (10 armas com
 > golpes próprios), **Luke** (10 poções, efeitos temporários) e **Chrys** (Tecelagem de Ressonâncias: 9 modificações
 > e 4 encantamentos), economia com compra e venda, e o dragão-de-komodo da Chrys. Na 0.6.1 o cenário, os mercadores,
 > o dragão e os retratos passaram a ser derivados das imagens oficiais (comparação em
 > [`docs/santuario-comparacao.png`](docs/santuario-comparacao.png)). Detalhes em
-> [`docs/MERCHANTS_DESIGN.md`](docs/MERCHANTS_DESIGN.md). Ainda não existe: menu principal e opções (M5).
+> [`docs/MERCHANTS_DESIGN.md`](docs/MERCHANTS_DESIGN.md).
 
 | Santuário do Abismo | Forja da Chloe | Caldeirão do Luke | Tecelagem (Chrys) |
 |---|---|---|---|
@@ -30,9 +47,13 @@ E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de 
 |---|---|---|---|
 | ![](docs/ressonancia-preparada.png) | ![](docs/colapso-titanico.png) | ![](docs/veu-glacial.png) | ![](docs/ruptura-carmesim.png) |
 
-| Pausa e instruções | Game Over com estatísticas | Arqueiro | Combate |
+| Menu inicial | Opções | Menu de pausa | Game Over com estatísticas |
 |---|---|---|---|
-| ![](docs/pausa-instrucoes.png) | ![](docs/game-over.png) | ![](docs/arqueiro.png) | ![](docs/combate.png) |
+| ![](docs/menu.png) | ![](docs/opcoes.png) | ![](docs/pausa.png) | ![](docs/game-over.png) |
+
+| Instruções (antiga tela de pausa) | Arqueiro | Combate |
+|---|---|---|
+| ![](docs/pausa-instrucoes.png) | ![](docs/arqueiro.png) | ![](docs/combate.png) |
 
 ---
 
@@ -44,6 +65,7 @@ E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de 
 5. [Combate](#combate) — ataque, esquiva, bloqueio, inimigos
 6. [Itens e inventário](#itens-e-inventário) — equipamentos, poções, baús, acessórios e Ressonância
 7. [Santuário e mercadores](#santuário-e-mercadores) — Chloe, Luke, Chrys, economia, Tecelagem, komodo
+   · [Expansão 1.0.0](docs/EXPANSAO.md) — Cavernas, inimigos, elites, corrupção, chefes, equipamento, forja
 8. [Inteligência artificial adaptativa](#inteligência-artificial-adaptativa) — como a masmorra aprende, Dungeon Keeper
 9. [Parâmetros de balanceamento](#parâmetros-de-balanceamento)
 10. [Arquitetura](#arquitetura)
@@ -104,9 +126,10 @@ java -jar target/DungeonZero.jar --smoke-test   # abre, verifica e fecha sozinho
 | R | Beber a poção mais adequada (a menor que recupera toda a vida que falta) |
 | No inventário | Setas/WASD mover · Enter/Espaço/E equipar, beber ou desequipar · X descartar · R poção · I/ESC fechar |
 | Nas lojas | Setas/WASD navegar · ←/→ quantidade (Luke) ou combinação (Chrys) · Enter/E/Espaço confirmar · X restaurar/remover (Chrys) · ESC voltar/fechar · **mouse**: passar seleciona, clicar confirma |
-| ESC | Pausar / continuar (a pausa mostra as instruções completas) |
+| Menus | Setas/WASD escolher · Enter/Espaço confirmar · ←/→ ajustar opções · ESC voltar · **mouse**: passar seleciona, clicar confirma (◄ ► nas opções) |
+| ESC | Menu de pausa (Continuar, Opções, Como jogar, Menu principal); ESC de novo continua. "Menu principal" guarda a partida e "Continuar" no menu inicial volta a ela |
 | I (fim de partida) | Alterna o relatório da IA e o relatório de comércio |
-| Enter | Nova partida (telas de Game Over e de Vitória) |
+| Enter / ESC (fim de partida) | Nova partida / voltar ao menu inicial (telas de Game Over e de Vitória) |
 | F3 | Diagnóstico (desligado por padrão): FPS, seed, colisões e o painel da IA (custo por quadro, perfil, padrão, estado/estratégia/utilidade/papel de cada inimigo) |
 | F4 | Com o F3 aberto: liga/desliga campo de visão, linha de visão, rotas e última posição conhecida dos inimigos |
 
@@ -155,7 +178,7 @@ Frequências iguais não combinam. A habilidade fica preparada por **10 s** e é
 - Ao **descer de andar, morrer ou iniciar nova partida**, tudo é reiniciado. As estatísticas reiniciam a cada nova partida.
 
 ### Interface
-- **Painel de Ressonância** (canto inferior esquerdo), com 3 espaços com símbolo:
+- **Painel de Ressonância** (canto inferior direito desde a 1.0.0), com 3 espaços com símbolo:
   - aceso, com barra de tempo e segundos restantes, quando a frequência está ativa;
   - quando inativa: pontos de progresso da Fúria (golpes) e da Fortaleza (bloqueios, com tempo da janela), e recarga da esquiva no Reflexo.
 - Linha da habilidade preparada: símbolos da combinação, nome, barra de tempo e tecla de ativação (`[ESPAÇO]`/`[SHIFT]`).
@@ -171,7 +194,8 @@ Frequências iguais não combinam. A habilidade fica preparada por **10 s** e é
 - **Tutorial:**
   - dicas contextuais no 1º andar, uma vez por sessão, sem pausar o jogo: controles, golpe anunciado e esquiva
     perfeita, Fúria, Fortaleza, combinar e usar habilidade;
-  - instruções completas na tela de pausa (ESC).
+  - instruções completas em "Como jogar" (menu inicial e menu de pausa);
+  - dicas podem ser desligadas em Opções.
 - **Estatísticas no Game Over:**
   - ataques válidos, esquivas perfeitas e bloqueios;
   - cada frequência gerada, combinações e usos de cada habilidade;
@@ -185,7 +209,9 @@ Frequências iguais não combinam. A habilidade fica preparada por **10 s** e é
 | Ataque | área frontal de 30×40 px, dura 0,15 s, recarga 0,4 s; dano único por inimigo; não atravessa paredes; empurra 12 px |
 | Esquiva | 220 ms a 2,5× a velocidade (~99 px); invulnerável nos primeiros 150 ms; recarga 1,2 s; respeita colisões; não esquiva bloqueando ou golpeando |
 | Bloqueio | Q segurado: direção travada, 40% mais lento, sem atacar/esquivar; arco frontal de 120°; reduz 70% do dano; recuo de 6 px |
-| Dano | `max(1, ataque − defesa)`; após dano não bloqueado, 0,6 s de invulnerabilidade |
+| Dano | desde a 0.8.0: `max(1, ataque × 20 / (20 + defesa))`; após dano não bloqueado, 0,6 s de invulnerabilidade |
+| Postura | golpes enchem a barra dourada do inimigo; cheia = **QUEBRA!** (atordoado, +35% de dano recebido). Cada categoria de arma pressiona, prepara, interrompe e perfura defesa de um jeito |
+| Armadura | leve (mais rápida), média (resiste a efeitos) ou pesada (bloqueia mais, mais lenta) |
 
 **Inimigos** (atributos da especificação, multiplicados pelo andar):
 
@@ -194,7 +220,10 @@ Frequências iguais não combinam. A habilidade fica preparada por **10 s** e é
 | Slime | 25 | 5 | instintivo: persegue devagar; salto anunciado (0,45 s, variável 0,32–0,75 s com adaptação) |
 | Skeleton | 50 | 10 | tático: golpe anunciado (0,35 s); guarda frontal com recarga, contra-ataque, golpe pesado, finta, flanco |
 | Goblin Archer | 35 | 8 | espacial: mantém 150–240 px, busca linha de visão e cobertura; disparo normal ou antecipado (máx. 64 px) |
-| Dungeon Keeper | 350 | 15 | chefe do 5º andar (defesa 2): 3 fases, golpe em área, rajada, investida, guarda; resistente a lentidão (máx. 20%) e imune a repulsão |
+| Dungeon Keeper | 350 | 15 | chefe do 5º andar (defesa 2): 2 fases desde a 0.8.0 (combos, rajada dupla e fintas abaixo de 50%); resistente a lentidão (máx. 20%) e imune a repulsão |
+
+Andares 6–20: 10 inimigos das Cavernas, 5 tipos de elite e 3 chefes novos. Tabelas em
+[`docs/EXPANSAO.md`](docs/EXPANSAO.md).
 
 ## Itens e inventário
 
@@ -302,7 +331,8 @@ Resumo; o projeto completo está em [`docs/AI_DESIGN.md`](docs/AI_DESIGN.md).
   - aprende com o resultado de cada golpe: pesos limitados (0,60–1,60) que voltam ao neutro.
   - **Influência máxima por andar:** 10 / 25 / 40 / 55 / 70%.
 - **Coordenação, percepção e navegação:**
-  - no máximo 2 golpes corpo a corpo ao mesmo tempo, com papéis (atacante, flanqueadores, suporte, aguardando);
+  - no máximo 2 golpes corpo a corpo ao mesmo tempo (até 4 a partir do andar 8 com salas cheias ou Comandante),
+    com papéis (atacante, flanqueadores, suporte, aguardando);
   - campo de visão, linha de visão, última posição conhecida e som de combate;
   - A* com limite de buscas.
 - **Reações à Ressonância** (depois de vê-la): Ruptura → evitar alinhamento; Colapso → evitar agrupamento;
@@ -313,7 +343,7 @@ Resumo; o projeto completo está em [`docs/AI_DESIGN.md`](docs/AI_DESIGN.md).
   - **nenhum atributo muda em segredo**;
   - é possível enganar a IA mudando de estratégia.
 - **Dungeon Keeper:**
-  - Observação (100–70%), Adaptação (70–35%) e Ruptura (35–0%);
+  - desde a 0.8.0: O Guardião (100–50%) e A Fúria do Guardião (abaixo de 50%);
   - usa a memória coletiva, muda de prioridade conforme o perfil e abandona o que falha.
   - Aviso visual e **som original sintetizado** a cada fase.
 - **Retorno ao jogador:**
@@ -321,12 +351,15 @@ Resumo; o projeto completo está em [`docs/AI_DESIGN.md`](docs/AI_DESIGN.md).
   - mensagens ocasionais ("A MASMORRA ESTÁ APRENDENDO"…);
   - relatório **"O que a masmorra aprendeu sobre você"** no Game Over e na Vitória.
 - **Desempenho medido** ([`docs/DESEMPENHO.md`](docs/DESEMPENHO.md)):
-  - 60 FPS em combate e contra o chefe (Linux, Xvfb);
+  - 60 FPS em combate e contra o chefe nas Criptas (Linux, Xvfb, janela real);
+  - Cavernas (1.0.0): custo por quadro de ~6 ms em média e p99 até 16,3 ms (sem janela; FPS não medido);
   - IA com média de 0,004–0,036 ms por quadro até 16 inimigos.
 
 ## Parâmetros de balanceamento
 
 Todos os parâmetros ficam centralizados:
+- `src/main/resources/balance.properties` (desde a 0.8.0): curva dos 20 andares, atributos, XP e melhorias,
+  postura, elites e corrupção, lido por `utils/Balance`;
 - `combat/ResonanceConfig` (Ressonância e habilidades; record imutável, com valor `DEFAULT`, ajustável em testes);
 - `utils/GameConfig` (jogador, ataque, esquiva e bloqueio);
 - `items/ItemCatalog` (preços e atributos de todos os itens), `items/WeaponCategory` (áreas, alvos, repulsão) e
@@ -360,23 +393,28 @@ src/main/java/dungeonzero/
 ├── core/      Game, GameLoop, GamePanel, GameState, GameManager (orquestra), MerchantController (lojas),
 │              PlayerController (entrada → ações), CombatEventHandler (eventos → efeitos/estatísticas), WindowIcons
 ├── entities/  Entity, Player (Inventory, Wallet, PlayerBuffs), Enemy, Slime, Skeleton, GoblinArcher, DungeonKeeper,
-│              Projectile, GoldCoin, ItemDrop, Direction, Difficulty
+│              Projectile, GoldCoin, ItemDrop, Direction, Difficulty, EliteModifier, PlayerAttributes,
+│              PlayerProgress, PlayerCorruption
+│   ├── caverns/ os 10 inimigos das Cavernas, CavernBoss, DesecratedKnight, FungalKeeper, Malakar,
+│   │            CorruptionCrystal, CavernSprites
 │   ├── npc/   Merchant, MerchantProfile (Chloe, Luke, Chrys)
 │   └── pets/  KomodoDragon, PetState, PetInteraction
 ├── items/     Item, Equipment, Weapon, WeaponCategory, HitboxShape, WeaponEffect, Armor, Accessory, Consumable,
 │              Potion, BuffPotion, BuffType, ItemStack, Inventory, Wallet, Chest, ItemCatalog, LootTable, Rarity…
 ├── shop/      ShopSystem, ShopInventory, ShopItem, ShopTransaction, StockGenerator, StockRule, FloorStock,
-│              PriceCalculator, ShopConfig, MerchantId, TradeStatistics
+│              PriceCalculator, ShopConfig, MerchantId, TradeStatistics, ForgeSystem
 ├── dungeon/   Dungeon, Floor, Room, Door, Tile, RoomType, RoomLayouts, DungeonGenerator, Fountain,
-│              SafeZoneGenerator, SanctuaryLayout, Decoration
+│              SafeZoneGenerator, SanctuaryLayout, Decoration, Biome, BossSchedule, CavernRoster, Hazard
 ├── combat/    CombatSystem, Attack (hitbox), DamageCalculator, IncomingAttack, AttackOutcome,
 │              DodgeSystem, BlockSystem, CombatAction, CombatActionTracker,
 │              ResonanceType, ResonanceCombination, ResonanceConfig, ResonanceState, ResonanceSystem,
 │              ResonanceListener, ResonanceAbilities (efeitos das habilidades), CombatStatistics, CombatListener,
-│              ResonanceModifier, ResonanceEnchantment, ResonanceLoadout, ResonanceWeavingSystem, WeavingLimits
+│              ResonanceModifier, ResonanceEnchantment, ResonanceLoadout, ResonanceWeavingSystem, WeavingLimits,
+│              PostureRules, EliteSystem
 ├── systems/   InputHandler, GameAction, CollisionSystem, LineOfSight, LevelSystem, PickupSystem, ParticleSystem,
 │              AreaEffectSystem, StatusEffectSystem, EffectSystem, MessageSystem, TutorialSystem, SoundSystem,
-│              ItemSystem (coleta, baús, fonte, poções, equipar/descartar), InteractionSystem, DialogueSystem
+│              ItemSystem (coleta, baús, fonte, poções, equipar/descartar), InteractionSystem, DialogueSystem,
+│              DifficultyScaler, ExperienceSystem, LevelUpSystem, CorruptionSystem, GameOptions, OptionsStore
 ├── ai/        AISystem (fachada), AINotices, AIReport
 │   ├── core/          AIConfig, AIState, Strategy, Personality, CombatRole, AIStatistics
 │   ├── behavior/      PlayerBehaviorTracker, PlayerBehaviorProfile, PatternDetector, BehaviorEvent, ActionToken…
@@ -385,15 +423,19 @@ src/main/java/dungeonzero/
 │   ├── perception/    PerceptionSystem          navigation/  NavigationSystem (A*), NavigationPath
 │   ├── coordination/  AttackReservationSystem, EnemyCoordinator
 │   ├── control/       AIController (estados), EnemyBehavior, AIWorld, AIEvents
-│   └── enemies/       SlimeAI, SkeletonAI, GoblinArcherAI, DungeonKeeperAI, BaseBehavior
+│   └── enemies/       SlimeAI, SkeletonAI, GoblinArcherAI, DungeonKeeperAI, BaseBehavior, KnightAI, CrawlerAI,
+│                      VoidCasterAI, SentinelAI, StalkerAI, GolemAI, BossBehavior, DesecratedKnightAI,
+│                      FungalKeeperAI, MalakarAI
 ├── ui/        GameView, WorldRenderer, EffectRenderer, LightingRenderer, LightSource, HUD, ResonanceHUD,
 │              TutorialOverlay, PauseScreen, GameOverScreen, VictoryScreen, DebugOverlay, AIDebugOverlay,
 │              AIIndicatorRenderer, AIReportPanel, HUDColors, ShopPanel, ShopLayout, ShopScreen,
-│              MerchantSessionView, CommerceReportPanel
-└── utils/     GameConfig, Palette, PixelArt, SpriteData, TileTextures, AssetManager
+│              MerchantSessionView, CommerceReportPanel, HudFrame, Minimap, LevelUpScreen
+└── utils/     GameConfig, Palette, PixelArt, SpriteData, TileTextures, AssetManager, Balance
+src/main/resources/balance.properties   balanceamento central (20 andares)
 src/main/resources/icons/     ícone da janela (16, 32, 64, 256 px)
 src/main/resources/assets/    PNGs da expansão (npcs, pets, items, environment) + index.txt
-tools/art/                    gerador Python (Pillow, NumPy, OpenCV) dos PNGs: build_assets.py
+tools/art/                    gerador Python (Pillow, NumPy, OpenCV) dos PNGs: build_assets.py (inclui os recortes
+                              das Cavernas: cavern_enemies.py, cavern_bosses.py, cavern_decor.py, cavern_items.py)
 tools/art/reference/          imagens oficiais do Santuário e dos mercadores (fonte da arte)
 packaging/icon/               dungeonzero.ico (16–256) e dungeonzero.png
 packaging/LEIA-ME.txt         instruções para o jogador final
@@ -428,7 +470,10 @@ items → (nenhum: modelo puro)
 
 ## Testes
 
-**328 testes automatizados, todos aprovados.** O relatório completo — S01–S10, E01–E13, W01–W09, P01–P10, C01–C22,
+**442 testes automatizados, todos aprovados** (1.0.0). Da expansão: F01–F10, X01–X14, C01–C13 e C23–C24 (postura,
+armaduras, acerto colado), EL01–EL10 (elites), L01–L11 (loot e forja), K01–K02, V01–V12 (inimigos das Cavernas),
+Z01–Z09 (corrupção e geração), B01–B09 (chefes), M16, H01–H02 e BB01–BB02 (balanceamento com bot). O relatório
+completo — M01–M16, S01–S10, E01–E13, W01–W09, P01–P10, C01–C22,
 N01–N12, SI01–SI12 (integração do Santuário; renomeados de I01–I12 para não colidir com os testes do inventário),
 I01–I31, AI01–AI50, R01–R36, T01–T14 e D01–D10 — está em [`docs/TESTES.md`](docs/TESTES.md).
 
@@ -459,7 +504,8 @@ I01–I31, AI01–AI50, R01–R36, T01–T14 e D01–D10 — está em [`docs/TES
 | `WeavingTest` | C01–C22, E13 (Tecelagem, encantamentos, limites, sem efeito retroativo) |
 | `AIPrivacyTest`, `SanctuaryRegressionTest` | SI01 (bytecode da IA), SI02, SI05, SI06, SI09 |
 
-`src/test/java/dungeonzero/ai/AIBenchmark.java` mede o custo da IA (programa com `main`, fora da suíte).
+`src/test/java/dungeonzero/ai/AIBenchmark.java` mede o custo da IA e `src/test/java/dungeonzero/core/BalanceBot.java`
+simula os 8 perfis de jogador do documento (programas com `main`, fora da suíte).
 
 ## Distribuição Windows
 
@@ -502,10 +548,19 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
 | **IA** | **IA adaptativa (observação, memórias, Utility AI, aprendizado, coordenação, diagnóstico F3/F4)** | ✅ |
 | M4 | Dungeon Keeper (3 fases, resistências), arena do andar 5, Vitória com estatísticas — entregue junto com a IA | ✅ |
 | **Santuário** | **Santuário dos Três Mercadores: Chloe, Luke, Chrys, economia, Tecelagem, komodo (0.6.0; arte fiel às imagens oficiais na 0.6.1)** | ✅ |
-| M5 | Menu principal, opções (som, tutorial), instruções no menu | próximo |
-| M6 | Validação final, desempenho, release | — |
+| **M5** | **Menu inicial da arte oficial (Novo Jogo, Continuar, Opções, Estatísticas, Créditos, Sair), menu de pausa, opções salvas, estatísticas acumuladas, "Como jogar" (0.7.0)** | ✅ |
+| **Expansão** | **20 andares, Cavernas da Corrupção, 10 inimigos, elites, corrupção, 3 chefes novos, XP e níveis, postura, forja, raridade Épica, HUD novo, balanceamento por simulação (1.0.0)** | ✅ |
+| M6 | Validação final em jogo real, desempenho no Windows | parcial (ver limitações) |
 
 ## Limitações conhecidas
+- **Expansão 1.0.0:**
+  - o balanceamento foi medido com um bot (40 partidas simuladas), **não com pessoas jogando**; ver
+    [`docs/BALANCEAMENTO.md`](docs/BALANCEAMENTO.md);
+  - os andares 6–20 foram conferidos por capturas renderizadas sem janela e pelo bot, não numa sessão jogada com
+    teclado;
+  - inimigos e chefes das Cavernas são recortes das folhas oficiais; nas folhas há poucos quadros por inimigo
+    (2 por inimigo comum: pose e respiração), então a animação alterna esses dois quadros, com flash ao levar dano;
+  - sem tela de seleção de andar: para chegar ao 20 é preciso jogar a campanha.
 - **Itens:** os acessórios foram criados para este projeto, porque a especificação não os lista.
 - **Santuário:**
   - arte derivada das imagens oficiais na escala da sala: no Santuário o rosto de cada mercador tem ~10 px, então
@@ -517,22 +572,34 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
   - mantida a escala da imagem, os mercadores (74–90 px) e o dragão (128 px) ficam bem maiores que o herói (32 px);
   - a renda de ouro por andar não foi medida em partidas jogadas; os preços seguem o documento da expansão;
   - a mesma seed gera andares diferentes dos da 0.5.0 (o Santuário entra na sequência de sorteios).
-- **Sem menu principal nem opções ainda (M5):** as instruções completas ficam na tela de pausa.
+- **Opções e estatísticas:** gravadas em `%APPDATA%\DungeonZero\` (Windows) ou `~/.dungeonzero/`
+  (`options.properties` e `records.properties`). Se não der para gravar, o jogo avisa e as opções valem até fechar.
+  Não há troca de teclas nem tela cheia.
+- **"Continuar"** volta à partida deixada pelo menu de pausa **na mesma sessão**. A partida não é gravada em disco:
+  fechar o jogo no meio a encerra (e ela conta como abandonada nas estatísticas).
+- **Menu inicial:** a imagem oficial é 16:9 e a tela do jogo é 3:2; a imagem ocupa a largura toda e as faixas de
+  50 px em cima e embaixo continuam as bordas dela, escurecendo.
 - **Sons:** originais e sintetizados no próprio jogo: mudança de fase do Guardião, aviso da IA, tema curto do
   Santuário (~6 s, não é música contínua), forja, caldeirão, cristais, moedas e o komodo.
-  - Ainda não há opção de volume (M5).
+  - Volume separado para música (tema do Santuário) e efeitos, de 0 a 100% em passos de 10%.
   - O som **não foi ouvido** neste ambiente, que não tem saída de áudio. Sem dispositivo, o jogo segue em silêncio.
 - **IA:**
   - a medição de desempenho foi feita no Linux, com Xvfb; o Windows não foi medido;
   - picos isolados de 2–27 ms em um quadro foram observados, sem queda de FPS e com causa não isolada (ver
     `docs/DESEMPENHO.md`).
-- **Tutorial:** as dicas não se repetem na mesma sessão. Não há opção para desligá-las até o M5.
-- **Windows:** o `.exe` e o instalador **não foram gerados nem testados** neste ambiente (Linux). Ver `docs/TESTES.md`.
+- **Tutorial:** as dicas não se repetem na mesma sessão e podem ser desligadas em Opções.
+- **Windows:** o `.exe` e o instalador são gerados pelo GitHub Actions (`windows-release.yml`). Na 0.6.1 o
+  workflow passou: instalador gerado e EXE aberto sem Java no PATH, fora da pasta do código e em caminho com espaços.
+  O `.zip` portátil não foi publicado nessa execução: o passo do instalador roda `mvn clean`, que apagava o `.zip`
+  antes da publicação. Na 1.0.0 o JAR e o `.zip` são publicados antes do instalador (ainda não executado no GitHub).
 - **SmartScreen:** o EXE não tem assinatura digital, então o Windows pode exibir um aviso na primeira execução.
 
 ## Créditos e licenças
 - Código, sprites, texturas, ícone e sons: **originais**, criados para este projeto. Os sons são sintetizados em
   tempo de execução (`SoundSystem`); não há arquivos de áudio.
+- Inimigos e chefes das Cavernas da Corrupção: **recortados das folhas oficiais fornecidas pelo autor do projeto**
+  (`tools/art/cavern_enemies.py`, `tools/art/cavern_bosses.py`); cenário das Cavernas e ícones novos desenhados em
+  código.
 - Santuário, mercadores, dragão-de-komodo e retratos: **derivados das imagens oficiais fornecidas pelo autor do
   projeto** junto com o documento da expansão (`tools/art/reference/`), processadas localmente por
   `tools/art/build_assets.py` (redução para a grade do jogo, recortes em camadas, paleta controlada). Ícones de

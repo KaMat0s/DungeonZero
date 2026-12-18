@@ -87,7 +87,7 @@ class SanctuaryRegressionTest {
     }
 
     @Test
-    @DisplayName("SI06 — O Dungeon Keeper continua no andar 5 e derrotá-lo leva à vitória")
+    @DisplayName("SI06 — O Dungeon Keeper continua no andar 5; derrotá-lo abre a escadaria (a campanha vai até o 20)")
     void keeperStillWorks() {
         InputHandler input = new InputHandler();
         GameManager game = new GameManager(input);
@@ -101,10 +101,12 @@ class SanctuaryRegressionTest {
         game.placePlayer(boss, 15 * 32, 16 * 32);
         game.update(DT);
         keeper.takeDamage(keeper.getHp());
-        for (int i = 0; i < 120 && game.getState() != GameState.VICTORY; i++) {
+        for (int i = 0; i < 120; i++) {
             game.update(DT);
         }
-        assertEquals(GameState.VICTORY, game.getState());
+        assertTrue(game.getState() != GameState.VICTORY);
+        assertTrue(boss.isCleared());
+        assertEquals(boss, game.getFloor().getExitRoom(), "a arena do Guardião tem a escadaria");
     }
 
     @Test

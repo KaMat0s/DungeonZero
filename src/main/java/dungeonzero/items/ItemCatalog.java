@@ -27,17 +27,30 @@ public final class ItemCatalog {
     public static final String ABYSS_BLADE = "abyss_blade";
     public static final String RESONANCE_SWORD = "resonance_sword";
     public static final String CURSED_SWORD = "cursed_sword";
+    public static final String IRON_GREATSWORD = "iron_greatsword";
+    // ---------- Cavernas da Corrupção (andar 6+) ----------
+    public static final String CRYSTAL_SABER = "crystal_saber";
+    public static final String SPORE_AXE = "spore_axe";
+    public static final String CRYSTAL_LANCE = "crystal_lance";
+    public static final String VOID_FANGS = "void_fangs";
+    public static final String DESECRATED_GREATSWORD = "desecrated_greatsword";
+    public static final String CORE_HAMMER = "core_hammer";
     // ---------- Armaduras ----------
     public static final String ADVENTURER_CLOTHES = "adventurer_clothes";
     public static final String LEATHER_ARMOR = "leather_armor";
     public static final String IRON_ARMOR = "iron_armor";
     public static final String ABYSS_ARMOR = "abyss_armor";
+    public static final String SPORE_MANTLE = "spore_mantle";
+    public static final String WARDEN_MAIL = "warden_mail";
+    public static final String CRYSTAL_PLATE = "crystal_plate";
     // ---------- Acessórios ----------
     public static final String BONE_CHARM = "bone_charm";
     public static final String VIGIL_RING = "vigil_ring";
     public static final String CRIMSON_AMULET = "crimson_amulet";
     public static final String GLACIAL_TALISMAN = "glacial_talisman";
     public static final String ABYSS_HEART = "abyss_heart";
+    public static final String PURITY_RING = "purity_ring";
+    public static final String CRYSTAL_HEART = "crystal_heart";
     // ---------- Poções (as dez do Luke e duas encontradas só na masmorra) ----------
     public static final String POTION_SMALL = "potion_small";
     public static final String POTION_GREATER = "potion_greater";
@@ -51,6 +64,7 @@ public final class ItemCatalog {
     public static final String ELIXIR_ABYSS = "elixir_abyss";
     public static final String POTION_MEDIUM = "potion_medium";
     public static final String POTION_LARGE = "potion_large";
+    public static final String POTION_PURITY = "potion_purity";
 
     /** As dez armas vendidas pela Chloe, na ordem do catálogo. */
     public static final List<String> CHLOE_WEAPONS = List.of(IRON_DAGGER, IRON_SWORD, CRIMSON_SABER, WAR_AXE,
@@ -62,6 +76,8 @@ public final class ItemCatalog {
     private static final Set<String> SHOP_EXCLUSIVE = Set.of(RESONANCE_SWORD);
 
     private static final Map<String, Supplier<Item>> FACTORIES = new LinkedHashMap<>();
+    /** Andar mínimo para o item aparecer em baús, inimigos e lojas (padrão 1). */
+    private static final Map<String, Integer> MIN_FLOOR = new LinkedHashMap<>();
 
     static {
         weapon(RUSTY_SWORD, "Espada enferrujada", "Lâmina gasta das catacumbas. Melhor que as mãos nuas.",
@@ -88,15 +104,40 @@ public final class ItemCatalog {
                 Rarity.LEGENDARY, 300, 16, WeaponCategory.SWORD, 0.50, 55, WeaponEffect.RESONANCE_FOCUS);
         weapon(CURSED_SWORD, "Espada amaldiçoada", "Sussurra o nome de quem a empunhou antes de você.",
                 Rarity.RARE, 150, 12, WeaponCategory.SWORD, 0.45, 40, WeaponEffect.NONE);
+        weapon(IRON_GREATSWORD, "Espadão de ferro", "Precisa das duas mãos e de um instante de preparo. Vale a espera.",
+                Rarity.UNCOMMON, 125, 14, WeaponCategory.GREATSWORD, 0.75, 52, WeaponEffect.NONE);
+
+        cavernWeapon(CRYSTAL_SABER, "Sabre de Cristal", "A lâmina canta quando corta o ar das cavernas.",
+                Rarity.RARE, 190, 19, WeaponCategory.SABER, 0.34, 50, 6);
+        cavernWeapon(SPORE_AXE, "Machado de Esporos", "Cada golpe solta uma nuvem dourada. Pesado e certeiro.",
+                Rarity.RARE, 210, 24, WeaponCategory.AXE, 0.82, 50, 6);
+        cavernWeapon(CRYSTAL_LANCE, "Lança Cristalina", "Uma estalactite afiada presa a uma haste de ferro negro.",
+                Rarity.EPIC, 280, 26, WeaponCategory.SPEAR, 0.62, 92, 8);
+        cavernWeapon(VOID_FANGS, "Presas do Vazio", "Duas lâminas que parecem não ter peso nenhum.",
+                Rarity.EPIC, 300, 20, WeaponCategory.DUAL_BLADES, 0.19, 34, 9);
+        cavernWeapon(DESECRATED_GREATSWORD, "Espadão Profanado", "Já foi uma arma sagrada. A corrupção a deixou mais pesada.",
+                Rarity.EPIC, 340, 32, WeaponCategory.GREATSWORD, 0.74, 58, 11);
+        cavernWeapon(CORE_HAMMER, "Martelo do Núcleo", "Um bloco de cristal violeta que pulsa a cada impacto.",
+                Rarity.LEGENDARY, 420, 40, WeaponCategory.HAMMER, 1.05, 46, 14);
 
         FACTORIES.put(ADVENTURER_CLOTHES, () -> new Armor(ADVENTURER_CLOTHES, "Roupa de aventureiro",
-                "Tecido grosso e uma capa vermelha. Nada além disso.", Rarity.COMMON, 10, 0));
+                "Tecido grosso e uma capa vermelha. Nada além disso.", Rarity.COMMON, 10, 0, ArmorClass.LIGHT));
         FACTORIES.put(LEATHER_ARMOR, () -> new Armor(LEATHER_ARMOR, "Armadura de couro",
-                "Couro curtido e rebites de bronze.", Rarity.UNCOMMON, 50, 3));
+                "Couro curtido e rebites de bronze.", Rarity.UNCOMMON, 50, 3, ArmorClass.LIGHT));
         FACTORIES.put(IRON_ARMOR, () -> new Armor(IRON_ARMOR, "Armadura de ferro",
-                "Placas pesadas que já pararam muitas lâminas.", Rarity.RARE, 110, 7));
+                "Placas pesadas que já pararam muitas lâminas.", Rarity.RARE, 110, 7, ArmorClass.HEAVY));
         FACTORIES.put(ABYSS_ARMOR, () -> new Armor(ABYSS_ARMOR, "Armadura do abismo",
-                "Fria ao toque. Absorve a luz e os golpes.", Rarity.LEGENDARY, 220, 12));
+                "Fria ao toque. Absorve a luz e os golpes.", Rarity.LEGENDARY, 220, 12, ArmorClass.MEDIUM));
+
+        FACTORIES.put(SPORE_MANTLE, () -> new Armor(SPORE_MANTLE, "Manto de Esporos",
+                "Leve como musgo seco. Os esporos confundem quem tenta acertar.", Rarity.RARE, 170, 9, ArmorClass.LIGHT));
+        MIN_FLOOR.put(SPORE_MANTLE, 6);
+        FACTORIES.put(WARDEN_MAIL, () -> new Armor(WARDEN_MAIL, "Cota do Vigia",
+                "Usada pelos guardas das minas antes da queda.", Rarity.EPIC, 260, 15, ArmorClass.MEDIUM));
+        MIN_FLOOR.put(WARDEN_MAIL, 9);
+        FACTORIES.put(CRYSTAL_PLATE, () -> new Armor(CRYSTAL_PLATE, "Couraça de Cristal",
+                "Placas de cristal sobre aço. Quase nada atravessa.", Rarity.LEGENDARY, 380, 22, ArmorClass.HEAVY));
+        MIN_FLOOR.put(CRYSTAL_PLATE, 13);
 
         FACTORIES.put(BONE_CHARM, () -> new Accessory(BONE_CHARM, "Amuleto de osso",
                 "Um ossinho amarrado num cordão. Dá sorte, dizem.", Rarity.COMMON, 20, 0, 1, 0, ResonanceBonus.NONE));
@@ -110,6 +151,15 @@ public final class ItemCatalog {
         FACTORIES.put(ABYSS_HEART, () -> new Accessory(ABYSS_HEART, "Coração do Abismo",
                 "Ainda bate. Ressoa com tudo o que você faz.", Rarity.LEGENDARY, 240, 2, 0, 20,
                 new ResonanceBonus(3.0, 0.10, 0)));
+
+        FACTORIES.put(PURITY_RING, () -> new Accessory(PURITY_RING, "Anel da Pureza",
+                "Uma pedra branca que escurece quando a corrupção chega perto.", Rarity.RARE, 180, 0, 2, 10,
+                ResonanceBonus.NONE, Map.of(Attribute.STATUS_RESIST, 0.15)));
+        MIN_FLOOR.put(PURITY_RING, 6);
+        FACTORIES.put(CRYSTAL_HEART, () -> new Accessory(CRYSTAL_HEART, "Coração de Cristal",
+                "Bate fora de ritmo. Os golpes acompanham.", Rarity.EPIC, 300, 3, 0, 0, ResonanceBonus.NONE,
+                Map.of(Attribute.CRIT_CHANCE, 0.08, Attribute.CRIT_DAMAGE, 0.25)));
+        MIN_FLOOR.put(CRYSTAL_HEART, 10);
 
         heal(POTION_SMALL, "Poção de Cura Menor", "Um gole amargo e vermelho.", Rarity.COMMON, 25, 0xD83A3A, 25, 0);
         heal(POTION_GREATER, "Poção de Cura Maior", "Espessa, quente e com gosto de canela.",
@@ -133,6 +183,15 @@ public final class ItemCatalog {
         heal(POTION_MEDIUM, "Poção de Cura Média", "Morna, com cheiro de ferro.", Rarity.UNCOMMON, 40, 0xC43434, 50, 0);
         heal(POTION_LARGE, "Poção de Cura Grande", "Brilha no escuro como uma brasa.",
                 Rarity.RARE, 65, 0xFF7A3A, 75, 0);
+        buff(POTION_PURITY, "Poção de Purificação", "Clara como água de nascente. Os cristais recuam do seu sangue.",
+                Rarity.UNCOMMON, 60, 0xBFF4FF, BuffType.PURITY, 20);
+        MIN_FLOOR.put(POTION_PURITY, 6);
+    }
+
+    private static void cavernWeapon(String id, String name, String description, Rarity rarity, int price,
+                                     int attack, WeaponCategory category, double cooldown, int reach, int minFloor) {
+        weapon(id, name, description, rarity, price, attack, category, cooldown, reach, WeaponEffect.NONE);
+        MIN_FLOOR.put(id, minFloor);
     }
 
     private static void weapon(String id, String name, String description, Rarity rarity, int price, int attack,
@@ -198,14 +257,25 @@ public final class ItemCatalog {
 
     /** Equipamentos de uma raridade que podem sair de baús e inimigos (sem os exclusivos das lojas). */
     public static List<String> equipmentIds(Rarity rarity) {
+        return equipmentIds(rarity, Integer.MAX_VALUE);
+    }
+
+    /** Equipamentos da raridade liberados no andar (os das Cavernas só a partir do andar mínimo de cada um). */
+    public static List<String> equipmentIds(Rarity rarity, int floor) {
         List<String> out = new ArrayList<>();
         for (String id : FACTORIES.keySet()) {
             Item item = create(id);
-            if (item instanceof Equipment && item.getRarity() == rarity && !SHOP_EXCLUSIVE.contains(id)) {
+            if (item instanceof Equipment && item.getRarity() == rarity && !SHOP_EXCLUSIVE.contains(id)
+                    && minFloor(id) <= floor) {
                 out.add(id);
             }
         }
         return out;
+    }
+
+    /** Andar mínimo em que o item aparece (1 para os itens das Criptas). */
+    public static int minFloor(String id) {
+        return MIN_FLOOR.getOrDefault(id, 1);
     }
 
     /** Equipamento inicial: espada enferrujada e roupa de aventureiro equipadas, e uma Poção de Cura Menor. */

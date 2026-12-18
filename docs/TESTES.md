@@ -1,4 +1,4 @@
-# Relatório de testes — Dungeon Zero 0.6.1 (Santuário dos Três Mercadores)
+# Relatório de testes — Dungeon Zero 1.0.0 (expansão para 20 andares)
 
 Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--release 17`, tela virtual Xvfb.
 
@@ -11,7 +11,9 @@ Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--relea
 Legenda: **✅ A** automatizado aprovado · **✅ M** verificação manual/assistida aprovada ·
 **◐** parcial · **⏳** não executado (limitação de ambiente ou marco futuro) · **❌** falha
 
-Resultado final: **328 testes automatizados, 328 aprovados, 0 falhas.**
+Resultado final da 1.0.0: **442 testes automatizados, 442 aprovados, 0 falhas** (detalhes da expansão no fim do
+documento). Resultado da 0.7.0, mantido como histórico: 343 testes, 343 aprovados.
+- 15 novos do M5 (M01–M15), abaixo; os 328 anteriores continuam aprovados sem ajustes.
 - 245 da versão 0.5.0, todos ainda aprovados (4 ajustados ao novo catálogo, ver abaixo).
 - 83 novos da expansão: S01–S10, E01–E13, W01–W09, P01–P10, C01–C22, N01–N12 e SI01–SI09.
 
@@ -23,6 +25,34 @@ I01–I31 do inventário.
   passou a ter raridade Rara (não existe mais "Consumível").
 - T08 e I18: o ataque com a Espada de Ferro passou de 15 para 17.
 - Contagem de salas do gerador: os andares têm de 5 a 7 salas **mais** o Santuário.
+
+## M01–M15 — Menu inicial, pausa, opções e estatísticas (M5, 0.7.0)
+
+Todos em `MenuTest`, com teclado e mouse simulados no `InputHandler` real e os arquivos gravados num diretório
+temporário.
+
+| ID | Verificação | Status |
+|---|---|---|
+| M01 | O jogo abre no menu inicial com os itens da arte oficial, sem partida e sem simular o mundo | ✅ A |
+| M02 | "Novo Jogo" (ENTER) inicia a partida no andar 1 | ✅ A |
+| M03 | Navegação circular pula "Continuar" sem partida; mouse seleciona e clica; Estatísticas e Créditos abrem e voltam | ✅ A |
+| M04 | "Sair" pede para fechar o jogo | ✅ A |
+| M05 | Volumes de 0 a 100 em passos de 10, limitados; setas ◄ ► com o mouse | ✅ A |
+| M06 | Desligar as dicas vale na hora e na próxima partida; "Como jogar" abre pelas Opções | ✅ A |
+| M07 | Opções gravadas ao sair da tela (pasta criada) e lidas na próxima abertura | ✅ A |
+| M08 | Opções e estatísticas ausentes, corrompidas ou fora do limite voltam aos padrões | ✅ A |
+| M09 | Falha ao gravar não trava o jogo, mostra aviso e as opções valem em memória | ✅ A |
+| M10 | Pausa: ESC abre e fecha; Opções e Como jogar voltam à pausa; o mundo fica congelado | ✅ A |
+| M11 | "Menu principal" guarda a partida; "Continuar" volta à mesma; "Novo Jogo" pede confirmação (padrão: não) | ✅ A |
+| M12 | Fim de partida: ENTER recomeça, ESC volta ao menu sem "Continuar"; derrotas contadas | ✅ A |
+| M13 | Volume 0 não toca; 100 mantém o som; 50 reduz a amplitude a 25% (curva quadrática) | ✅ A |
+| M14 | Todas as telas de menu são desenhadas; a arte do menu está na resolução da tela | ✅ A |
+| M15 | Estatísticas acumulam e são gravadas; fechar no meio conta como abandono (uma vez) | ✅ A |
+
+**Verificação visual (renderização real do `GamePanel`):** `docs/menu.png` comparada à imagem oficial
+(`docs/menu-comparacao.png`), `docs/opcoes.png`, `docs/estatisticas.png`, `docs/creditos.png`, `docs/pausa.png`.
+**Não verificado:** o som com volume reduzido não foi ouvido (o ambiente não tem saída de áudio); a gravação em
+`%APPDATA%` só foi testada no Linux (`~/.dungeonzero`).
 
 ## S01–S10 — Santuário do Abismo
 
@@ -446,3 +476,71 @@ Eventos de teclado reais (AWT), na janela do jogo:
 | Investigação voltava a "perseguir" em ciclo (AI21) | nova decisão a cada 0,2–0,5 s | sem visão e investigando, mantém a investigação até o tempo acabar |
 | Relatório final mostrava 0 combates após a derrota | combate em andamento não era consolidado | `AISystem.endRun()` no Game Over e na Vitória |
 | Ordem de mapas não determinística (AI48) | `HashMap` com chaves de enum (hash por identidade) | `LinkedHashMap` no detector de padrões |
+
+
+## F01–F10, X01–X14, C01–C13 — Expansão (etapas 1 a 3)
+
+Executados com `runtests.sh` (JUnit via shim local): **382 testes, 0 falhas**.
+
+| Grupo | Arquivo | O que cobre |
+|---|---|---|
+| F01–F10 | `utils/FoundationTest` | carga e validação do balanceamento, curva de poder, Criptas preservadas, biomas, bosses por andar, atributos e limites, velocidade de ataque, rampa das Cavernas |
+| X01–X07 | `systems/ProgressionTest` | curva de XP, XP por inimigo/andar/elite, níveis múltiplos, nível máximo, sorteio sem repetição, esgotamento de melhorias |
+| X08–X10, X13, X14 | `core/LevelUpIntegrationTest` | XP ao matar e limpar sala, desafio sem dano, tela de nível abre só com a sala limpa, escolha aplica e cura |
+| X11a–c | `combat/CriticalHitTest` | crítico só com chance, multiplicador, sorteio único por golpe |
+| X12 | `combat/DodgeBlockTest` | eficiência de bloqueio do atributo |
+| C01–C10 | `combat/PostureTest` | postura do balanceamento, espada inicial quebra o esqueleto em 4 golpes, vulnerabilidade, recuperação, imunidade de chefe, preparação do espadão, interrupção (martelo sim, espada não), perfuração, identidade das categorias |
+| C11–C13 | `items/ArmorClassTest` | classes de armadura, linhas de efeito e penalidades, Espadão no catálogo |
+
+Ajustes em testes antigos (valores mudaram por regra nova, não por erro): fórmula de dano proporcional
+(CombatSystemTest, DodgeBlockTest), velocidade inicial 190 (T02, armadura leve), esquiva com armadura pesada (P04),
+salas limpas dão XP e abrem a tela de nível (R18, P08 resolvem as escolhas antes de seguir).
+
+Verificação visual (capturas em Xvfb/headless, não sessão de jogo real): cartas de nível, selo "Nv", barra de XP,
+"QUEBRA!" com onda e estrelas, barra de postura e anel de preparação do espadão.
+
+## Expansão — etapas 4 a 10 (0.8.0 → 1.0.0)
+
+Executados com `runtests.sh` (JUnit via shim local): **442 testes, 0 falhas**.
+
+| Grupo | Arquivo | O que cobre |
+|---|---|---|
+| EL01–EL08 | `combat/EliteTest` | Guardião, Frenético (sem preparação abaixo do mínimo), Ressonante, aura e queda do Comandante, estilhaços do Corrompido, coordenação (andar 8, Comandante, teto 4) |
+| EL09–EL10 | `dungeon/EliteRollTest` | modificadores liberados por andar; um Comandante por sala |
+| L01–L07 | `items/EconomyTest` | loot das Criptas idêntico ao anterior, raridades das Cavernas, andar mínimo dos itens, raridade de reserva, proteção contra azar, acessórios com atributos |
+| L08–L11 | `shop/ForgeTest` | forja (+2 por nível na espada inicial, limites por andar, preço), sem ouro não cobra, ataque real aumenta, estoque das Cavernas |
+| K01–K02 | `ai/KeeperTest` | combo investida + onda da fase 2 com postura exposta; investida já na fase 1 |
+| V01–V12 | `ai/CavernEnemiesTest` | comportamento de cada espécie, sprites recortados, variantes mais fortes, frente do Sentinel, proteção de cristal, golpe pelas costas, bando de golems, áreas do Void Caster, investida do Crawler, recuo do Stalker, postura exposta do Knight |
+| Z01–Z05 | `systems/CorruptionTest` | limite e efeito Corrompido, penalidades, acúmulo e resistência, áreas do vazio, Poção de Purificação |
+| Z06–Z08 | `dungeon/CavernGenerationTest` | só inimigos das Cavernas nos andares 6+, Criptas intactas, entrada gradual das espécies |
+| Z09 | `core/CavernIntegrationTest` | poça do Corrupted Slime dentro do jogo |
+| B01–B09 | `ai/CavernBossTest` | chefes por andar, fases e ataques do Cavaleiro, Mantenedor e Malakar, onda de choque, recompensas, quadros recortados |
+| M16 | `core/MenuTest` | escala da interface e Reduzir tremor: valem na hora e são salvos |
+| H01–H02 | `systems/FeedbackTest` | hitstop e tremor reduzido |
+| C23–C24 | `combat/OverlapHitTest` | inimigo sobreposto ao jogador é atingido em qualquer direção; inimigo atrás continua fora |
+| BB01–BB02 | `core/BalanceBotTest` | bot com a espada inicial passa dos andares 1–5 (3 sementes); build equilibrada vence o Cavaleiro (2 de 3) |
+
+Testes antigos ajustados por regra nova: AI42 (Keeper com 2 fases), AI50 (vitória só no Malakar, andar 20),
+SI06 (Keeper abre a escada), regras de saída do `DungeonGeneratorTest` (escada na arena do chefe), E10 da economia
+(Chrys vende acessórios), F01 (campanha de 20 andares), M06 (opções com 7 itens), andar inválido do gerador (21).
+
+Os IDs dos elites eram E01–E10 durante o desenvolvimento e colidiam com os da economia (E01–E13): passaram a
+EL01–EL10.
+
+### Balanceamento por simulação
+
+Não é teste de aprovação: é medição. Ver [`BALANCEAMENTO.md`](BALANCEAMENTO.md). Não houve sessão de jogo com
+pessoas.
+
+### Verificação visual
+
+Capturas renderizadas sem janela (headless), **não** sessões de jogo: andares 8 e 9 das Cavernas, os três chefes
+das Cavernas em todas as fases, forja e acessórios, HUD em 100% e 130%. Arquivos em `docs/` (ver
+[`EXPANSAO.md`](EXPANSAO.md)).
+
+### Não verificado
+
+- FPS numa janela real nos andares 6–20: não medido. Foi medido o custo por quadro (lógica + desenho fora da tela)
+  nos andares 9, 14, 19 e 20: média de 6 ms, p99 até 16,3 ms, picos isolados até 57 ms
+  ([`DESEMPENHO.md`](DESEMPENHO.md)).
+- Jogo real com teclado em janela para os andares novos.

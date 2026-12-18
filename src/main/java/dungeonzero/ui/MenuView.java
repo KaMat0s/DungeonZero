@@ -1,0 +1,51 @@
+package dungeonzero.ui;
+
+import dungeonzero.systems.RunRecords;
+
+import java.util.List;
+
+/** O que as telas de menu precisam saber (implementado por core.MenuController). */
+public interface MenuView {
+
+    /** Telas do menu. MAIN é o menu inicial; PAUSE é o menu sobre a partida congelada. */
+    enum Screen {
+        MAIN,
+        PAUSE,
+        OPTIONS,
+        HOW_TO_PLAY,
+        STATISTICS,
+        CREDITS,
+        /** "Novo Jogo" com uma partida em andamento: confirmar o abandono. */
+        CONFIRM_NEW_GAME
+    }
+
+    Screen getScreen();
+
+    /** Itens da tela atual (vazio em HOW_TO_PLAY, STATISTICS e CREDITS). */
+    List<String> getItems();
+
+    int getSelected();
+
+    /** Falso desabilita "Continuar" (não há partida em andamento). */
+    boolean isContinueAvailable();
+
+    int getMusicVolume();
+
+    int getEffectsVolume();
+
+    boolean isTutorialEnabled();
+
+    /** Escala da interface (%). */
+    int getUiScale();
+
+    /** Tremor de tela reduzido. */
+    boolean isReduceShake();
+
+    RunRecords getRecords();
+
+    /** Aviso curto (ex.: opções não puderam ser gravadas), ou vazio. */
+    String getFeedback();
+
+    /** Relógio das animações do menu (segundos). */
+    double getMenuTime();
+}

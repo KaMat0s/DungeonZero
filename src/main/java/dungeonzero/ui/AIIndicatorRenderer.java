@@ -2,8 +2,12 @@ package dungeonzero.ui;
 
 import dungeonzero.ai.AISystem;
 import dungeonzero.ai.control.AIController;
+import dungeonzero.ai.enemies.BossBehavior;
+import dungeonzero.ai.enemies.CrawlerAI;
 import dungeonzero.ai.enemies.DungeonKeeperAI;
+import dungeonzero.ai.enemies.VoidCasterAI;
 import dungeonzero.entities.DungeonKeeper;
+import dungeonzero.entities.caverns.CrystalCrawler;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Projectile;
 import dungeonzero.utils.AssetManager;
@@ -56,10 +60,33 @@ public final class AIIndicatorRenderer {
                 } else if (keeper.isCastingBolts()) {
                     drawCastGlow(g, enemy, keeper.getTelegraphProgress());
                 }
+            } else if (controller != null && controller.getBehavior() instanceof BossBehavior boss) {
+                if (boss.isTelegraphingCharge()) {
+                    drawDashLine(g, enemy, boss.getChargeDirX(), boss.getChargeDirY(), boss.getChargeLength());
+                } else if (boss.isCasting()) {
+                    drawCastGlow(g, enemy, 0.7);
+                }
+            } else if (controller != null && controller.getBehavior() instanceof CrawlerAI crawler
+                    && crawler.isTelegraphing()) {
+                drawDashLine(g, enemy, crawler.getDirX(), crawler.getDirY(),
+                        CrystalCrawler.DASH_SPEED * CrystalCrawler.DASH_SECONDS);
+            } else if (controller != null && controller.getBehavior() instanceof VoidCasterAI caster
+                    && caster.isCasting()) {
+                drawCastGlow(g, enemy, 0.6);
             }
         }
         g.setStroke(oldStroke);
         g.setComposite(oldComposite);
+    }
+
+    /** Linha da investida de uma criatura menor (direção travada no aviso). */
+    private static void drawDashLine(Graphics2D g, Enemy enemy, double dx, double dy, double length) {
+        double x0 = enemy.getCenterX();
+        double y0 = enemy.getCenterY();
+        g.setComposite(AlphaComposite.SrcOver.derive(0.45f));
+        g.setColor(Palette.AI_VIOLET);
+        g.setStroke(new BasicStroke(Math.max(6, enemy.getHeight()), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawLine((int) x0, (int) y0, (int) (x0 + dx * length), (int) (y0 + dy * length));
     }
 
     private static void drawSlam(Graphics2D g, Enemy enemy) {
@@ -157,7 +184,7 @@ public final class AIIndicatorRenderer {
 
     /** Projétil arcano do Guardião: orbe violeta com rastro (as flechas seguem com o sprite normal). */
     public static boolean isArcane(Projectile projectile) {
-        return projectile.getOwner() instanceof DungeonKeeper;
+        return projectile.getOwner() instanceof DungeonKeeper && !projectile.isCrystal();
     }
 
     public void drawArcaneBolt(Graphics2D g, Projectile projectile) {

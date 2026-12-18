@@ -5,6 +5,8 @@ import dungeonzero.combat.ResonanceEvents;
 import dungeonzero.combat.ResonanceSystem;
 import dungeonzero.combat.ResonanceType;
 import dungeonzero.entities.Player;
+import dungeonzero.items.ArmorClass;
+import dungeonzero.items.Attribute;
 import dungeonzero.items.BuffPotion;
 import dungeonzero.items.BuffType;
 import dungeonzero.items.Consumable;
@@ -86,7 +88,9 @@ class PotionTest {
         assertEquals(speed * 1.20, p.getCurrentSpeed(), 1e-9);
         drink(p, ItemCatalog.POTION_REFLEX);
         p.startDodge(1, 0, false);
-        assertEquals(GameConfig.DODGE_COOLDOWN * 0.75, p.getDodgeCooldown(), 1e-9);
+        // Armadura de ferro é pesada: esquiva mais lenta antes do efeito da poção.
+        double heavyDodge = GameConfig.DODGE_COOLDOWN + ArmorClass.HEAVY.bonus(Attribute.DODGE_RECOVERY);
+        assertEquals(heavyDodge * 0.75, p.getDodgeCooldown(), 1e-9);
         drink(p, ItemCatalog.ELIXIR_ABYSS);
         assertEquals((int) Math.round(17 * (1 + 0.25 + 0.40)), p.getAttack());
         assertEquals((int) Math.round(9 * (1 + 0.30 - 0.20)), p.getDefense());

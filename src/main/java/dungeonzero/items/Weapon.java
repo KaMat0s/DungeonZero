@@ -14,6 +14,11 @@ public class Weapon extends Equipment {
     private final double cooldown;
     private final int reach;
     private final WeaponEffect effect;
+    /** Aprimoramentos da forja da Chloe (0 a {@link #MAX_UPGRADE}). */
+    private int upgradeLevel;
+
+    /** Nível máximo de aprimoramento. */
+    public static final int MAX_UPGRADE = 5;
 
     /**
      * @param cooldown intervalo mínimo entre golpes, em segundos
@@ -37,6 +42,42 @@ public class Weapon extends Equipment {
     @Override
     public ItemCategory getCategory() {
         return ItemCategory.WEAPON;
+    }
+
+    // ---------- Aprimoramento (forja da Chloe) ----------
+
+    public int getUpgradeLevel() {
+        return upgradeLevel;
+    }
+
+    /** Ataque ganho por nível: 15% do bônus base, no mínimo 2 (a espada inicial também evolui). */
+    public int getUpgradeStep() {
+        return Math.max(2, (int) Math.round(super.getAttackBonus() * 0.15));
+    }
+
+    /** Bônus de ataque com os aprimoramentos. */
+    @Override
+    public int getAttackBonus() {
+        return super.getAttackBonus() + upgradeLevel * getUpgradeStep();
+    }
+
+    /** Bônus de ataque original, sem aprimoramentos. */
+    public int getBaseAttackBonus() {
+        return super.getAttackBonus();
+    }
+
+    /** Sobe um nível de aprimoramento. */
+    public void upgrade() {
+        if (upgradeLevel >= MAX_UPGRADE) {
+            throw new IllegalStateException("Arma já no nível máximo");
+        }
+        upgradeLevel++;
+    }
+
+    /** Nome com o nível ("Espada enferrujada +2"). */
+    @Override
+    public String getName() {
+        return upgradeLevel == 0 ? super.getName() : super.getName() + " +" + upgradeLevel;
     }
 
     @Override
@@ -79,12 +120,31 @@ public class Weapon extends Equipment {
         return (baseAttack + getAttackBonus()) / cooldown;
     }
 
+    /** Traços da categoria em uma linha: pressão de postura, preparação, interrupção e perfuração. */
+    static String traits(WeaponCategory c) {
+        double p = c.getPostureDamage();
+        StringBuilder sb = new StringBuilder("Postura ")
+                .append(p >= 20 ? "alta" : p >= 9 ? "média" : "baixa");
+        if (c.getWindupSeconds() > 0) {
+            sb.append(" · prepara ").append(String.format(Locale.ROOT, "%.2f", c.getWindupSeconds()).replace('.', ','))
+                    .append(" s");
+        }
+        if (c.getInterruptPower() >= 2) {
+            sb.append(" · interrompe");
+        }
+        if (c.getArmorPierce() > 0) {
+            sb.append(" · perfura ").append(Math.round(c.getArmorPierce() * 100)).append('%');
+        }
+        return sb.toString();
+    }
+
     @Override
     public List<String> getEffectLines() {
         List<String> lines = new ArrayList<>();
         lines.add("+" + getAttackBonus() + " de ataque");
         lines.add(category.getDisplayName() + " · " + String.format(Locale.ROOT, "%.2f", cooldown).replace('.', ',')
                 + " s · " + reach + " px");
+        lines.add(traits(category));
         if (effect != WeaponEffect.NONE) {
             lines.add(effect.getDescription());
         }

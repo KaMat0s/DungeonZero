@@ -58,6 +58,24 @@ final class CombatTestSupport {
         final List<Integer> blockedDamage = new ArrayList<>();
         int perfectDodges;
         int specialPerfectDodges;
+        final List<Integer> criticalDamage = new ArrayList<>();
+        final List<Enemy> postureBreaks = new ArrayList<>();
+        final List<Enemy> interrupted = new ArrayList<>();
+
+        @Override
+        public void onPostureBreak(Enemy enemy) {
+            postureBreaks.add(enemy);
+        }
+
+        @Override
+        public void onEnemyInterrupted(Enemy enemy) {
+            interrupted.add(enemy);
+        }
+
+        @Override
+        public void onCriticalHit(Enemy enemy, int damage) {
+            criticalDamage.add(damage);
+        }
 
         @Override
         public void onValidPlayerAttack() {

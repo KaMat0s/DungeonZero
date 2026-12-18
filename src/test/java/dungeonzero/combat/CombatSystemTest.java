@@ -58,11 +58,16 @@ class CombatSystemTest {
     }
 
     @Test
-    @DisplayName("DamageCalculator: ataque − defesa, mínimo 1")
+    @DisplayName("DamageCalculator: defesa proporcional (ataque × 20 / (20 + defesa)), mínimo 1")
     void damageFormula() {
-        assertEquals(3, DamageCalculator.damage(5, 2));
-        assertEquals(1, DamageCalculator.damage(2, 10));
         assertEquals(10, DamageCalculator.damage(10, 0));
+        assertEquals(9, DamageCalculator.damage(10, 2));
+        assertEquals(5, DamageCalculator.damage(10, 20), "defesa 20 deixa passar metade");
+        assertEquals(1, DamageCalculator.damage(2, 200), "mínimo 1");
+        assertEquals(1, DamageCalculator.damage(0, 0));
+        // Defesa alta nunca anula um ataque forte (fim do "invencível por armadura").
+        assertEquals(40, DamageCalculator.damage(120, 40));
+        assertEquals(0.5, DamageCalculator.passFraction(20), 1e-9);
     }
 
     @Test
@@ -147,13 +152,13 @@ class CombatSystemTest {
     }
 
     @Test
-    @DisplayName("Golpe anunciado do inimigo causa dano real (ataque − defesa)")
+    @DisplayName("Golpe anunciado do inimigo causa dano real (defesa proporcional)")
     void enemyStrikeDamage() {
         Skeleton skeleton = new Skeleton(player.getX() + player.getWidth() + 4, player.getY(), Difficulty.NORMAL);
         room.addEnemy(skeleton);
         strike(skeleton);
-        assertEquals(List.of(8), events.playerDamage);
-        assertEquals(92, player.getHp());
+        assertEquals(List.of(9), events.playerDamage); // 10 × 20/22
+        assertEquals(91, player.getHp());
     }
 
     @Test
@@ -178,7 +183,7 @@ class CombatSystemTest {
         }
         tick(40);
         assertEquals(1, events.playerDamage.size());
-        assertEquals(97, player.getHp());
+        assertEquals(95, player.getHp()); // um golpe de Slime: 5 × 20/22 = 4,5 → 5
     }
 
     @Test
@@ -187,7 +192,7 @@ class CombatSystemTest {
         room.getProjectiles().add(new Projectile(player.getCenterX() + 60, player.getCenterY(),
                 player.getCenterX(), player.getCenterY(), 240, 8, Enemy.nextAttackId()));
         tick(30);
-        assertEquals(List.of(6), events.playerDamage);
+        assertEquals(List.of(7), events.playerDamage); // 8 × 20/22
         assertTrue(room.getProjectiles().isEmpty());
     }
 

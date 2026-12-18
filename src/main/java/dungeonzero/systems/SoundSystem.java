@@ -32,7 +32,11 @@ public final class SoundSystem {
         /** Compra concluída: moedas. */
         COINS,
         /** Dragão-de-komodo: sopro grave e curto. */
-        KOMODO
+        KOMODO,
+        /** Subida de nível: arpejo ascendente brilhante. */
+        LEVEL_UP,
+        /** Quebra de postura: estalo seco e grave com rachadura. */
+        POSTURE_BREAK
     }
 
     public static final float SAMPLE_RATE = 22_050f;
@@ -42,6 +46,8 @@ public final class SoundSystem {
     private boolean enabled;
     private int requested;
     private int played;
+    private int musicVolume = GameOptions.DEFAULT_MUSIC;
+    private int effectsVolume = GameOptions.DEFAULT_EFFECTS;
 
     /**
      * @param enabled falso para nunca tocar (testes e ambientes sem áudio); os pedidos continuam contados
@@ -60,10 +66,11 @@ public final class SoundSystem {
      */
     public boolean play(Sound sound) {
         requested++;
-        if (!enabled) {
+        int volume = volumeFor(sound);
+        if (!enabled || volume <= 0) {
             return false;
         }
-        byte[] data = samples.get(sound);
+        byte[] data = scale(samples.get(sound), volume);
         try {
             Clip clip = AudioSystem.getClip();
             clip.open(FORMAT, data, 0, data.length);
@@ -81,6 +88,36 @@ public final class SoundSystem {
         }
     }
 
+    /** Aplica as opções de volume (0–100). */
+    public void setVolumes(int music, int effects) {
+        musicVolume = GameOptions.clamp(music);
+        effectsVolume = GameOptions.clamp(effects);
+    }
+
+    /** Volume (0–100) que vale para o som: o tema do Santuário é música; o resto, efeito. */
+    public int volumeFor(Sound sound) {
+        return sound == Sound.SANCTUARY_THEME ? musicVolume : effectsVolume;
+    }
+
+    /**
+     * Cópia das amostras com o volume aplicado. Curva quadrática (o ouvido percebe volume de forma logarítmica,
+     * então 50% soa como "metade"); 100 devolve as amostras originais.
+     */
+    public static byte[] scale(byte[] pcm, int volume) {
+        if (volume >= GameOptions.MAX_VOLUME) {
+            return pcm;
+        }
+        double gain = Math.pow(Math.max(0, volume) / (double) GameOptions.MAX_VOLUME, 2);
+        byte[] out = new byte[pcm.length];
+        for (int i = 0; i + 1 < pcm.length; i += 2) {
+            int sample = (short) ((pcm[i] & 0xFF) | (pcm[i + 1] << 8));
+            int scaled = (int) Math.round(sample * gain);
+            out[i] = (byte) scaled;
+            out[i + 1] = (byte) (scaled >> 8);
+        }
+        return out;
+    }
+
     /** Amostras PCM 16 bits mono (little-endian) do som. */
     public static byte[] synthesize(Sound sound) {
         return switch (sound) {
@@ -92,6 +129,8 @@ public final class SoundSystem {
             case CRYSTALS -> crystals();
             case COINS -> coins();
             case KOMODO -> komodo();
+            case LEVEL_UP -> levelUp();
+            case POSTURE_BREAK -> postureBreak();
         };
     }
 
@@ -116,6 +155,37 @@ public final class SoundSystem {
             wave[i] = rumble * rumbleEnv + tone * toneEnv + chime * chimeEnv;
         }
         return toPcm(wave, 0.8);
+    }
+
+    private static byte[] postureBreak() {
+        int n = (int) (SAMPLE_RATE * 0.45);
+        double[] wave = new double[n];
+        Random noise = new Random(31);
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double crack = noise.nextDouble() * 2 - 1;
+            double thump = Math.sin(2 * Math.PI * (110 - 60 * t) * t);
+            wave[i] = (crack * Math.exp(-t * 30) * 0.7 + thump * Math.exp(-t * 7)) * 0.6;
+        }
+        return toPcm(wave, 0.7);
+    }
+
+    private static byte[] levelUp() {
+        int n = (int) (SAMPLE_RATE * 0.7);
+        double[] wave = new double[n];
+        double[] notes = {523.25, 659.25, 783.99, 1046.50};
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double v = 0;
+            for (int k = 0; k < notes.length; k++) {
+                double tk = t - k * 0.09;
+                if (tk > 0) {
+                    v += Math.sin(2 * Math.PI * notes[k] * tk) * Math.exp(-tk * 5) * Math.min(1, tk * 120);
+                }
+            }
+            wave[i] = v * 0.35;
+        }
+        return toPcm(wave, 0.45);
     }
 
     private static byte[] notice() {

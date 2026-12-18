@@ -2,12 +2,16 @@ package dungeonzero.ui;
 
 import dungeonzero.combat.ResonanceCombination;
 import dungeonzero.items.Chest;
+import dungeonzero.dungeon.Biome;
 import dungeonzero.dungeon.Decoration;
 import dungeonzero.dungeon.Door;
 import dungeonzero.dungeon.Fountain;
+import dungeonzero.dungeon.Hazard;
 import dungeonzero.dungeon.Room;
 import dungeonzero.dungeon.Tile;
 import dungeonzero.entities.Direction;
+import dungeonzero.entities.EliteModifier;
+import dungeonzero.entities.caverns.VoidCaster;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Entity;
 import dungeonzero.entities.GoldCoin;
@@ -44,6 +48,12 @@ import java.util.List;
  */
 public class WorldRenderer {
 
+    private static final java.awt.Font ELITE_FONT =
+            new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.BOLD, 10);
+    private static final Color COMMAND_MARK = new Color(255, 212, 92);
+    private final java.util.Map<OutlineKey, BufferedImage> outlines = new java.util.HashMap<>();
+    private boolean cavernTiles;
+
     private static final int T = GameConfig.TILE_SIZE;
     private static final double TORCH_FPS = 6.0;
     private static final double TORCH_LIGHT_RADIUS = 230;
@@ -72,7 +82,9 @@ public class WorldRenderer {
         Room room = view.getCurrentRoom();
         Player player = view.getPlayer();
         double time = view.getPlayTimeSeconds();
-        if (room != cachedRoom) {
+        boolean caverns = Biome.of(view.getFloorNumber()) == Biome.CAVERNS;
+        if (room != cachedRoom || caverns != cavernTiles) {
+            cavernTiles = caverns;
             roomImage = buildRoomImage(room);
             cachedRoom = room;
         }
@@ -88,6 +100,7 @@ public class WorldRenderer {
         currentResonance = view.getResonanceState();
         drawDecorations(g, room, Decoration.Layer.FLOOR);
         drawDecorations(g, room, Decoration.Layer.WALL);
+        drawHazards(g, room, time);
         effectRenderer.renderGround(g, view, time);
         aiIndicators.drawTelegraphs(g, room.getEnemies(), view.getAI());
         drawEntities(g, room, player, view, time);
@@ -137,6 +150,137 @@ public class WorldRenderer {
             int frame = (int) (time * TORCH_FPS + p.x) % 2;
             g.drawImage(assets.get("torch_" + frame), p.x * T, p.y * T, null);
         }
+    }
+
+    // ---------- Perigos no chão (Cavernas) ----------
+
+    private static final Color PATCH_FILL = new Color(130, 56, 205, 96);
+    private static final Color PATCH_CORE = new Color(80, 28, 140, 90);
+    private static final Color PATCH_RIM = new Color(205, 140, 255, 200);
+    private static final Color VOID_ACTIVE = new Color(24, 6, 40, 170);
+    private static final Color VOID_RIM = new Color(230, 90, 255);
+
+    /**
+     * Regiões contaminadas (violeta com cristais cintilando), poças temporárias (somem aos poucos) e áreas do
+     * vazio (anel de aviso que se fecha; depois, núcleo escuro com borda magenta girando).
+     */
+    private void drawHazards(Graphics2D g, Room room, double time) {
+        if (room.getHazards().isEmpty()) {
+            return;
+        }
+        Stroke old = g.getStroke();
+        for (Hazard h : room.getHazards()) {
+            double r = h.getRadius();
+            double ry = r / 1.35;
+            java.awt.geom.Ellipse2D.Double shape = new java.awt.geom.Ellipse2D.Double(h.getX() - r, h.getY() - ry,
+                    r * 2, ry * 2);
+            switch (h.getKind()) {
+                case CRYSTAL_PATCH, POOL -> {
+                    double life = h.getKind() == Hazard.Kind.POOL ? Math.min(1, h.getLifeFraction() * 2.5) : 1;
+                    g.setColor(withAlpha(PATCH_FILL, life));
+                    g.fill(shape);
+                    g.setColor(withAlpha(PATCH_CORE, life));
+                    g.fill(new java.awt.geom.Ellipse2D.Double(h.getX() - r * 0.55, h.getY() - ry * 0.55, r * 1.1,
+                            ry * 1.1));
+                    g.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4f,
+                            new float[]{6f, 4f}, (float) (time * 6)));
+                    g.setColor(withAlpha(PATCH_RIM, life));
+                    g.draw(shape);
+                    g.setStroke(old);
+                    // Lascas de cristal cintilando (posições fixas por perigo, brilho alternado no tempo).
+                    long seed = Double.doubleToLongBits(h.getX() * 31 + h.getY());
+                    java.util.Random rnd = new java.util.Random(seed);
+                    for (int i = 0; i < 5; i++) {
+                        double a = rnd.nextDouble() * Math.PI * 2;
+                        double d = rnd.nextDouble() * 0.75;
+                        int sx = (int) Math.round(h.getX() + Math.cos(a) * r * d);
+                        int sy = (int) Math.round(h.getY() + Math.sin(a) * ry * d);
+                        double tw = 0.5 + 0.5 * Math.sin(time * 3 + i * 1.7);
+                        g.setColor(new Color(210, 160, 255, (int) (120 + 120 * tw * life)));
+                        g.fillRect(sx, sy - 3, 2, 4);
+                        g.fillRect(sx - 1, sy - 1, 4, 1);
+                    }
+                }
+                case VOID_ZONE -> {
+                    if (h.isWarning()) {
+                        double p = h.getWarningProgress(VoidCaster.ZONE_WARNING);
+                        g.setColor(new Color(150, 60, 220, (int) (40 + 60 * p)));
+                        g.fill(new java.awt.geom.Ellipse2D.Double(h.getX() - r * p, h.getY() - ry * p, r * 2 * p,
+                                ry * 2 * p));
+                        g.setStroke(new BasicStroke(2f));
+                        g.setColor(new Color(230, 90, 255, (int) (120 + 120 * Math.abs(Math.sin(time * 12)))));
+                        g.draw(shape);
+                    } else {
+                        g.setColor(VOID_ACTIVE);
+                        g.fill(shape);
+                        g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 4f,
+                                new float[]{10f, 8f}, (float) (time * 40)));
+                        g.setColor(VOID_RIM);
+                        g.draw(shape);
+                    }
+                    g.setStroke(old);
+                }
+                case SPIKE -> drawSpike(g, h, shape);
+                case BLAST -> drawBlast(g, h, shape, time);
+                case SHOCKWAVE -> {
+                    g.setStroke(new BasicStroke((float) Hazard.WAVE_THICKNESS * 0.6f));
+                    g.setColor(new Color(230, 110, 255, (int) (200 * h.getLifeFraction() + 40)));
+                    double rr = h.getRadius() - Hazard.WAVE_THICKNESS / 2;
+                    g.draw(new java.awt.geom.Ellipse2D.Double(h.getX() - rr, h.getY() - rr / 1.35, rr * 2,
+                            rr * 2 / 1.35));
+                    g.setStroke(new BasicStroke(2f));
+                    g.setColor(new Color(255, 230, 255, 200));
+                    g.draw(shape);
+                    g.setStroke(old);
+                }
+            }
+        }
+    }
+
+    /** Cristal que brota: rachadura brilhando no aviso; depois, os cristais da folha do Cavaleiro Profanado. */
+    private void drawSpike(Graphics2D g, Hazard h, java.awt.geom.Ellipse2D.Double shape) {
+        double r = h.getRadius();
+        if (h.isWarning()) {
+            double p = h.getWarningProgress(h.getTotalWarning());
+            g.setColor(new Color(230, 80, 255, (int) (50 + 120 * p)));
+            g.fill(new java.awt.geom.Ellipse2D.Double(h.getX() - r * p, h.getY() - r * p / 1.35, r * 2 * p,
+                    r * 2 * p / 1.35));
+            g.setColor(new Color(255, 200, 255, (int) (80 + 150 * p)));
+            g.draw(shape);
+            return;
+        }
+        BufferedImage img = assets.get(h.getLifeFraction() > 0.5 ? "boss_spike_1" : "boss_spike_0");
+        double scale = r * 2.6 / img.getWidth();
+        int w = (int) Math.round(img.getWidth() * scale);
+        int hh = (int) Math.round(img.getHeight() * scale);
+        g.drawImage(img, (int) Math.round(h.getX() - w / 2.0), (int) Math.round(h.getY() + r * 0.4 - hh), w, hh, null);
+    }
+
+    /** Cogumelo explosivo: cresce e pulsa durante o aviso; explode num clarão violeta. */
+    private void drawBlast(Graphics2D g, Hazard h, java.awt.geom.Ellipse2D.Double shape, double time) {
+        double r = h.getRadius();
+        if (h.isWarning()) {
+            double p = h.getWarningProgress(h.getTotalWarning());
+            double pulse = 0.5 + 0.5 * Math.sin(time * (8 + 14 * p));
+            g.setColor(new Color(200, 60, 255, (int) (30 + 60 * p)));
+            g.fill(shape);
+            g.setColor(new Color(255, 120, 255, (int) (110 + 120 * pulse)));
+            g.setStroke(new BasicStroke(2f));
+            g.draw(shape);
+            BufferedImage m = assets.get("cave_mushroom");
+            int size = (int) Math.round(m.getWidth() * (0.8 + 0.6 * p));
+            g.drawImage(m, (int) Math.round(h.getX() - size / 2.0), (int) Math.round(h.getY() - size * 0.8), size,
+                    size, null);
+            return;
+        }
+        g.setColor(new Color(255, 170, 255, 200));
+        g.fill(shape);
+        g.setColor(new Color(150, 40, 220, 160));
+        g.fill(new java.awt.geom.Ellipse2D.Double(h.getX() - r * 0.6, h.getY() - r * 0.45, r * 1.2, r * 0.9));
+    }
+
+    private static Color withAlpha(Color c, double factor) {
+        return new Color(c.getRed(), c.getGreen(), c.getBlue(), (int) Math.round(c.getAlpha() * factor));
     }
 
     // ---------- Entidades ----------
@@ -294,11 +438,39 @@ public class WorldRenderer {
     }
 
     /**
+     * Preparação de arma pesada: anel dourado que se fecha em volta do herói e brilho no lado oposto ao golpe
+     * (a arma sendo erguida). Avisa que o golpe está comprometido.
+     */
+    private void drawWindup(Graphics2D g, Player player, Direction dir) {
+        double p = player.getWindupProgress();
+        double cx = player.getCenterX();
+        double cy = player.getCenterY() - 8;
+        double r = 24 - 10 * p;
+        Stroke stroke = g.getStroke();
+        g.setStroke(new BasicStroke(2f));
+        g.setColor(new Color(255, 214, 92, (int) (70 + 150 * p)));
+        g.draw(new java.awt.geom.Ellipse2D.Double(cx - r, cy - r * 0.6, r * 2, r * 1.2));
+        g.setStroke(stroke);
+        int gx = (int) Math.round(cx - dir.getDx() * 14);
+        int gy = (int) Math.round(cy - 8 - dir.getDy() * 10);
+        int glow = (int) Math.round(2 + 3 * p);
+        g.setColor(new Color(255, 236, 160, (int) (120 + 120 * p)));
+        g.fillRect(gx - glow, gy, glow * 2 + 1, 1);
+        g.fillRect(gx, gy - glow, 1, glow * 2 + 1);
+        g.setColor(Color.WHITE);
+        g.fillRect(gx - 1, gy - 1, 3, 3);
+    }
+
+    /**
      * Golpe comum com o visual da categoria: corte frontal (sprite), estocada (linha longa) ou arco amplo.
      * A Espada da Ressonância tinge o golpe com a frequência ativa.
      */
     private void drawSlash(Graphics2D g, Player player) {
         Direction dir = player.getAttackDirection();
+        if (player.isAttackWindingUp()) {
+            drawWindup(g, player, dir);
+            return;
+        }
         WeaponCategory category = player.getWeaponCategory();
         double reach = player.getAttackReach();
         double bodyY = player.getCenterY() - 8;
@@ -380,7 +552,24 @@ public class WorldRenderer {
         if (enemy.isWindingUp()) {
             sx += (int) Math.round(Math.sin(enemy.getCenterX() + System.nanoTime() / 2.0e7));
         }
+        if (enemy.isElite()) {
+            drawEliteUnder(g, enemy, sprite, sx, sy);
+        }
         g.drawImage(sprite, sx, sy, null);
+        if (enemy.isWarded()) {
+            double pulse = 0.5 + 0.5 * Math.sin(enemy.getAnimationTime() * 8);
+            g.setColor(new Color(150, 230, 255, (int) (70 + 80 * pulse)));
+            g.drawRect(sx + 1, sy + 1, size - 3, sprite.getHeight() - 3);
+            g.setColor(new Color(220, 250, 255, (int) (110 + 100 * pulse)));
+            g.fillRect(sx + size / 2 - 1, sy - 2, 3, 3);
+        }
+        if (enemy.isCommanded()) {
+            g.setColor(COMMAND_MARK);
+            int mx = sx + size / 2;
+            g.fillRect(mx - 2, sy - 9, 5, 1);
+            g.fillRect(mx - 1, sy - 8, 3, 1);
+            g.fillRect(mx, sy - 7, 1, 1);
+        }
         if (enemy.isWindingUp()) {
             BufferedImage mark = assets.get("exclaim");
             g.drawImage(mark, sx + (size - mark.getWidth()) / 2, sy - mark.getHeight() - 4, null);
@@ -397,6 +586,90 @@ public class WorldRenderer {
             g.setColor(Palette.ENEMY_HP_FILL);
             g.fillRect(barX, barY, (int) Math.round(ENEMY_BAR_WIDTH * enemy.getHp() / (double) enemy.getMaxHp()), 3);
         }
+        drawPosture(g, enemy, sx, sy, size);
+        if (enemy.isElite() && enemy.isAggro()) {
+            g.setFont(ELITE_FONT);
+            String title = enemy.getElite().getDisplayName();
+            int tw = g.getFontMetrics().stringWidth(title);
+            int ty = (int) Math.round(enemy.getY() + enemy.getHeight()) + 11; // abaixo dos pés: não disputa o topo
+            g.setColor(Palette.UI_SHADOW);
+            g.drawString(title, sx + (size - tw) / 2 + 1, ty + 1);
+            g.setColor(new Color(enemy.getElite().color(), true));
+            g.drawString(title, sx + (size - tw) / 2, ty);
+        }
+    }
+
+    /**
+     * Elite: contorno de 1 px na cor do modificador (silhueta do sprite) e, no Comandante, anel pulsante nos pés.
+     * O contorno é gerado uma vez por sprite e cor.
+     */
+    private void drawEliteUnder(Graphics2D g, Enemy enemy, BufferedImage sprite, int sx, int sy) {
+        int color = enemy.getElite().color();
+        if (enemy.getElite() == EliteModifier.COMMANDER) {
+            double pulse = 0.5 + 0.5 * Math.sin(enemy.getAnimationTime() * 4);
+            g.setColor(new Color(255, 212, 92, (int) (60 + 80 * pulse)));
+            double r = 18 + 3 * pulse;
+            g.draw(new java.awt.geom.Ellipse2D.Double(enemy.getCenterX() - r, enemy.getY() + enemy.getHeight() - r * 0.4,
+                    r * 2, r * 0.8));
+        }
+        BufferedImage outline = outlines.computeIfAbsent(new OutlineKey(sprite, color), k -> silhouette(sprite, color));
+        g.drawImage(outline, sx - 1, sy, null);
+        g.drawImage(outline, sx + 1, sy, null);
+        g.drawImage(outline, sx, sy - 1, null);
+        g.drawImage(outline, sx, sy + 1, null);
+    }
+
+    private record OutlineKey(BufferedImage sprite, int color) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof OutlineKey k && k.sprite == sprite && k.color == color;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(sprite) * 31 + color;
+        }
+    }
+
+    private static BufferedImage silhouette(BufferedImage sprite, int color) {
+        BufferedImage out = new BufferedImage(sprite.getWidth(), sprite.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        int rgb = color & 0x00FFFFFF;
+        for (int y = 0; y < sprite.getHeight(); y++) {
+            for (int x = 0; x < sprite.getWidth(); x++) {
+                if ((sprite.getRGB(x, y) >>> 24) > 40) {
+                    out.setRGB(x, y, 0xFF000000 | rgb);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Barra de postura (dourada) e estrelas girando enquanto a postura está quebrada. */
+    private void drawPosture(Graphics2D g, Enemy enemy, int sx, int sy, int size) {
+        if (!enemy.hasPosture()) {
+            return;
+        }
+        int barX = sx + (size - ENEMY_BAR_WIDTH) / 2;
+        int barY = sy + 1;
+        if (enemy.isPostureBroken()) {
+            double t = enemy.getAnimationTime() * 6;
+            g.setColor(Palette.CRITICAL_TEXT);
+            for (int i = 0; i < 3; i++) {
+                double a = t + i * Math.PI * 2 / 3;
+                int px = (int) Math.round(sx + size / 2.0 + Math.cos(a) * 9);
+                int py = (int) Math.round(sy - 10 + Math.sin(a) * 3);
+                g.fillRect(px - 1, py, 3, 1);
+                g.fillRect(px, py - 1, 1, 3);
+            }
+            return;
+        }
+        if (enemy.getPosture() <= 0) {
+            return;
+        }
+        g.setColor(Palette.ENEMY_HP_BACK);
+        g.fillRect(barX - 1, barY - 1, ENEMY_BAR_WIDTH + 2, 4);
+        g.setColor(enemy.isPostureImmune() ? Palette.UI_TEXT_MUTED : Palette.POSTURE_FILL);
+        g.fillRect(barX, barY, (int) Math.round(ENEMY_BAR_WIDTH * enemy.getPosture() / enemy.getMaxPosture()), 2);
     }
 
     private void drawProjectile(Graphics2D g, Projectile projectile) {
@@ -404,11 +677,30 @@ public class WorldRenderer {
             aiIndicators.drawArcaneBolt(g, projectile);
             return;
         }
+        if (projectile.isCrystal()) {
+            drawCrystalShard(g, projectile);
+            return;
+        }
         BufferedImage arrow = assets.get("arrow");
         AffineTransform old = g.getTransform();
         g.translate(projectile.getCenterX(), projectile.getCenterY());
         g.rotate(projectile.getAngle());
         g.drawImage(arrow, -arrow.getWidth() / 2, -arrow.getHeight() / 2, null);
+        g.setTransform(old);
+    }
+
+    /** Estilhaço de cristal: losango violeta com brilho claro, girado na direção do voo. */
+    private void drawCrystalShard(Graphics2D g, Projectile projectile) {
+        AffineTransform old = g.getTransform();
+        g.translate(projectile.getCenterX(), projectile.getCenterY());
+        g.rotate(projectile.getAngle());
+        java.awt.Polygon shard = new java.awt.Polygon(new int[]{-6, 0, 7, 0}, new int[]{0, -3, 0, 3}, 4);
+        g.setColor(new Color(60, 20, 90));
+        g.fillPolygon(new java.awt.Polygon(new int[]{-7, 0, 8, 0}, new int[]{0, -4, 0, 4}, 4));
+        g.setColor(new Color(180, 92, 255));
+        g.fillPolygon(shard);
+        g.setColor(new Color(236, 210, 255));
+        g.fillRect(0, -1, 4, 1);
         g.setTransform(old);
     }
 
@@ -509,6 +801,22 @@ public class WorldRenderer {
                         light.radius() + flicker, light.intensity()));
             }
         }
+        if (cavernTiles) {
+            // Cavernas: o cristal brilha. Áreas contaminadas e os cristais dos inimigos emitem luz violeta fraca,
+            // o que também deixa os perigos e as criaturas escuras legíveis no escuro.
+            for (Hazard h : room.getHazards()) {
+                if (!h.isWarning()) {
+                    lights.add(new LightSource(h.getX(), h.getY(), h.getRadius() * 1.5, 0.5));
+                }
+            }
+            for (Enemy e : room.getEnemies()) {
+                if (e.isAlive()) {
+                    double radius = e.isBoss() ? 110 : e.isStructure() ? 60 : 46;
+                    lights.add(new LightSource(e.getCenterX(), e.getCenterY() - (e.isBoss() ? 30 : 10), radius,
+                            e.isBoss() ? 0.6 : 0.4));
+                }
+            }
+        }
         if (room.isSafeZone()) { // iluminação quente do Santuário: os balcões ficam sempre visíveis
             for (Merchant merchant : room.getMerchants()) {
                 lights.add(new LightSource(merchant.getCenterX(), merchant.getAnchorY() - 30, 170, 0.8));
@@ -516,7 +824,8 @@ public class WorldRenderer {
             lights.add(new LightSource(room.getWidthPx() / 2.0, 13 * T, 260, 0.75));
         }
         lighting.render(g, lights, room.getWidthPx(), room.getHeightPx(),
-                room.isSafeZone() ? Palette.SANCTUARY_DARKNESS : Palette.AMBIENT_DARKNESS);
+                room.isSafeZone() ? Palette.SANCTUARY_DARKNESS
+                        : cavernTiles ? Palette.CAVERN_DARKNESS : Palette.AMBIENT_DARKNESS);
         for (Decoration decoration : room.getDecorations()) {
             Decoration.Light light = decoration.getLight();
             if (light != null && light.glowRgb() != 0) {
@@ -590,12 +899,17 @@ public class WorldRenderer {
         return img;
     }
 
+    /** Prefixo das texturas do bioma da sala em cache ("" nas Criptas, "cave_" nas Cavernas). */
+    private String tilePrefix() {
+        return cavernTiles ? "cave_" : "";
+    }
+
     private void drawTile(Graphics2D g, Room room, int col, int row) {
         Tile tile = room.getTile(col, row);
         int x = col * T;
         int y = row * T;
         if (!tile.isWall()) {
-            g.drawImage(assets.get("floor_" + floorVariant(col, row)), x, y, null);
+            g.drawImage(assets.get(tilePrefix() + "floor_" + floorVariant(col, row)), x, y, null);
             if (tile == Tile.PILLAR) {
                 g.drawImage(assets.get("pillar"), x, y, null);
             } else if (tile == Tile.STAIRS) {
@@ -605,10 +919,10 @@ public class WorldRenderer {
         }
         boolean faceVisible = !room.getTile(col, row + 1).isWall();
         if (faceVisible) {
-            g.drawImage(assets.get("wall_face"), x, y, null);
+            g.drawImage(assets.get(tilePrefix() + "wall_face"), x, y, null);
             return;
         }
-        g.drawImage(assets.get("wall_top"), x, y, null);
+        g.drawImage(assets.get(tilePrefix() + "wall_top"), x, y, null);
         g.setColor(Palette.WALL_RIM);
         int rim = GameConfig.PIXEL_SCALE;
         if (!room.getTile(col - 1, row).isWall() && col > 0) {

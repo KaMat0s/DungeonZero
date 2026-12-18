@@ -6,23 +6,30 @@ import dungeonzero.combat.BlockSystem;
 import dungeonzero.combat.CombatActionTracker;
 import dungeonzero.combat.CombatStatistics;
 import dungeonzero.combat.CombatSystem;
+import dungeonzero.combat.EliteSystem;
 import dungeonzero.combat.DodgeSystem;
 import dungeonzero.combat.ResonanceAbilities;
 import dungeonzero.combat.ResonanceConfig;
 import dungeonzero.combat.ResonanceState;
 import dungeonzero.combat.ResonanceSystem;
+import dungeonzero.dungeon.BossSchedule;
 import dungeonzero.dungeon.Door;
 import dungeonzero.dungeon.Dungeon;
 import dungeonzero.dungeon.DungeonGenerator;
 import dungeonzero.dungeon.Floor;
+import dungeonzero.dungeon.Hazard;
 import dungeonzero.dungeon.Fountain;
 import dungeonzero.dungeon.Room;
 import dungeonzero.dungeon.RoomType;
 import dungeonzero.dungeon.Tile;
 import dungeonzero.entities.Direction;
 import dungeonzero.entities.DungeonKeeper;
+import dungeonzero.items.Attribute;
 import dungeonzero.items.Chest;
 import dungeonzero.items.ItemCatalog;
+import dungeonzero.items.Item;
+import dungeonzero.items.LootTable;
+import dungeonzero.items.LootLuck;
 import dungeonzero.shop.ShopSystem;
 import dungeonzero.entities.npc.Merchant;
 import dungeonzero.entities.pets.KomodoDragon;
@@ -31,15 +38,25 @@ import dungeonzero.combat.ResonanceWeavingSystem;
 import dungeonzero.combat.ResonanceLoadout;
 import dungeonzero.systems.InteractionSystem;
 import dungeonzero.ui.MerchantSessionView;
+import dungeonzero.entities.EliteModifier;
+import dungeonzero.entities.ItemDrop;
+import dungeonzero.entities.caverns.CorruptedSlime;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.GoldCoin;
 import dungeonzero.entities.Player;
 import dungeonzero.systems.AreaEffectSystem;
 import dungeonzero.systems.CollisionSystem;
 import dungeonzero.systems.EffectSystem;
+import dungeonzero.systems.CorruptionSystem;
+import dungeonzero.systems.ExperienceSystem;
+import dungeonzero.systems.LevelUpSystem;
+import dungeonzero.systems.Upgrade;
 import dungeonzero.systems.GameAction;
 import dungeonzero.systems.InputHandler;
 import dungeonzero.systems.ItemSystem;
+import dungeonzero.systems.GameOptions;
+import dungeonzero.systems.OptionsStore;
+import dungeonzero.systems.RunRecords;
 import dungeonzero.systems.SoundSystem;
 import dungeonzero.systems.LevelSystem;
 import dungeonzero.systems.MessageSystem;
@@ -56,6 +73,7 @@ import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Random;
 
 /**
  * Coordena a partida: estado global, andar e sala atuais, jogador e a ordem de atualização dos sistemas.
@@ -72,6 +90,9 @@ public class GameManager implements GameView {
     private final CollisionSystem collision = new CollisionSystem();
     private final DodgeSystem dodge = new DodgeSystem(collision);
     private final BlockSystem block = new BlockSystem();
+    private final EliteSystem elites = new EliteSystem();
+    private final CorruptionSystem corruptionSystem = new CorruptionSystem();
+    private LootLuck lootLuck = new LootLuck();
     private final CombatSystem combat;
     private final AISystem ai = new AISystem(0L, collision);
     private final SoundSystem sound = new SoundSystem(!GraphicsEnvironment.isHeadless());
@@ -96,6 +117,19 @@ public class GameManager implements GameView {
     private final ItemEventHandler itemEvents;
     private final MerchantController merchantController;
     private final ResonanceAbilities abilities;
+    private final MenuController menu;
+    private final ExperienceSystem experience = new ExperienceSystem();
+    private final LevelUpSystem levelUps = new LevelUpSystem();
+    private final LevelUpController levelUp;
+    /** Sorteio das melhorias de nível (gerador próprio, derivado da seed). */
+    private Random progressRandom = new Random(1);
+    /** Dano total recebido ao entrar na sala atual (desafio "sala sem dano"). */
+    private long roomDamageMark;
+    private final OptionsStore optionsStore;
+    private final RunRecords records;
+    /** Há uma partida em andamento (pode ser continuada pelo menu inicial). */
+    private boolean activeRun;
+    private Runnable exitHandler = () -> { };
 
     private GameState state = GameState.MENU;
     private Dungeon dungeon;
@@ -118,6 +152,14 @@ public class GameManager implements GameView {
     }
 
     public GameManager(InputHandler input, ResonanceConfig resonanceConfig) {
+        this(input, resonanceConfig, new OptionsStore(null));
+    }
+
+    /**
+     * @param optionsStore onde ler e gravar as opções (o jogo usa {@link OptionsStore#forCurrentUser()}; os testes,
+     *                     um arquivo temporário ou nenhum)
+     */
+    public GameManager(InputHandler input, ResonanceConfig resonanceConfig, OptionsStore optionsStore) {
         this.input = input;
         this.resonanceConfig = resonanceConfig;
         this.combat = new CombatSystem(collision, dodge, block, resonanceConfig);
@@ -137,6 +179,29 @@ public class GameManager implements GameView {
         this.itemEvents = new ItemEventHandler(effects, particles, messages, () -> statistics, ai);
         this.merchantController = new MerchantController(input, shops, dialogue, weaving);
         this.resonance.setLoadout(weaving.getLoadout());
+        this.optionsStore = optionsStore;
+        this.levelUp = new LevelUpController(input);
+        this.records = optionsStore.loadRecords();
+        this.menu = new MenuController(input, optionsStore.load(), optionsStore, this::applyOptions,
+                this::isRunInProgress, () -> records);
+        applyOptions(menu.getOptions());
+    }
+
+    /** O que fazer quando o jogador escolhe "Sair" no menu (o Game fecha a janela). */
+    public void setExitHandler(Runnable exitHandler) {
+        this.exitHandler = exitHandler;
+    }
+
+    /** Aplica volume e dicas na hora (chamado ao mudar uma opção). */
+    private void applyOptions(GameOptions options) {
+        sound.setVolumes(options.getMusicVolume(), options.getEffectsVolume());
+        tutorial.setEnabled(options.isTutorialEnabled());
+        effects.setShakeScale(options.isReduceShake() ? 0.25 : 1.0);
+    }
+
+    /** Escala da interface escolhida nas opções (1,0 = 100%). */
+    public double getUiScale() {
+        return menu == null ? 1.0 : menu.getOptions().getUiScale() / 100.0;
     }
 
     /** Inicia uma partida com seed aleatória. */
@@ -147,6 +212,12 @@ public class GameManager implements GameView {
     /** Inicia uma partida do zero com a seed indicada, recriando todo o estado. */
     public void newGame(long seed) {
         dungeon = new Dungeon(seed);
+        progressRandom = new Random(seed ^ 0x5EED_1E7EL);
+        lootLuck = new LootLuck();
+        corruptionSystem.reset();
+        generator.setLuck(lootLuck);
+        items.setLuck(lootLuck);
+        combat.setCritRandom(new Random(seed ^ 0xC217_1CA1L));
         statistics = new CombatStatistics();
         resonance.reset();
         combat.reset();
@@ -166,6 +237,7 @@ public class GameManager implements GameView {
         animationTime = 0;
         sanctuaryVisits = 0;
         commerceReportVisible = false;
+        activeRun = true;
         Floor floor = generateFloor(1);
         Point spawn = floor.getStartRoom().getSpawnTile();
         player = Player.atTile(spawn.x, spawn.y);
@@ -192,31 +264,59 @@ public class GameManager implements GameView {
             updateSanctuaryLife(deltaSeconds);
         }
         switch (state) {
+            case MENU -> {
+                switch (menu.update(deltaSeconds)) {
+                    case NEW_GAME -> {
+                        recordAbandonIfActive();
+                        input.suppressHeld();
+                        newGame();
+                    }
+                    case CONTINUE -> {
+                        input.suppressHeld();
+                        state = GameState.PLAYING;
+                    }
+                    case QUIT -> {
+                        recordAbandonIfActive();
+                        exitHandler.run();
+                    }
+                    default -> {
+                        // Navegação dentro do menu.
+                    }
+                }
+            }
             case PLAYING -> {
                 if (input.wasPressed(GameAction.PAUSE)) {
-                    state = GameState.PAUSED;
+                    pause();
                 } else if (input.wasPressed(GameAction.INVENTORY)) {
                     openInventory();
                 } else {
-                    updatePlaying(deltaSeconds);
+                    updatePlaying(effects.worldDelta(deltaSeconds)); // hitstop: mundo quase parado por um instante
                 }
             }
             case INVENTORY -> updateInventory();
+            case LEVEL_UP -> updateLevelUp(deltaSeconds);
             case SHOP, DIALOGUE -> updateShop();
             case PAUSED -> {
-                if (input.wasPressed(GameAction.PAUSE)) {
-                    state = GameState.PLAYING;
+                switch (menu.update(deltaSeconds)) {
+                    case RESUME -> {
+                        input.suppressHeld();
+                        state = GameState.PLAYING;
+                    }
+                    case TO_MENU -> returnToMenu();
+                    default -> {
+                        // Navegação dentro do menu de pausa.
+                    }
                 }
             }
             case GAME_OVER, VICTORY -> {
                 if (input.wasPressed(GameAction.CONFIRM)) {
                     newGame();
+                } else if (input.wasPressed(GameAction.PAUSE)) {
+                    discardRun();
+                    returnToMenu();
                 } else if (input.wasPressed(GameAction.INVENTORY)) {
                     commerceReportVisible = !commerceReportVisible;
                 }
-            }
-            default -> {
-                // MENU não simula o mundo. No INVENTORY também nada do mundo avança: só a tela do inventário reage.
             }
         }
     }
@@ -224,8 +324,64 @@ public class GameManager implements GameView {
     /** Pausa a partida se ela estiver em andamento (ex.: janela perdeu o foco). */
     public void pauseIfPlaying() {
         if (state == GameState.PLAYING) {
-            state = GameState.PAUSED;
+            pause();
         }
+    }
+
+    private void pause() {
+        state = GameState.PAUSED;
+        menu.openPause();
+    }
+
+    /**
+     * Vai ao menu inicial. Uma partida em andamento fica guardada em memória e volta com "Continuar" (não há
+     * gravação da partida em disco: fechar o jogo a encerra).
+     */
+    public void returnToMenu() {
+        input.suppressHeld();
+        state = GameState.MENU;
+        menu.openMain();
+    }
+
+    /** Descarta a partida atual (após registrar o resultado ou ao começar outra). */
+    private void discardRun() {
+        activeRun = false;
+        abilities.cancelPending();
+        merchantController.close();
+        effects.clear();
+        messages.clear();
+        particles.clear();
+        areas.clear();
+        tutorial.resetForNewGame();
+        player = null;
+        currentRoom = null;
+        dungeon = null;
+    }
+
+    public boolean isRunInProgress() {
+        return activeRun && player != null;
+    }
+
+    /** Partida interrompida (novo jogo por cima ou o jogo foi fechado): conta como abandonada. */
+    public void recordAbandonIfActive() {
+        if (isRunInProgress()) {
+            recordRun(RunRecords.Outcome.ABANDONED);
+        }
+    }
+
+    private void recordRun(RunRecords.Outcome outcome) {
+        activeRun = false;
+        records.record(outcome, getFloorNumber(), getEnemiesDefeated(), player.getWallet().getCollected(),
+                playTimeSeconds);
+        optionsStore.saveRecords(records);
+    }
+
+    public RunRecords getRecords() {
+        return records;
+    }
+
+    public MenuController getMenu() {
+        return menu;
     }
 
     /** Abre o inventário: o mundo, a IA e os temporizadores da Ressonância ficam congelados. */
@@ -254,11 +410,12 @@ public class GameManager implements GameView {
         }
     }
 
-    /** Bônus de Ressonância dos equipamentos valem a partir das próximas frequências geradas. */
     /** Bônus que valem para as próximas frequências: equipamentos (segundos) e poções (fração). */
     private void applyEquipmentBonuses() {
         resonance.setFrequencyBonus(player.getInventory().getResonanceBonus().frequencySeconds());
         resonance.setPotionFrequencyBonus(player.getBuffs().frequencyBonus());
+        resonance.setEfficiency(player.getAttributes().value(Attribute.RESONANCE_EFFICIENCY)
+                - player.getCorruption().resonanceInstability());
     }
 
     private void updatePlaying(double dt) {
@@ -287,6 +444,9 @@ public class GameManager implements GameView {
             currentRoom.getProjectiles().clear(); // nada hostil existe no Santuário
         } else {
             statusEffects.update(currentRoom.getEnemies(), areas);
+            elites.updateAuras(currentRoom);
+            CorruptionSystem.Result corrupted = corruptionSystem.update(dt, currentRoom, player);
+            events.onCorruption(corrupted, player);
             ai.update(dt, currentRoom, player, areas);
             combat.update(dt, player, currentRoom, events);
             if (removeDefeatedEnemies()) {
@@ -309,6 +469,11 @@ public class GameManager implements GameView {
             for (ResonanceAbilities.Result wave : abilities.update(dt, currentRoom)) {
                 events.onEchoWave(wave);
             }
+            for (Enemy e : currentRoom.getEnemies()) {
+                if (e.consumeBreakEvent()) {
+                    events.onPostureBreak(e); // quebras causadas por habilidades e ondas
+                }
+            }
         }
         events.updateAmbient(dt, player, resonance.getState());
         particles.update(dt);
@@ -318,11 +483,14 @@ public class GameManager implements GameView {
 
         if (!player.isAlive()) {
             state = GameState.GAME_OVER;
+            recordRun(RunRecords.Outcome.DEATH);
             ai.endRun();
             abilities.cancelPending();
             messages.clear();
             resonance.reset();
+            return;
         }
+        maybeOpenLevelUp();
     }
 
     // ---------- Salas e andares ----------
@@ -380,10 +548,11 @@ public class GameManager implements GameView {
         if (!room.getType().isHostile() || room.isCleared()) {
             return;
         }
+        roomDamageMark = player.getDamageTaken();
         if (room.updateClearedState()) {
             onRoomCleared();
         } else if (firstVisit && room.getType() == RoomType.BOSS) {
-            messages.show("O Guardião da Masmorra desperta. Ele conhece seus passos.", 3.2);
+            events.onBossIntro(room.getEnemies().isEmpty() ? null : room.getEnemies().get(0), getFloorNumber());
         } else if (firstVisit) {
             messages.show("As portas se fecham! Derrote os inimigos.");
             tutorial.trigger(TutorialSystem.Tip.DODGE, getFloorNumber());
@@ -517,28 +686,61 @@ public class GameManager implements GameView {
         return false;
     }
 
-    /** Remove os inimigos derrotados. Retorna verdadeiro se o Guardião caiu (vitória). */
+    /**
+     * Remove os inimigos derrotados. Chefe derrotado: recompensa garantida; no último andar da campanha, vitória
+     * (retorna verdadeiro). Cristais de chefe somem junto com o chefe.
+     */
     private boolean removeDefeatedEnemies() {
-        boolean keeperDefeated = false;
+        boolean finalBossDefeated = false;
+        Enemy bossDefeated = null;
         Iterator<Enemy> it = currentRoom.getEnemies().iterator();
         while (it.hasNext()) {
             Enemy enemy = it.next();
             if (!enemy.isAlive()) {
                 int gold = enemy.rollGold(dungeon.getRandom());
-                currentRoom.getCoins().add(new GoldCoin(enemy.getCenterX(), enemy.getCenterY(), gold));
-                if (!(enemy instanceof DungeonKeeper)
+                if (enemy instanceof CorruptedSlime) {
+                    currentRoom.getHazards().add(Hazard.pool(enemy.getCenterX(), enemy.getY() + enemy.getHeight(),
+                            CorruptedSlime.POOL_RADIUS, CorruptedSlime.POOL_SECONDS));
+                }
+                if (enemy.isElite()) {
+                    gold = (int) Math.round(gold * EliteModifier.GOLD_MULTIPLIER);
+                    events.onEliteDeath(enemy, elites.onDeath(enemy, currentRoom));
+                }
+                if (gold > 0) {
+                    currentRoom.getCoins().add(new GoldCoin(enemy.getCenterX(), enemy.getCenterY(), gold));
+                }
+                if (!enemy.isBoss() && !enemy.isStructure()
                         && items.dropEnemyLoot(enemy, currentRoom, getFloorNumber(), dungeon.getRandom()) != null) {
                     itemEvents.onEnemyLoot(enemy.getCenterX(), enemy.getCenterY());
                 }
-                keeperDefeated |= enemy instanceof DungeonKeeper;
+                int xp;
+                if (enemy.isBoss()) {
+                    bossDefeated = enemy;
+                    finalBossDefeated |= getFloorNumber() >= GameConfig.FINAL_FLOOR;
+                    xp = experience.forBoss(BossSchedule.rankOf(getFloorNumber()).orElse(BossSchedule.Rank.MINIBOSS),
+                            getFloorNumber());
+                } else {
+                    xp = enemy.isStructure() ? 0 : experience.forEnemy(enemy, getFloorNumber(), enemy.isElite());
+                }
+                grantXp(xp, enemy.getCenterX(), enemy.getY() - 8);
                 it.remove();
+            }
+        }
+        if (bossDefeated != null) {
+            currentRoom.getEnemies().removeIf(Enemy::isStructure); // cristais do chefe se desfazem
+            currentRoom.getHazards().removeIf(h -> h.getKind() != Hazard.Kind.CRYSTAL_PATCH);
+            currentRoom.getProjectiles().clear();
+            events.onBossDefeated(bossDefeated);
+            if (!finalBossDefeated) {
+                dropBossReward(bossDefeated);
             }
         }
         if (currentRoom.getType().isHostile() && currentRoom.updateClearedState()) {
             onRoomCleared();
         }
-        if (keeperDefeated) {
+        if (finalBossDefeated) {
             state = GameState.VICTORY;
+            recordRun(RunRecords.Outcome.VICTORY);
             ai.endRun();
             abilities.cancelPending();
             messages.clear();
@@ -548,7 +750,99 @@ public class GameManager implements GameView {
         return false;
     }
 
+    /** Recompensa garantida de chefe: equipamento de raridade alta (dois nos chefes principais) e uma poção. */
+    private void dropBossReward(Enemy boss) {
+        boolean main = BossSchedule.rankOf(getFloorNumber()).orElse(BossSchedule.Rank.MINIBOSS)
+                == BossSchedule.Rank.MAIN;
+        List<Item> reward = LootTable.bossReward(getFloorNumber(), main, dungeon.getRandom());
+        for (int i = 0; i < reward.size(); i++) {
+            double x = boss.getCenterX() - 24 + i * 24;
+            currentRoom.getItems().add(new ItemDrop(x, boss.getCenterY() + 10, reward.get(i)));
+        }
+        itemEvents.onEnemyLoot(boss.getCenterX(), boss.getCenterY());
+        messages.show(boss.getName() + " caiu! A escadaria para o próximo andar se abre quando o andar estiver limpo.",
+                3.4);
+    }
+
+    /** Soma experiência; subir de nível fica pendente até não haver inimigos na sala. */
+    private void grantXp(int amount, double x, double y) {
+        if (amount <= 0) {
+            return;
+        }
+        effects.spawn("+" + amount + " XP", x, y, EffectSystem.Kind.XP);
+        int gained = experience.grant(player.getProgress(), amount);
+        if (gained > 0) {
+            int level = player.getProgress().getLevel();
+            messages.show("NÍVEL " + level + "! Escolha uma melhoria quando a sala estiver segura.", 2.6);
+            sound.play(SoundSystem.Sound.LEVEL_UP);
+            particles.burst(player.getCenterX(), player.getCenterY(), 24, 50, 150, 0.6, 2, 0xFF96C4FF, -40);
+        }
+    }
+
+    /** Abre a escolha de melhoria se houver nível pendente e nenhum inimigo vivo na sala. */
+    private void maybeOpenLevelUp() {
+        if (state != GameState.PLAYING || player.getProgress().getPendingLevelUps() <= 0 || transitionTimer > 0
+                || !player.isAlive()) {
+            return;
+        }
+        for (Enemy e : currentRoom.getEnemies()) {
+            if (e.isAlive()) {
+                return;
+            }
+        }
+        List<Upgrade> choices = levelUps.offer(player.getProgress(), getFloorNumber(), progressRandom);
+        if (choices.isEmpty()) {
+            levelUps.skip(player);
+            messages.show("Nível " + player.getProgress().getLevel() + ": todas as melhorias no máximo. Vida recuperada.");
+            return;
+        }
+        input.suppressHeld();
+        levelUp.open(choices);
+        state = GameState.LEVEL_UP;
+    }
+
+    private void updateLevelUp(double deltaSeconds) {
+        int pick = levelUp.update(deltaSeconds);
+        if (pick < 0) {
+            return;
+        }
+        Upgrade upgrade = levelUp.getChoices().get(pick);
+        int healed = levelUps.apply(player, upgrade);
+        applyEquipmentBonuses();
+        if (healed > 0) {
+            effects.spawn("+" + healed, player.getCenterX(), player.getY() - 24, EffectSystem.Kind.HEAL);
+        }
+        messages.show(upgrade.name() + ": " + upgrade.description());
+        sound.play(SoundSystem.Sound.LEVEL_UP);
+        state = GameState.PLAYING;
+        input.suppressHeld();
+        maybeOpenLevelUp();
+    }
+
+    public LevelUpController getLevelUp() {
+        return levelUp;
+    }
+
+    public ExperienceSystem getExperience() {
+        return experience;
+    }
+
+    @Override
+    public int getXpToNext() {
+        if (player == null || player.getProgress().getLevel() >= experience.getMaxLevel()) {
+            return 0;
+        }
+        return experience.xpToNext(player.getProgress().getLevel());
+    }
+
     private void onRoomCleared() {
+        int floorNumber = getFloorNumber();
+        grantXp(experience.forRoomClear(floorNumber), player.getCenterX(), player.getY() - 30);
+        if (player.getDamageTaken() == roomDamageMark) {
+            int bonus = experience.forNoDamageChallenge(floorNumber);
+            grantXp(bonus, player.getCenterX(), player.getY() - 46);
+            messages.show("Desafio: sala sem dano! +" + bonus + " XP");
+        }
         Floor floor = getFloor();
         if (!floor.isCleared()) {
             messages.show("Sala limpa! As portas se abrem.");
@@ -580,6 +874,11 @@ public class GameManager implements GameView {
             throw new IllegalStateException("Nenhuma partida iniciada para o estado " + state);
         }
         this.state = state;
+        if (state == GameState.PAUSED) {
+            menu.openPause();
+        } else if (state == GameState.MENU) {
+            menu.openMain();
+        }
     }
 
     @Override

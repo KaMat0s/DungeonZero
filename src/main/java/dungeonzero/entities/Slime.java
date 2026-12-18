@@ -16,6 +16,12 @@ public class Slime extends Enemy {
                 55, 260, 1.1, 0.45, 10);
     }
 
+    /** Variantes (Cavernas) com tamanho e atributos próprios e o mesmo comportamento. */
+    protected Slime(double x, double y, int width, int height, int maxHp, int attack, double speed,
+                    double detectionRange, double attackInterval, double windupSeconds, double strikeReach) {
+        super(x, y, width, height, maxHp, attack, speed, detectionRange, attackInterval, windupSeconds, strikeReach);
+    }
+
     @Override
     public String getName() {
         return "Slime";

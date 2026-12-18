@@ -15,8 +15,8 @@ public class DungeonKeeper extends Enemy {
 
     public static final int BASE_HP = 350;
     public static final int BASE_ATTACK = 15;
-    public static final double PHASE_TWO_THRESHOLD = 0.70;
-    public static final double PHASE_THREE_THRESHOLD = 0.35;
+    /** Abaixo desta fração de vida começa a fase 2 ("A Fúria do Guardião"). */
+    public static final double PHASE_TWO_THRESHOLD = 0.50;
     public static final double MAX_SLOW = 0.20;
     private static final double FRAME_DURATION = 0.3;
 
@@ -26,13 +26,14 @@ public class DungeonKeeper extends Enemy {
         super(x, y, 28, 20, BASE_HP, BASE_ATTACK, 72, 520, 1.1, 0.55, 22);
     }
 
-    /** Fase atual pela vida: 1, 2 ou 3. */
+    @Override
+    public boolean isBoss() {
+        return true;
+    }
+
+    /** Fase atual pela vida: 1 ("O Guardião", 100–50%) ou 2 ("A Fúria do Guardião", abaixo de 50%). */
     public int getPhase() {
-        double ratio = getHpRatio();
-        if (ratio > PHASE_TWO_THRESHOLD) {
-            return 1;
-        }
-        return ratio > PHASE_THREE_THRESHOLD ? 2 : 3;
+        return getHpRatio() > PHASE_TWO_THRESHOLD ? 1 : 2;
     }
 
     /** Pose de conjuração (rajada de projéteis), apenas visual. */

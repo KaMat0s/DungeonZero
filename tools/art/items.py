@@ -2,6 +2,24 @@
 from common import BASE, hexrgb, shade
 
 WEAPONS = {
+    'iron_greatsword': [
+        ".............KKK",
+        "............KWWK",
+        "...........KWLWK",
+        "..........KWLiK.",
+        ".........KWLiK..",
+        "........KWLiK...",
+        ".......KWLiK....",
+        "......KWLiK.....",
+        ".KK..KWLiK......",
+        ".KGKKWLiK.......",
+        "..KGGLiK........",
+        "...KGGK.........",
+        "..KTKGGK........",
+        ".KTK.KGK........",
+        "KGK...KK........",
+        "KK..............",
+    ],
     'iron_dagger': [
         "................",
         "................",
@@ -215,6 +233,7 @@ POTIONS = {
     'potion_regeneration': (FLASK_ROUND, 0x7FE3A6, 'v'),
     'elixir_resonance': (FLASK_ELIXIR, 0xA65CFF, 'G'),
     'elixir_abyss': (FLASK_ELIXIR, 0x6A34A0, 'x'),
+    'potion_purity': (FLASK_ROUND, 0xBFF4FF, 'b'),
 }
 
 

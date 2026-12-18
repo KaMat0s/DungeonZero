@@ -18,18 +18,29 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Dungeon Keeper — chefe adaptativo do quinto andar. Usa a memória coletiva da masmorra (o que os inimigos
- * dos andares anteriores observaram) como predisposição e passa a confiar mais no que vê a cada fase:
+ * Dungeon Keeper — chefe adaptativo do quinto andar (miniboss). Usa a memória coletiva da masmorra (o que os
+ * inimigos dos andares anteriores observaram) como predisposição e passa a confiar mais no que vê na fase 2:
  * <ul>
- *   <li>Fase 1 (100–70%): Observação — repertório reduzido, mais espera e guarda, pouca adaptação.</li>
- *   <li>Fase 2 (70–35%): Adaptação — rajadas e investida; abandona estratégias que falharam na fase.</li>
- *   <li>Fase 3 (35–0%): Ruptura — mais agressivo, recargas menores e rajada de cinco projéteis.</li>
+ *   <li>Fase 1 (100–50%) — O Guardião: golpe horizontal, golpe vertical pesado, investida, onda de impacto,
+ *       guarda temporária e contra-ataque quando o jogador insiste de frente. Adaptação moderada.</li>
+ *   <li>Fase 2 (abaixo de 50%) — A Fúria do Guardião: combos (investida que termina em onda de impacto),
+ *       onda maior, rajadas de projéteis em duas levas, fintas, decisões mais rápidas e adaptação total.
+ *       Cada combo deixa a postura exposta (pressão em dobro): é a nova janela de quebra.</li>
  * </ul>
  * Todos os ataques têm aviso (preparação mínima de 0,3 s ou mais), recarga e janela de vulnerabilidade.
+ * A dificuldade vem das mecânicas, não da vida: a quebra de postura e os combos abrem janelas de dano.
  */
 public final class DungeonKeeperAI extends BaseBehavior {
 
     public static final double SLAM_RADIUS = 90;
+    /** Onda de impacto da fase 2 (ataque em área maior). */
+    public static final double FURY_SLAM_RADIUS = 115;
+    /** Preparação da onda que encerra o combo da investida (ainda acima do mínimo de reação). */
+    public static final double COMBO_SLAM_WINDUP = 0.55;
+    /** Tempo extra de postura exposta depois do combo. */
+    public static final double COMBO_EXPOSURE = 1.4;
+    /** Intervalo entre as duas levas da rajada na fase 2. */
+    public static final double SECOND_VOLLEY_DELAY = 0.45;
     public static final double CHARGE_SPEED = 320;
     public static final double CHARGE_SECONDS = 0.7;
     public static final double BOLT_SPEED = 210;
@@ -57,6 +68,8 @@ public final class DungeonKeeperAI extends BaseBehavior {
     private double chargeDirY;
     private double telegraphTotal;
     private int phaseChanges;
+    private double secondVolley;
+    private int combos;
 
     @Override
     public Strategy[] strategies() {
@@ -75,16 +88,12 @@ public final class DungeonKeeperAI extends BaseBehavior {
 
     @Override
     public double adaptationMultiplier(AIController ctl) {
-        return switch (phase(ctl)) {
-            case 1 -> 0.5;
-            case 2 -> 0.85;
-            default -> 1.0;
-        };
+        return phase(ctl) == 1 ? 0.6 : 1.0;
     }
 
     @Override
     public double decisionIntervalFactor(AIController ctl) {
-        return phase(ctl) == 3 ? 0.8 : 1.0;
+        return phase(ctl) == 2 ? 0.8 : 1.0;
     }
 
     @Override
@@ -92,11 +101,7 @@ public final class DungeonKeeperAI extends BaseBehavior {
         if (prior.confidence() <= 0) {
             return witnessed;
         }
-        double live = switch (lastPhase) {
-            case 1 -> 0.4;
-            case 2 -> 0.75;
-            default -> 0.85;
-        };
+        double live = lastPhase == 1 ? 0.5 : 0.85;
         return prior.blend(witnessed, live);
     }
 
@@ -112,9 +117,9 @@ public final class DungeonKeeperAI extends BaseBehavior {
         return switch (s) {
             case SLAM -> slamCooldown <= 0 && c.playerVisible() && c.canAttack() && c.distance() < 130;
             case BOLTS -> phase >= 2 && boltCooldown <= 0 && c.playerVisible() && c.canAttack();
-            case CHARGE -> phase >= 2 && chargeCooldown <= 0 && c.playerVisible() && c.canAttack()
+            case CHARGE -> chargeCooldown <= 0 && c.playerVisible() && c.canAttack()
                     && c.distance() > 90 && c.distance() < 320;
-            case FEINT, COUNTER -> phase >= 2 && super.isAvailable(s, c);
+            case FEINT -> phase >= 2 && super.isAvailable(s, c);
             case FLANK -> false;
             default -> super.isAvailable(s, c);
         };
@@ -122,7 +127,7 @@ public final class DungeonKeeperAI extends BaseBehavior {
 
     @Override
     public double baseUtility(Strategy s, AIContext c) {
-        double aggressionBonus = c.phase() == 3 && s.isOffensive() ? 0.12 : 0;
+        double aggressionBonus = c.phase() == 2 && s.isOffensive() ? 0.12 : 0;
         double value = switch (s) {
             case CHASE -> c.inStrikeRange() ? 0.1 : 0.5;
             case ATTACK -> c.inStrikeRange() ? 0.75 : 0.3;
@@ -166,7 +171,7 @@ public final class DungeonKeeperAI extends BaseBehavior {
 
     @Override
     public double windupSeconds(Strategy s, AIController ctl) {
-        boolean rupture = phase(ctl) == 3;
+        boolean rupture = phase(ctl) == 2;
         return switch (s) {
             case HEAVY_ATTACK -> rupture ? 0.65 : 0.75;
             case FEINT -> 0.28;
@@ -202,13 +207,13 @@ public final class DungeonKeeperAI extends BaseBehavior {
         controller = ctl;
         DungeonKeeper keeper = (DungeonKeeper) ctl.getEnemy();
         Player player = w.player();
-        double cooldownScale = phase(ctl) == 3 ? 0.75 : 1.0;
+        double cooldownScale = phase(ctl) == 2 ? 0.75 : 1.0;
         switch (s) {
             case SLAM -> {
                 if (!w.reservations().tryReserve(keeper)) {
                     return false;
                 }
-                keeper.setSlamRadius(SLAM_RADIUS);
+                keeper.setSlamRadius(phase(ctl) == 2 ? FURY_SLAM_RADIUS : SLAM_RADIUS);
                 if (!keeper.beginWindup(Enemy.StrikeKind.SLAM, windupSeconds(s, ctl))) {
                     w.reservations().release(keeper);
                     return false;
@@ -245,7 +250,7 @@ public final class DungeonKeeperAI extends BaseBehavior {
                 dashTimer = 0;
                 keeper.faceToward(player.getCenterX(), player.getCenterY());
                 keeper.resetAttackCooldown();
-                chargeCooldown = 5.0 * cooldownScale;
+                chargeCooldown = (phase(ctl) == 1 ? 6.0 : 5.0) * cooldownScale;
                 ctl.setState(AIState.WINDUP);
                 ctl.setStrikeStrategy(s);
                 return true;
@@ -272,6 +277,12 @@ public final class DungeonKeeperAI extends BaseBehavior {
             ctl.requestDecision();
         }
         w.stats().recordKeeperAdaptation(ctl.getAppliedAdaptation());
+        if (secondVolley > 0) {
+            secondVolley -= dt;
+            if (secondVolley <= 0 && keeper.isAlive() && !keeper.isStunned()) {
+                fireBolts(keeper, w, phase); // segunda leva da fase 2: cobre a rota da primeira esquiva
+            }
+        }
         if (special == null) {
             return false;
         }
@@ -282,6 +293,9 @@ public final class DungeonKeeperAI extends BaseBehavior {
             }
             if (special == Strategy.BOLTS) {
                 fireBolts(keeper, w, phase);
+                if (phase >= 2) {
+                    secondVolley = SECOND_VOLLEY_DELAY;
+                }
                 keeper.setCasting(false);
                 special = null;
                 ctl.enterRecovery(Strategy.BOLTS, w);
@@ -303,13 +317,32 @@ public final class DungeonKeeperAI extends BaseBehavior {
             if (!resolved) {
                 ctl.onAttackOutcome(AttackOutcome.MISSED, w);
             }
+            if (phase >= 2 && keeper.isAlive() && !keeper.isStunned() && startComboSlam(keeper, ctl)) {
+                return false; // combo: a investida termina numa onda de impacto (a preparação segue o fluxo normal)
+            }
             ctl.enterRecovery(Strategy.CHARGE, w);
             return false;
         }
         return false;
     }
 
-    /** Leque de projéteis em linha reta (3 nas fases 1–2, 5 na fase 3); nenhum persegue o jogador. */
+    /**
+     * Combo da fase 2: logo depois da investida, prepara uma onda de impacto ao redor de si (sem reserva de
+     * atacante: é a continuação do mesmo ataque). A postura fica exposta até um pouco depois da onda.
+     */
+    private boolean startComboSlam(DungeonKeeper keeper, AIController ctl) {
+        keeper.setSlamRadius(FURY_SLAM_RADIUS);
+        if (!keeper.beginWindup(Enemy.StrikeKind.SLAM, COMBO_SLAM_WINDUP)) {
+            return false;
+        }
+        keeper.exposePosture(COMBO_SLAM_WINDUP + COMBO_EXPOSURE);
+        combos++;
+        ctl.setState(AIState.WINDUP);
+        ctl.setStrikeStrategy(Strategy.SLAM);
+        return true;
+    }
+
+    /** Leque de cinco projéteis em linha reta, em duas levas (só na fase 2); nenhum persegue o jogador. */
     private void fireBolts(DungeonKeeper keeper, AIWorld w, int phase) {
         Player player = w.player();
         double tx = player.getCenterX();
@@ -329,8 +362,8 @@ public final class DungeonKeeperAI extends BaseBehavior {
             tx += ox;
             ty += oy;
         }
-        int count = phase == 3 ? 5 : 3;
-        double spread = phase == 3 ? 0.2 : 0.26;
+        int count = phase >= 2 ? 5 : 3;
+        double spread = phase >= 2 ? 0.2 : 0.26;
         double base = Math.atan2(ty - keeper.getCenterY(), tx - keeper.getCenterX());
         int damage = Math.max(1, (int) Math.round(keeper.getAttack() * 0.6));
         for (int i = 0; i < count; i++) {
@@ -384,6 +417,11 @@ public final class DungeonKeeperAI extends BaseBehavior {
 
     public double getChargeDirY() {
         return chargeDirY;
+    }
+
+    /** Combos (investida + onda) executados. */
+    public int getCombos() {
+        return combos;
     }
 
     public int getPhaseChanges() {

@@ -1,6 +1,8 @@
 package dungeonzero.core;
 
+import dungeonzero.combat.ResonanceConfig;
 import dungeonzero.systems.InputHandler;
+import dungeonzero.systems.OptionsStore;
 import dungeonzero.utils.AssetManager;
 import dungeonzero.utils.GameConfig;
 
@@ -48,8 +50,8 @@ public final class Game {
     private void createAndShow() {
         AssetManager assets = new AssetManager();
         InputHandler input = new InputHandler();
-        manager = new GameManager(input);
-        manager.newGame();
+        manager = new GameManager(input, ResonanceConfig.DEFAULT, OptionsStore.forCurrentUser());
+        manager.setExitHandler(() -> SwingUtilities.invokeLater(this::shutdown));
 
         panel = new GamePanel(manager, assets);
         input.bind(panel);
@@ -99,7 +101,8 @@ public final class Game {
         long frames = panel == null ? 0 : panel.getFramesRendered();
         boolean iconsOk = icons.size() == WindowIcons.RESOURCES.length;
         boolean stateOk = manager != null
-                && (manager.getState() == GameState.PLAYING || manager.getState() == GameState.PAUSED);
+                && (manager.getState() == GameState.MENU || manager.getState() == GameState.PLAYING
+                || manager.getState() == GameState.PAUSED);
         boolean ok = loopRunning && fps > 0 && frames > 0 && iconsOk && stateOk;
         System.out.println("DUNGEON ZERO SMOKE TEST: " + (ok ? "OK" : "FALHA")
                 + " | loop=" + loopRunning + " fps=" + fps + " quadros=" + frames
@@ -126,6 +129,9 @@ public final class Game {
     private void shutdown() {
         if (loop != null) {
             loop.stop();
+        }
+        if (manager != null) {
+            manager.recordAbandonIfActive(); // fechar no meio da partida conta como abandono
         }
         if (frame != null) {
             frame.dispose();

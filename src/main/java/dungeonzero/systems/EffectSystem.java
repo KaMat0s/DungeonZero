@@ -12,7 +12,7 @@ import java.util.List;
  */
 public class EffectSystem {
 
-    public enum Kind { ENEMY_DAMAGE, PLAYER_DAMAGE, GOLD, BLOCK, PERFECT, HEAL, ITEM }
+    public enum Kind { ENEMY_DAMAGE, PLAYER_DAMAGE, GOLD, BLOCK, PERFECT, HEAL, ITEM, CRITICAL, XP }
 
     public enum VisualKind { AFTERIMAGE, SHOCKWAVE, RUPTURE_BEAM, CRACKS, PERFECT_FLASH, BLOCK_FLASH }
 
@@ -160,8 +160,38 @@ public class EffectSystem {
         visuals.add(new VisualEffect(VisualKind.BLOCK_FLASH, x, y, 0, 0, 22, 0.2, null, 0));
     }
 
+    private double shakeScale = 1.0;
+    private double hitstop;
+
+    /** Fração do tempo do mundo durante o hitstop (quase parado, mas os comandos continuam sendo lidos). */
+    public static final double HITSTOP_TIME_SCALE = 0.08;
+
+    /** Congela o mundo por um instante para dar peso ao impacto (o maior pedido vence). */
+    public void hitstop(double seconds) {
+        hitstop = Math.max(hitstop, seconds);
+    }
+
+    /** Tempo do mundo neste quadro: reduzido durante o hitstop. Consome o hitstop em tempo real. */
+    public double worldDelta(double dt) {
+        if (hitstop <= 0) {
+            return dt;
+        }
+        hitstop = Math.max(0, hitstop - dt);
+        return dt * HITSTOP_TIME_SCALE;
+    }
+
+    public boolean isHitstop() {
+        return hitstop > 0;
+    }
+
+    /** Opção "Reduzir tremor": multiplica a força de todos os tremores (1 = normal). */
+    public void setShakeScale(double scale) {
+        shakeScale = Math.max(0, Math.min(1, scale));
+    }
+
     /** Tremor de tela curto. Um novo tremor substitui o atual se for mais forte. */
     public void shake(double amplitude, double duration) {
+        amplitude *= shakeScale;
         if (amplitude >= currentShakeAmplitude()) {
             shakeAmplitude = amplitude;
             shakeDuration = duration;
@@ -191,6 +221,7 @@ public class EffectSystem {
     }
 
     public void clear() {
+        hitstop = 0;
         texts.clear();
         visuals.clear();
         shakeRemaining = 0;

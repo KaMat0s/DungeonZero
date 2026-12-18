@@ -13,6 +13,8 @@ public final class TradeStatistics {
     private int weaponsBought;
     private int modificationsBought;
     private int enchantmentsBought;
+    private int forgeUpgrades;
+    private int goldSpentOnForge;
     private final Map<MerchantId, Integer> visits = new EnumMap<>(MerchantId.class);
 
     void recordPurchase(int quantity, boolean potion, boolean weapon) {
@@ -39,6 +41,21 @@ public final class TradeStatistics {
     public void recordEnchantmentPurchase() {
         purchases++;
         enchantmentsBought++;
+    }
+
+    /** Aprimoramento de arma na forja da Chloe. */
+    public void recordForge(int price) {
+        purchases++;
+        forgeUpgrades++;
+        goldSpentOnForge += price;
+    }
+
+    public int getForgeUpgrades() {
+        return forgeUpgrades;
+    }
+
+    public int getGoldSpentOnForge() {
+        return goldSpentOnForge;
     }
 
     /** Abertura da interface de um mercador. */

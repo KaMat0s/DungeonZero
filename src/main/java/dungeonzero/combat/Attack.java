@@ -100,6 +100,11 @@ public class Attack {
 
     /** Verdadeiro se a área do golpe toca a caixa informada (no arco, testa o setor circular real). */
     public boolean touches(Player player, Rectangle2D bounds) {
+        // Inimigo colado no corpo (sobreposto ao centro do golpe) sempre é atingido, para qualquer direção.
+        if (bounds.contains(player.getCenterX(), player.getCenterY() - BODY_OFFSET_Y)
+                || player.getBounds().contains(bounds.getCenterX(), bounds.getCenterY())) {
+            return true;
+        }
         Rectangle2D.Double box = hitbox(player);
         if (!box.intersects(bounds)) {
             return false;

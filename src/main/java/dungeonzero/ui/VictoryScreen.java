@@ -53,7 +53,7 @@ public class VictoryScreen {
 
         g.setFont(HINT);
         double pulse = 0.6 + 0.4 * Math.sin(System.nanoTime() / 2.5e8);
-        centered(g, "[ENTER]  Nova partida   ·   [I] Comércio / IA", 600, HUDColors.withAlpha(Palette.UI_TEXT_GOLD, (int) (255 * pulse)));
+        centered(g, "[ENTER]  Nova partida   ·   [I] Comércio / IA   ·   [ESC] Menu", 600, HUDColors.withAlpha(Palette.UI_TEXT_GOLD, (int) (255 * pulse)));
     }
 
     private static void row(Graphics2D g, int x, int y, String label, String value) {

@@ -15,11 +15,13 @@ public final class Palette {
     public static final Color UI_TEXT = new Color(232, 224, 240);
     public static final Color UI_TEXT_MUTED = new Color(170, 156, 186);
     public static final Color UI_TEXT_GOLD = new Color(236, 190, 92);
+    public static final Color UI_TEXT_DANGER = new Color(240, 96, 96);
     /** Texto de cura e cores de raridade dos itens. */
     public static final Color HEAL_TEXT = new Color(110, 220, 120);
     public static final Color RARITY_COMMON = new Color(196, 192, 206);
     public static final Color RARITY_UNCOMMON = new Color(104, 200, 110);
     public static final Color RARITY_RARE = new Color(92, 160, 255);
+    public static final Color RARITY_EPIC = new Color(190, 100, 255);
     public static final Color RARITY_LEGENDARY = new Color(255, 170, 60);
     public static final Color UI_SHADOW = new Color(0, 0, 0, 180);
     public static final Color HP_BACKGROUND = new Color(40, 12, 18);
@@ -29,9 +31,25 @@ public final class Palette {
     // Mundo
     public static final Color VOID = new Color(10, 7, 14);
     public static final Color WALL_RIM = new Color(78, 66, 96);
+    /** Barra de vida dos chefes. */
+    public static final Color BOSS_HP = new Color(196, 48, 72);
+    /** Corrupção cristalina (HUD). */
+    public static final Color CORRUPTION_FILL = new Color(170, 90, 240);
+    public static final Color CORRUPTION_TEXT = new Color(220, 150, 255);
+    public static final Color PURITY_TEXT = new Color(190, 244, 255);
+    /** Barra de postura dos inimigos. */
+    public static final Color POSTURE_FILL = new Color(240, 196, 80);
+    /** Texto de golpe crítico. */
+    public static final Color CRITICAL_TEXT = new Color(255, 214, 72);
+    /** Experiência (textos e barra). */
+    public static final Color XP_TEXT = new Color(150, 196, 255);
+    public static final Color XP_FILL = new Color(96, 150, 240);
+    public static final Color XP_BACK = new Color(28, 34, 60);
     public static final Color AMBIENT_DARKNESS = new Color(8, 5, 14, 185);
     /** Escuridão ambiente do Santuário (a arte derivada da imagem oficial já tem a luz pintada). */
     public static final Color SANCTUARY_DARKNESS = new Color(8, 5, 14, 60);
+    /** Cavernas: escuridão violeta um pouco mais aberta (o cristal ilumina). */
+    public static final Color CAVERN_DARKNESS = new Color(14, 6, 22, 158);
     public static final Color TORCH_GLOW = new Color(255, 140, 50, 40);
     public static final Color ENTITY_SHADOW = new Color(0, 0, 0, 90);
     public static final Color ENEMY_HP_FILL = new Color(200, 48, 60);

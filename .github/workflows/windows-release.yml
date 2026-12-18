@@ -79,20 +79,13 @@ jobs:
           if ($bad) { $bad | ForEach-Object { $_.FullName }; throw 'Arquivos de desenvolvimento na distribuição' }
           'Nenhum arquivo de desenvolvimento encontrado.'
 
-      - name: Instalador opcional (WiX 3)
-        id: installer
-        continue-on-error: true
-        shell: cmd
-        run: |
-          choco install wixtoolset --no-progress -y
-          set "PATH=%PATH%;C:\Program Files (x86)\WiX Toolset v3.14\bin;C:\Program Files (x86)\WiX Toolset v3.11\bin"
-          call scripts\package-installer.bat
-
+      # Publicados antes do instalador: o package-installer.bat roda "mvn clean", que apaga target\.
       - name: Publicar JAR
         uses: actions/upload-artifact@v4
         with:
           name: DungeonZero-jar
           path: target/DungeonZero.jar
+          if-no-files-found: error
 
       - name: Publicar medição da IA
         uses: actions/upload-artifact@v4
@@ -105,6 +98,16 @@ jobs:
         with:
           name: DungeonZero-Windows-x64-Portable
           path: target/DungeonZero-Windows-x64-Portable.zip
+          if-no-files-found: error
+
+      - name: Instalador opcional (WiX 3)
+        id: installer
+        continue-on-error: true
+        shell: cmd
+        run: |
+          choco install wixtoolset --no-progress -y
+          set "PATH=%PATH%;C:\Program Files (x86)\WiX Toolset v3.14\bin;C:\Program Files (x86)\WiX Toolset v3.11\bin"
+          call scripts\package-installer.bat
 
       - name: Publicar instalador
         if: steps.installer.outcome == 'success'

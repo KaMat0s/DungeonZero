@@ -196,9 +196,11 @@ public class EffectRenderer {
                 case PERFECT -> Palette.RES_BLUE;
                 case HEAL -> Palette.HEAL_TEXT;
                 case ITEM -> Palette.UI_TEXT_GOLD;
+                case CRITICAL -> Palette.CRITICAL_TEXT;
+                case XP -> Palette.XP_TEXT;
             };
             boolean label = text.getKind() == EffectSystem.Kind.BLOCK || text.getKind() == EffectSystem.Kind.PERFECT
-                    || text.getKind() == EffectSystem.Kind.ITEM;
+                    || text.getKind() == EffectSystem.Kind.ITEM || text.getKind() == EffectSystem.Kind.XP;
             g.setFont(label ? LABEL_FONT : DAMAGE_FONT);
             FontMetrics fm = label ? labelMetrics : damageMetrics;
             int alpha = (int) Math.round(255 * text.getAlpha());

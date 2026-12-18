@@ -1,15 +1,19 @@
 package dungeonzero.combat;
 
 import dungeonzero.dungeon.Room;
+import dungeonzero.entities.Direction;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Player;
 import dungeonzero.entities.Projectile;
+import dungeonzero.items.Attribute;
+import dungeonzero.items.WeaponCategory;
 import dungeonzero.systems.CollisionSystem;
 import dungeonzero.systems.LineOfSight;
 import dungeonzero.utils.GameConfig;
 
 import java.awt.geom.Rectangle2D;
 import java.util.Iterator;
+import java.util.Random;
 
 /**
  * Valida ataques e aplica dano:
@@ -27,6 +31,9 @@ public class CombatSystem {
     private final BlockSystem block;
     private final ResonanceConfig config;
     private Attack activeAttack;
+    /** Sorteio de críticos (gerador próprio para não mexer na sequência da geração dos andares). */
+    private Random critRandom = new Random(0x0C417);
+    private boolean criticalSwing;
 
     public CombatSystem(CollisionSystem collision, DodgeSystem dodge, BlockSystem block, ResonanceConfig config) {
         this.collision = collision;
@@ -45,7 +52,20 @@ public class CombatSystem {
             return false;
         }
         activeAttack = Attack.forPlayer(player);
+        double chance = player.getAttributes().value(Attribute.CRIT_CHANCE);
+        // Um sorteio por golpe: o golpe inteiro é crítico ou não. Sem chance, não consome o gerador.
+        criticalSwing = chance > 0 && critRandom.nextDouble() < chance;
         return true;
+    }
+
+    /** Gerador dos críticos (a partida usa um derivado da seed). */
+    public void setCritRandom(Random random) {
+        this.critRandom = random;
+    }
+
+    /** O golpe em andamento é crítico. */
+    public boolean isCriticalSwing() {
+        return criticalSwing && activeAttack != null;
     }
 
     /** Fração do dano de golpe comum que atravessa a guarda frontal de um inimigo. */
@@ -80,7 +100,8 @@ public class CombatSystem {
         }
         int raw = DamageCalculator.damage(attack.attack(), player.getDefense());
         if (block.isProtected(player, attack.sourceX(), attack.sourceY())) {
-            int damage = player.takeBlockedDamage(block.reduce(raw));
+            int damage = player.takeBlockedDamage(block.reduce(raw,
+                    player.getAttributes().value(Attribute.BLOCK_EFFICIENCY)));
             pushBack(player, attack, room);
             listener.onAttackBlocked(attack.id(), damage, player.getCenterX(), player.getCenterY());
             return AttackOutcome.BLOCKED;
@@ -112,6 +133,9 @@ public class CombatSystem {
             activeAttack = null;
             return;
         }
+        if (!player.isStrikeActive()) {
+            return; // preparação de arma pesada: ainda não acerta
+        }
         // Candidatos na área, sem parede no caminho, do mais próximo ao mais distante (limite de alvos da arma).
         java.util.List<Enemy> candidates = new java.util.ArrayList<>();
         for (Enemy enemy : room.getEnemies()) {
@@ -132,11 +156,23 @@ public class CombatSystem {
                 break;
             }
             activeAttack.registerHit(enemy);
-            int raw = DamageCalculator.damage(player.getAttack(), enemy.getDefense());
+            WeaponCategory category = activeAttack.getCategory();
+            // Armas de impacto ignoram parte da defesa (vantagem contra inimigos protegidos).
+            int defense = (int) Math.round(enemy.getTotalDefense() * (1 - category.getArmorPierce()));
+            int raw = DamageCalculator.damage(player.getAttack(), defense);
+            if (criticalSwing) {
+                raw = (int) Math.round(raw * player.getAttributes().value(Attribute.CRIT_DAMAGE));
+            }
+            if (enemy.isPostureBroken()) {
+                raw = (int) Math.round(raw * PostureRules.get().vulnerableMultiplier());
+            }
+            raw = Math.max(1, (int) Math.round(raw * enemy.incomingDamageFactor(player.getCenterX(),
+                    player.getCenterY())));
             boolean guarded = enemy.guardCovers(player.getCenterX(), player.getCenterY());
             if (guarded) {
                 raw = Math.max(1, (int) Math.round(raw * ENEMY_GUARD_PASS));
             }
+            boolean windingUp = enemy.isWindingUp();
             int damage = enemy.takeDamage(raw);
             if (damage <= 0) {
                 continue;
@@ -144,15 +180,39 @@ public class CombatSystem {
             if (guarded) {
                 listener.onEnemyGuarded(enemy, damage);
             }
+            if (enemy.isAlive()) {
+                applyPressure(enemy, category, guarded, windingUp, listener);
+            }
             applyKnockback(enemy, player.getCenterX(), player.getCenterY(), activeAttack.getCategory().getKnockback(),
                     room);
             if (activeAttack.markCountedAsValid()) {
                 listener.onValidPlayerAttack();
             }
             listener.onEnemyDamaged(enemy, damage);
+            if (criticalSwing) {
+                listener.onCriticalHit(enemy, damage);
+            }
             if (!enemy.isAlive()) {
                 listener.onEnemyKilled(enemy);
             }
+        }
+    }
+
+    /** Postura e interrupção causadas por um golpe do jogador que acertou. */
+    private void applyPressure(Enemy enemy, WeaponCategory category, boolean guarded, boolean windingUp,
+                               CombatListener listener) {
+        PostureRules rules = PostureRules.get();
+        double pressure = category.getPostureDamage() * (criticalSwing ? rules.critMultiplier() : 1)
+                * (guarded ? rules.guardMultiplier() : 1);
+        if (enemy.addPosture(pressure)) {
+            enemy.consumeBreakEvent();
+            listener.onPostureBreak(enemy);
+            return;
+        }
+        if (windingUp && category.getInterruptPower() > 0
+                && category.getInterruptPower() >= enemy.getInterruptResistance()
+                && enemy.interrupt(rules.interruptStaggerSeconds())) {
+            listener.onEnemyInterrupted(enemy);
         }
     }
 
@@ -184,7 +244,10 @@ public class CombatSystem {
                 listener.onEnemyAttackResolved(enemy, AttackOutcome.MISSED); // golpe no vazio
                 continue;
             }
-            AttackOutcome outcome = resolveIncoming(new IncomingAttack(enemy.getStrikeId(), enemy.getStrikeAttack(),
+            Direction facing = player.getFacing();
+            int strike = (int) Math.round(enemy.getStrikeAttack() * enemy.strikeMultiplier(player.getCenterX(),
+                    player.getCenterY(), facing.getDx(), facing.getDy()));
+            AttackOutcome outcome = resolveIncoming(new IncomingAttack(enemy.getStrikeId(), strike,
                     enemy.getCenterX(), enemy.getCenterY()), player, room, listener);
             listener.onEnemyAttackResolved(enemy, outcome);
         }

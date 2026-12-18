@@ -1,0 +1,78 @@
+package dungeonzero.entities.caverns;
+
+import java.util.Random;
+
+/**
+ * Mantenedor Fúngico — chefe intermediário do 15º andar. Feiticeiro corrompido: lança esporos, faz brotar
+ * cogumelos explosivos e espalha a infestação (corrupção) pelo chão. Vida média, defesa baixa; controle de área.
+ * Duas fases (100–50% e abaixo de 50%). Quadros da folha oficial: parado, movimento, preparação, ataque, dano e
+ * morte.
+ */
+public class FungalKeeper extends CavernBoss {
+
+    public static final int BASE_HP = 1000;
+    public static final int BASE_ATTACK = 28;
+
+    private double hurtTimer;
+
+    public FungalKeeper(double x, double y) {
+        super(x, y, 28, 20, BASE_HP, BASE_ATTACK, 70, 1.6, 0.6, 22, 0.50);
+    }
+
+    @Override
+    public void update(double deltaSeconds) {
+        super.update(deltaSeconds);
+        hurtTimer = Math.max(0, hurtTimer - deltaSeconds);
+    }
+
+    @Override
+    public int takeDamage(int amount) {
+        int applied = super.takeDamage(amount);
+        if (applied > 0) {
+            hurtTimer = 0.18;
+        }
+        return applied;
+    }
+
+    @Override
+    public String getPhaseName(int phase) {
+        return phase == 1 ? "O Zelador" : "A Infestação";
+    }
+
+    @Override
+    public boolean isMainBoss() {
+        return false;
+    }
+
+    @Override
+    public int getDefense() {
+        return 2;
+    }
+
+    @Override
+    public String getName() {
+        return "Mantenedor Fúngico";
+    }
+
+    @Override
+    public String getSpriteKey() {
+        if (!isAlive()) {
+            return "boss_fungal_death";
+        }
+        if (getPose() == Pose.CAST || isWindingUp()) {
+            return "boss_fungal_prep";
+        }
+        if (isShowingStrike()) {
+            return "boss_fungal_attack";
+        }
+        if (hurtTimer > 0) {
+            return "boss_fungal_hurt";
+        }
+        return isMoving() && (int) (getAnimationTime() / 0.3) % 2 == 1 ? "boss_fungal_move" : "boss_fungal_idle";
+    }
+
+    @Override
+    public int rollGold(Random random) {
+        return 90 + random.nextInt(40);
+    }
+}

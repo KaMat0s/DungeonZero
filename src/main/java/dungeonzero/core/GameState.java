@@ -12,6 +12,8 @@ public enum GameState {
     SHOP,
     /** Conversa com um mercador (aberta a partir da loja). */
     DIALOGUE,
+    /** Subiu de nível: escolha de melhoria com o mundo congelado. */
+    LEVEL_UP,
     GAME_OVER,
     VICTORY;
 

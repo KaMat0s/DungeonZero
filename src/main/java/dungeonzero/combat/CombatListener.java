@@ -12,6 +12,18 @@ public interface CombatListener {
 
     void onEnemyDamaged(Enemy enemy, int damage);
 
+    /** A postura do inimigo quebrou (atordoado e vulnerável). */
+    default void onPostureBreak(Enemy enemy) {
+    }
+
+    /** O golpe interrompeu a preparação do inimigo. */
+    default void onEnemyInterrupted(Enemy enemy) {
+    }
+
+    /** Golpe crítico do jogador (chamado depois de onEnemyDamaged). */
+    default void onCriticalHit(Enemy enemy, int damage) {
+    }
+
     void onEnemyKilled(Enemy enemy);
 
     /** Dano sofrido sem bloqueio. */

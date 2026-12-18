@@ -21,7 +21,8 @@ public enum Strategy {
     LEAD_SHOT("Disparo antecipado", true),
     SLAM("Impacto", true),
     BOLTS("Rajada", true),
-    CHARGE("Investida", true);
+    CHARGE("Investida", true),
+    VOID_ZONE("Zona do vazio", true);
 
     private final String displayName;
     private final boolean offensive;

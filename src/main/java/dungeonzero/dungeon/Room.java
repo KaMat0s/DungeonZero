@@ -34,6 +34,8 @@ public class Room {
 
     private final List<Enemy> enemies = new ArrayList<>();
     private final List<Projectile> projectiles = new ArrayList<>();
+    private final List<Hazard> hazards = new ArrayList<>();
+    private final List<Enemy> pendingSpawns = new ArrayList<>();
     private final List<GoldCoin> coins = new ArrayList<>();
     private final List<ItemDrop> items = new ArrayList<>();
     private final List<Chest> chests = new ArrayList<>();
@@ -208,6 +210,24 @@ public class Room {
 
     public List<Enemy> getEnemies() {
         return enemies;
+    }
+
+    /** Inimigo que entra na sala no fim do quadro (criado durante a atualização da IA). */
+    public void queueSpawn(Enemy enemy) {
+        pendingSpawns.add(enemy);
+    }
+
+    /** Coloca na sala os inimigos pendentes. */
+    public void flushSpawns() {
+        for (Enemy e : pendingSpawns) {
+            addEnemy(e);
+        }
+        pendingSpawns.clear();
+    }
+
+    /** Perigos no chão (corrupção e áreas do vazio). */
+    public List<Hazard> getHazards() {
+        return hazards;
     }
 
     public List<Projectile> getProjectiles() {

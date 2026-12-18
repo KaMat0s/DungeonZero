@@ -1,3 +1,115 @@
+# Relatório de alterações — 0.8.0 → 1.0.0 (expansão: etapas 4 a 11)
+
+A campanha passa a ter **20 andares** (`campaign.floors=20`): Criptas 1–5 sem mudança de inimigos, **Cavernas da
+Corrupção** 6–20 com os 10 inimigos novos da folha oficial, e chefes nos andares 5, 10, 15 e 20. Referência
+completa de conteúdo: [`EXPANSAO.md`](EXPANSAO.md). Medições: [`BALANCEAMENTO.md`](BALANCEAMENTO.md).
+
+| Antes (0.8.0) | Agora | Motivo |
+|---|---|---|
+| Campanha de 5 andares, vitória no Keeper | 20 andares; vitória ao derrotar Malakar no 20º | expansão |
+| Inimigos só variavam por andar | **Elites** a partir do 6º: Guardião, Frenético, Corrompido, Comandante, Ressonante (contorno e título; até 2 por sala) | inimigos com identidade |
+| Ataque em grupo limitado a 2–3 inimigos | No andar 8+ com 4 ou mais inimigos, +1 atacante; Comandante, +1 (máximo 4) | coordenação |
+| 4 raridades | Nova raridade **Épica**; tabela de loot para 20 andares (Criptas iguais a antes) e proteção contra azar | economia |
+| Chloe só vendia armas | **Forja**: aprimora a arma equipada até +5 (limite por andar) | progressão sem trocar de arma |
+| Chrys só fazia Tecelagem | Também vende **acessórios** em todos os andares | economia |
+| Keeper: 3 fases | 2 fases (50%), com investida já na fase 1; fase 2 com combos, rajada dupla e fintas | documento, etapa 6 |
+| Golpe não acertava inimigo exatamente sobreposto ao jogador | Inimigo sobreposto ao corpo é sempre atingido | bug achado pelo bot (etapa 10) |
+| HUD antigo | HUD no formato do documento, minimapa, barra de corrupção e barra de chefe; escala da interface 90–130% | etapa 9 |
+| Tremor fixo, sem pausa de impacto | Opção **Reduzir tremor**; **hitstop** em acertos (0,03 s), críticos (0,06 s), quebras (0,09 s) e chefes (0,25 s) | sensação de impacto |
+| Versão 0.8.0 | **1.0.0** | entrega da jam |
+
+## Adicionado
+- **entities:** `EliteModifier`, `PlayerCorruption`; `entities.caverns`: Corrupted Slime, Crystal Bug,
+  Corrupted Skeleton, Corrupted Goblin, Corrupted Golem, Crystal Crawler, Corrupted Knight, Void Caster,
+  Corrupted Stalker, Crystal Sentinel, `CavernBoss`, Cavaleiro Profanado (`DesecratedKnight`), Mantenedor Fúngico
+  (`FungalKeeper`), Malakar, Cristal de Corrupção.
+- **ai:** `KnightAI`, `CrawlerAI`, `VoidCasterAI`, `SentinelAI`, `StalkerAI`, `GolemAI`, `BossBehavior`,
+  `DesecratedKnightAI`, `FungalKeeperAI`, `MalakarAI`; estratégia `VOID_ZONE`.
+- **combat:** `EliteSystem` (auras, morte do Corrompido e do Comandante).
+- **dungeon:** `Hazard` (região contaminada, poça, zona do vazio, cristais, explosão, onda de choque),
+  `CavernRoster`, arena de chefe com escada (`RoomLayouts.createBossRoomWithStairs`).
+- **systems:** `CorruptionSystem`; opções de escala e tremor (`GameOptions`, `OptionsStore`).
+- **items:** `Rarity.EPIC`; 6 armas, 3 armaduras, 2 acessórios e a Poção de Purificação das Cavernas;
+  `LootLuck`; `LootTable.bossReward`.
+- **shop:** `ForgeSystem`; faixas de estoque das Cavernas (6–8, 9–12, 13–16, 17–20).
+- **ui:** `HudFrame`, `Minimap`, barra de chefe, barra de corrupção, perigos, cristais, contornos de elite.
+- **arte:** `tools/art/cavern_enemies.py`, `cavern_bosses.py`, `cavern_decor.py`, `cavern_items.py` (recortes das
+  folhas oficiais e ícones novos).
+- **testes:** `BalanceBot` (simulação dos 8 perfis) e as suítes listadas em [`TESTES.md`](TESTES.md).
+
+## Balanceamento (etapa 10)
+- Cavaleiro Profanado: vida 1500 → 1800, ataque 24 → 30.
+- Mantenedor Fúngico: vida 1150 → 1000, ataque 22 → 28; recua menos; poças menos frequentes e mais curtas.
+- Malakar: vida 2600 → 3400, ataque 30 → 42.
+
+## Sem alteração
+- Andares 1–5: mesmos inimigos, quantidades, loot e estoque das lojas.
+
+---
+
+# Relatório de alterações — 0.7.0 → 0.8.0 (expansão: etapas 1 a 3)
+
+Documento: "Expansão para 10 andares, progressão profunda e reformulação da gameplay" + escopo do Kaique
+(Criptas 1–5 inalteradas; Cavernas da Corrupção 6–20; bosses 5/10/15/20). Floors 6–20 ainda **não** estão
+liberados na campanha (`campaign.floors=5`): entram na etapa 7, com o bioma e os inimigos novos.
+
+| Antes (0.7.0) | Agora | Motivo |
+|---|---|---|
+| Multiplicadores de andar espalhados no código | `balance.properties` central: curva de poder, vida, dano, postura, tier, elites e quantidade de inimigos para os andares 1–20 | balanceamento centralizado |
+| Atributos fixos (vida, ataque, defesa, velocidade) | 11 atributos calculados em `PlayerAttributes` (base + nível + equipamento) × efeitos, com limites | sistema de atributos |
+| Sem XP nem nível | XP por inimigo, sala limpa, desafio "sala sem dano" e chefe; curva 40 × nível^1,45; nível máximo 30 | progressão |
+| — | Subida de nível: 3 melhorias sorteadas por peso e raridade (13 no total) + 25% de cura | escolhas a cada nível |
+| Dano = ataque − defesa | Dano = ataque × 20 / (20 + defesa), mínimo 1 | defesa útil sem zerar dano |
+| Golpes nunca críticos | Chance e dano crítico vêm dos atributos ("CRÍTICO!") | atributos novos |
+| Bloqueio fixo em 70% | Eficiência de bloqueio é atributo (armadura pesada melhora) | profundidade |
+| Inimigos só tinham vida | **Postura**: golpes enchem a barra dourada; cheia = "QUEBRA!", atordoado e +35% de dano recebido; recupera sozinha; chefes quebram menos tempo e ficam imunes 6 s | combate mais profundo |
+| Armas diferiam em alcance, formato e dano | Cada categoria tem pressão de postura, preparação (machado, lança, martelo, foice, espadão), força de interrupção e perfuração de defesa | armas com identidade |
+| — | **Espadão de ferro** (nova categoria): arco de 120°, até 4 alvos, prepara 0,16 s, postura alta | arma nova do documento |
+| Armaduras só davam defesa | Classes: **leve** (+10 velocidade, −0,12 s de esquiva), **média** (+5% resistência), **pesada** (+8% bloqueio, −12 velocidade, +0,15 s de esquiva) | estilos de jogo |
+| Roupa de aventureiro sem efeito | É armadura leve: velocidade inicial 190 px/s | consistência das classes |
+| Itens listavam só ataque, defesa e vida | Listam atributos e traços da arma; penalidades em vermelho | clareza |
+| Colapso Titânico só atordoava | Também pressiona a postura | ressonância integrada |
+
+## Adicionado
+- **utils:** `Balance` (lê e valida `balance.properties`).
+- **dungeon:** `Biome`, `BossSchedule` (Dungeon Keeper 5, Cavaleiro Profanado 10, Mantenedor Fúngico 15, Malakar 20).
+- **systems:** `DifficultyScaler`, `ExperienceSystem`, `LevelUpSystem`, `Upgrade`.
+- **entities:** `PlayerAttributes`, `PlayerProgress`; postura, quebra, imunidade e interrupção em `Enemy`.
+- **items:** `Attribute`, `ArmorClass`; `WeaponCategory.GREATSWORD`; `Equipment.getAttributeBonus`, `isDrawbackLine`.
+- **combat:** `PostureRules`; `CombatListener.onCriticalHit`, `onPostureBreak`, `onEnemyInterrupted`.
+- **core/ui:** `LevelUpController`, `LevelUpScreen`, `LevelUpLayout`; barra de XP e "Nv" no HUD; barra de postura
+  dos inimigos; anel de preparação das armas pesadas.
+- **sons:** `LEVEL_UP`, `POSTURE_BREAK` (sintetizados).
+- **arte:** ícone do Espadão de ferro (`tools/art/items.py`).
+
+---
+
+# Relatório de alterações — 0.6.1 → 0.7.0 (M5: menu e opções)
+
+| Antes (0.6.1) | Agora (0.7.0) | Motivo |
+|---|---|---|
+| O jogo abria direto numa partida | Abre no menu inicial da arte oficial: Novo Jogo, Continuar, Opções, Estatísticas, Créditos, Sair | M5 + imagem enviada |
+| ESC mostrava as instruções e continuava | ESC abre o menu de pausa (Continuar, Opções, Como jogar, Menu principal) | M5 |
+| Sem estatísticas entre partidas | Partidas, vitórias, derrotas, abandonos, andar mais profundo, inimigos, ouro, tempo e vitória mais rápida, gravados | M5 |
+| Sem volume | Volume de música e de efeitos (0–100%, passos de 10) | M5 |
+| Dicas sempre ligadas | Podem ser desligadas em Opções | M5 |
+| Fim de partida: só ENTER | ENTER recomeça, ESC volta ao menu | M5 |
+| Smoke test exigia PLAYING/PAUSED | Aceita também MENU (estado inicial) | o jogo abre no menu |
+
+## Adicionado
+- **core:** `MenuController`; `GameManager.returnToMenu`, `setExitHandler`, construtor com `OptionsStore`.
+- **systems:** `GameOptions`, `OptionsStore` (arquivo do usuário); `SoundSystem.setVolumes`, `scale`, `volumeFor`.
+- **systems:** `RunRecords` (estatísticas acumuladas), gravadas pelo `OptionsStore` em `records.properties`.
+- **ui:** `MenuView`, `MenuLayout`, `MenuScreen`, `TitleScreen`, `TitleLayout`; `PauseScreen` virou
+  `HowToPlayScreen` (com "Objetivo"); `GameView.getMenu`.
+- **utils:** `AssetManager` carrega a pasta `assets/ui/screen/` sem ampliar (arte já na resolução da tela).
+- **tools/art:** `title_ref.py` (menu inicial a partir de `reference/menu.png`).
+- **utils:** `GameConfig.VERSION` (lida do manifesto do JAR).
+- **Testes:** M01–M15 (`MenuTest`).
+- **docs:** `menu.png`, `menu-comparacao.png`, `opcoes.png`, `estatisticas.png`, `creditos.png`, `pausa.png`.
+
+---
+
 # Relatório de alterações — 0.6.0 → 0.6.1 (fidelidade visual do Santuário)
 
 Pedido: refazer a arte com fidelidade às imagens oficiais.

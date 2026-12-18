@@ -15,7 +15,9 @@ public enum BuffType {
     REFLEX("Reflexo", "-25% recarga da esquiva", 0, 0, 0, 0.25, 0, 0),
     REGENERATION("Regeneração", "+3 de vida/s", 0, 0, 0, 0, 3, 0),
     RESONANCE("Ressonância", "Frequências +50%", 0, 0, 0, 0, 0, 0.50),
-    ABYSS("Abismo", "+40% atq, -20% def", 0.40, -0.20, 0, 0, 0, 0);
+    ABYSS("Abismo", "+40% atq, -20% def", 0.40, -0.20, 0, 0, 0, 0),
+    /** Purificação: zera a corrupção ao beber e impede que ela suba enquanto durar. */
+    PURITY("Pureza", "Limpa e bloqueia a corrupção", 0, 0, 0, 0, 0, 0);
 
     private final String displayName;
     private final String shortDescription;

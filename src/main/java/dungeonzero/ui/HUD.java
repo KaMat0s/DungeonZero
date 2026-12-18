@@ -1,7 +1,13 @@
 package dungeonzero.ui;
 
 import dungeonzero.dungeon.Floor;
+import dungeonzero.dungeon.Room;
+import dungeonzero.entities.Enemy;
+import dungeonzero.entities.DungeonKeeper;
+import dungeonzero.entities.caverns.CavernBoss;
+import dungeonzero.entities.caverns.Malakar;
 import dungeonzero.entities.Player;
+import dungeonzero.entities.PlayerCorruption;
 import dungeonzero.systems.MessageSystem;
 import dungeonzero.utils.AssetManager;
 import dungeonzero.utils.GameConfig;
@@ -30,6 +36,7 @@ public class HUD {
     private static final int BAR_HEIGHT = 12;
 
     private final AssetManager assets;
+    private final Minimap minimap = new Minimap();
 
     public HUD(AssetManager assets) {
         this.assets = assets;
@@ -37,9 +44,14 @@ public class HUD {
 
     public void render(Graphics2D g, GameView view) {
         drawStatusPanel(g, view.getPlayer());
+        drawExperience(g, view.getPlayer(), view.getXpToNext());
+        drawCorruption(g, view.getPlayer(), view.getFloorNumber());
         drawPotionPanel(g, view.getPlayer());
         drawBuffs(g, view.getPlayer());
-        drawFloorPanel(g, view.getFloor(), view.getPlayTimeSeconds());
+        drawFloorPanel(g, view.getFloor(), view.getPlayTimeSeconds(), view.getPlayer().getGold());
+        minimap.render(g, view.getFloor(), view.getCurrentRoom(), HudFrame.width() - MARGIN - Minimap.WIDTH,
+                MARGIN + PANEL_HEIGHT + 4);
+        drawBossBar(g, view.getCurrentRoom());
         drawInteractionHint(g, view.getPlayer(), view.getInteractionHint());
         drawMessage(g, view.getMessages());
     }
@@ -69,14 +81,136 @@ public class HUD {
         shadowText(g, "ATK " + player.getAttack(), x + 30, statsY + 12, Palette.UI_TEXT);
         g.drawImage(assets.get("icon_shield"), x + 92, statsY, null);
         shadowText(g, "DEF " + player.getDefense(), x + 110, statsY + 12, Palette.UI_TEXT);
-        g.drawImage(assets.get("coin_0"), x + 170, statsY - 1, null);
-        shadowText(g, String.valueOf(player.getGold()), x + 190, statsY + 12, Palette.UI_TEXT_GOLD);
+    }
+
+    /** Nível e barra de experiência, colados embaixo do painel de vida. */
+    private void drawExperience(Graphics2D g, Player player, int xpToNext) {
+        int x = MARGIN + 4;
+        int y = MARGIN - 2 + PANEL_HEIGHT - 6;
+        int w = LEFT_PANEL_WIDTH - 8;
+        g.setColor(Palette.XP_BACK);
+        g.fillRect(x, y, w, 3);
+        double fraction = xpToNext <= 0 ? 1 : Math.min(1, player.getProgress().getXp() / (double) xpToNext);
+        g.setColor(Palette.XP_FILL);
+        g.fillRect(x, y, (int) Math.round(w * fraction), 3);
+        // Selo do nível colado à direita do painel de vida.
+        g.setFont(FONT_SMALL);
+        String level = "Nv " + player.getProgress().getLevel();
+        FontMetrics fm = g.getFontMetrics();
+        int bx = MARGIN + LEFT_PANEL_WIDTH + 4;
+        int bw = fm.stringWidth(level) + 14;
+        drawPanel(g, bx, MARGIN - 2, bw, 22);
+        shadowText(g, level, bx + 7, MARGIN + 13, Palette.XP_TEXT);
+    }
+
+    /**
+     * Medidor de corrupção (Cavernas): barra violeta à direita do selo de nível. Pisca perto do limite; mostra o
+     * tempo restante do efeito "Corrompido" ou da imunidade da Poção de Purificação.
+     */
+    private void drawCorruption(Graphics2D g, Player player, int floor) {
+        PlayerCorruption c = player.getCorruption();
+        if (floor < 6 && c.getValue() <= 0 && !c.isCorrupted()) {
+            return;
+        }
+        g.setFont(FONT_SMALL);
+        FontMetrics fm = g.getFontMetrics();
+        int bx = MARGIN + LEFT_PANEL_WIDTH + 4 + fm.stringWidth("Nv " + player.getProgress().getLevel()) + 14 + 4;
+        int y = MARGIN - 2;
+        int w = 132;
+        drawPanel(g, bx, y, w, 22);
+        String label;
+        Color color;
+        if (c.isCorrupted()) {
+            label = "CORROMPIDO " + (int) Math.ceil(c.getCorruptedRemaining()) + "s";
+            color = Palette.CORRUPTION_TEXT;
+        } else if (c.isImmune()) {
+            label = "Pureza " + (int) Math.ceil(c.getImmunityRemaining()) + "s";
+            color = Palette.PURITY_TEXT;
+        } else {
+            label = "Corrupção";
+            color = c.isWarning() ? Palette.CORRUPTION_TEXT : Palette.UI_TEXT_MUTED;
+        }
+        shadowText(g, label, bx + 6, y + 15, color);
+        int barX = bx + 6;
+        int barY = y + 17;
+        int barW = w - 12;
+        g.setColor(Palette.XP_BACK);
+        g.fillRect(barX, barY, barW, 3);
+        boolean blink = c.isWarning() && !c.isCorrupted() && (System.nanoTime() / 150_000_000L) % 2 == 0;
+        g.setColor(blink ? Palette.CORRUPTION_TEXT : Palette.CORRUPTION_FILL);
+        g.fillRect(barX, barY, (int) Math.round(barW * Math.min(1, c.getFraction())), 3);
+    }
+
+    private static final Font FONT_BOSS = new Font(Font.SERIF, Font.BOLD, 15);
+
+    /**
+     * Barra do chefe no topo central: nome, vida com marcas das fases, fase atual, postura e estados especiais
+     * (núcleo exposto, fortalecido por cristais).
+     */
+    private void drawBossBar(Graphics2D g, Room room) {
+        if (room == null) {
+            return;
+        }
+        Enemy boss = null;
+        for (Enemy e : room.getEnemies()) {
+            if (e.isBoss() && e.isAlive()) {
+                boss = e;
+                break;
+            }
+        }
+        if (boss == null || !boss.isAggro()) {
+            return;
+        }
+        int w = 420;
+        int x = (HudFrame.width() - w) / 2;
+        int y = 92;
+        drawPanel(g, x - 10, y - 20, w + 20, 46);
+        g.setFont(FONT_BOSS);
+        String title = boss.getName();
+        if (boss instanceof CavernBoss cb) {
+            title += " — " + cb.getPhaseName(cb.getPhase());
+        } else if (boss instanceof DungeonKeeper k) {
+            title += k.getPhase() == 1 ? " — O Guardião" : " — A Fúria do Guardião";
+        }
+        shadowText(g, title, x, y - 4, Palette.UI_TEXT_GOLD);
+        g.setColor(Palette.ENEMY_HP_BACK);
+        g.fillRect(x, y, w, 10);
+        g.setColor(Palette.BOSS_HP);
+        g.fillRect(x, y, (int) Math.round(w * boss.getHpRatio()), 10);
+        g.setColor(Palette.UI_BORDER_GOLD);
+        double[] marks = boss instanceof CavernBoss cb2 && cb2.getPhaseCount() == 3 ? new double[]{0.70, 0.35}
+                : new double[]{0.50};
+        for (double m : marks) {
+            int mx = x + (int) Math.round(w * m);
+            g.fillRect(mx, y - 2, 2, 14);
+        }
+        if (boss.hasPosture()) {
+            g.setColor(Palette.ENEMY_HP_BACK);
+            g.fillRect(x, y + 12, w, 3);
+            g.setColor(boss.isPostureImmune() ? Palette.UI_TEXT_MUTED : Palette.POSTURE_FILL);
+            g.fillRect(x, y + 12, (int) Math.round(w * boss.getPosture() / boss.getMaxPosture()), 3);
+        }
+        String status = null;
+        if (boss instanceof Malakar m) {
+            if (m.isCoreExposed()) {
+                status = "NÚCLEO EXPOSTO";
+            } else if (m.getEmpoweringCrystals() > 0) {
+                status = "Fortalecido por " + m.getEmpoweringCrystals() + " cristais";
+            }
+        } else if (boss.isPostureBroken()) {
+            status = "POSTURA QUEBRADA";
+        }
+        if (status != null) {
+            g.setFont(FONT_SMALL);
+            FontMetrics fm = g.getFontMetrics();
+            shadowText(g, status, x + w - fm.stringWidth(status), y - 4, Palette.CORRUPTION_TEXT);
+        }
     }
 
     /** Indicador de poções (quantidade e tecla de uso rápido) e atalho do inventário. */
     private void drawPotionPanel(Graphics2D g, Player player) {
         int x = MARGIN;
-        int y = MARGIN + PANEL_HEIGHT + 2;
+        int y = HudFrame.height() - MARGIN - 26;
         int w = LEFT_PANEL_WIDTH;
         int h = 26;
         drawPanel(g, x, y, w, h);
@@ -92,14 +226,14 @@ public class HUD {
     }
 
     /**
-     * Efeitos temporários ativos: ícone, nome, tempo restante e descrição curta. Empilhados de baixo para cima,
-     * logo acima do painel da Ressonância (não cobrem as placas do Santuário).
+     * Efeitos temporários ativos: ícone, nome, tempo restante e descrição curta. Empilhados de cima para baixo,
+     * logo abaixo do painel de vida (canto superior esquerdo, como pede o documento da expansão).
      */
     private void drawBuffs(Graphics2D g, Player player) {
         int x = MARGIN;
         int w = BUFF_PANEL_WIDTH;
         int h = 30;
-        int y = GameConfig.SCREEN_HEIGHT - ResonanceHUD.PANEL_HEIGHT - MARGIN - h - 4;
+        int y = MARGIN + PANEL_HEIGHT + 4;
         g.setFont(FONT_SMALL);
         FontMetrics fm = g.getFontMetrics();
         for (dungeonzero.entities.PlayerBuffs.Active buff : player.getBuffs().getActive().values()) {
@@ -112,7 +246,7 @@ public class HUD {
             shadowText(g, type.getShortDescription(), x + 24, y + 25, Palette.UI_TEXT_MUTED);
             g.setColor(Palette.UI_TEXT_GOLD);
             g.fillRect(x + 24, y + h - 3, (int) Math.round((w - 32) * buff.getFraction()), 1);
-            y -= h + 2;
+            y += h + 2;
         }
     }
 
@@ -126,7 +260,8 @@ public class HUD {
             dungeonzero.items.BuffType.REFLEX, dungeonzero.items.ItemCatalog.POTION_REFLEX,
             dungeonzero.items.BuffType.REGENERATION, dungeonzero.items.ItemCatalog.POTION_REGENERATION,
             dungeonzero.items.BuffType.RESONANCE, dungeonzero.items.ItemCatalog.ELIXIR_RESONANCE,
-            dungeonzero.items.BuffType.ABYSS, dungeonzero.items.ItemCatalog.ELIXIR_ABYSS);
+            dungeonzero.items.BuffType.ABYSS, dungeonzero.items.ItemCatalog.ELIXIR_ABYSS,
+            dungeonzero.items.BuffType.PURITY, dungeonzero.items.ItemCatalog.POTION_PURITY);
 
     /** Dica curta acima do jogador quando há algo para interagir ao alcance. */
     private void drawInteractionHint(Graphics2D g, Player player, String hint) {
@@ -137,7 +272,7 @@ public class HUD {
         FontMetrics fm = g.getFontMetrics();
         int w = fm.stringWidth(hint) + 14;
         int x = (int) Math.round(player.getCenterX() - w / 2.0);
-        x = Math.max(4, Math.min(GameConfig.SCREEN_WIDTH - w - 4, x));
+        x = Math.max(4, Math.min(HudFrame.width() - w - 4, x));
         int y = (int) Math.round(player.getY()) - 46;
         g.setColor(new Color(16, 11, 22, 200));
         g.fillRect(x, y, w, 18);
@@ -146,13 +281,20 @@ public class HUD {
         shadowText(g, hint, x + 7, y + 13, Palette.UI_TEXT_GOLD);
     }
 
-    private void drawFloorPanel(Graphics2D g, Floor floor, double playTimeSeconds) {
-        int x = GameConfig.SCREEN_WIDTH - RIGHT_PANEL_WIDTH - MARGIN;
+    private void drawFloorPanel(Graphics2D g, Floor floor, double playTimeSeconds, int gold) {
+        int x = HudFrame.width() - RIGHT_PANEL_WIDTH - MARGIN;
         int y = MARGIN - 2;
         drawPanel(g, x, y, RIGHT_PANEL_WIDTH, PANEL_HEIGHT);
+
         g.setFont(FONT);
         String floorLabel = "ANDAR " + floor.getNumber() + "/" + GameConfig.FINAL_FLOOR;
         shadowText(g, floorLabel, x + 12, y + 19, Palette.UI_TEXT_GOLD);
+        // Ouro: no painel do andar (canto superior direito), entre o andar e o tempo.
+        int gx = x + 22 + g.getFontMetrics(FONT).stringWidth(floorLabel);
+        g.drawImage(assets.get("coin_0"), gx, y + 6, 14, 14, null);
+        g.setFont(FONT_SMALL);
+        shadowText(g, String.valueOf(gold), gx + 17, y + 17, Palette.UI_TEXT_GOLD);
+        g.setFont(FONT);
         String time = formatTime(playTimeSeconds);
         FontMetrics fm = g.getFontMetrics(FONT);
         shadowText(g, time, x + RIGHT_PANEL_WIDTH - 12 - fm.stringWidth(time), y + 19, Palette.UI_TEXT);
@@ -175,9 +317,9 @@ public class HUD {
         FontMetrics fm = g.getFontMetrics();
         int w = fm.stringWidth(text) + 40;
         int h = 34;
-        int x = (GameConfig.SCREEN_WIDTH - w) / 2;
-        // Acima do painel de Ressonância (canto inferior esquerdo).
-        int y = GameConfig.SCREEN_HEIGHT - ResonanceHUD.PANEL_HEIGHT - h - 22;
+        int x = (HudFrame.width() - w) / 2;
+        // Acima dos painéis de baixo.
+        int y = HudFrame.height() - ResonanceHUD.PANEL_HEIGHT - h - 22;
         g.setColor(new Color(16, 11, 22, Math.min(alpha, 210)));
         g.fillRect(x, y, w, h);
         Color gold = Palette.UI_BORDER_GOLD;

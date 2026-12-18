@@ -17,9 +17,14 @@ import items  # noqa: E402
 import sanctuary_ref  # noqa: E402
 import merchants_ref  # noqa: E402
 import icons  # noqa: E402
+import title_ref  # noqa: E402
+import cavern_items  # noqa: E402
+import cavern_enemies  # noqa: E402
+import cavern_decor  # noqa: E402
+import cavern_bosses  # noqa: E402
 
 # sanctuary_ref precisa vir antes de merchants_ref (calcula as máscaras da imagem oficial usadas pelos dois).
-MODULES = [items, sanctuary_ref, merchants_ref, icons]
+MODULES = [items, sanctuary_ref, merchants_ref, icons, title_ref, cavern_items, cavern_enemies, cavern_decor, cavern_bosses]
 
 
 def main():

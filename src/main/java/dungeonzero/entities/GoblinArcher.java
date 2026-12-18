@@ -24,6 +24,12 @@ public class GoblinArcher extends Enemy {
                 85, 340, 1.8, 0, 0);
     }
 
+    /** Variantes (Cavernas) com tamanho e atributos próprios e o mesmo comportamento. */
+    protected GoblinArcher(double x, double y, int width, int height, int maxHp, int attack, double speed,
+                    double detectionRange, double attackInterval, double windupSeconds, double strikeReach) {
+        super(x, y, width, height, maxHp, attack, speed, detectionRange, attackInterval, windupSeconds, strikeReach);
+    }
+
     @Override
     public void update(double deltaSeconds) {
         super.update(deltaSeconds);
@@ -39,6 +45,30 @@ public class GoblinArcher extends Enemy {
     @Override
     public boolean isRanged() {
         return true;
+    }
+
+    /** Velocidade do projétil disparado. */
+    public double getProjectileSpeed() {
+        return ARROW_SPEED;
+    }
+
+    /** Dispara estilhaços de cristal (visual) em vez de flechas. */
+    public boolean firesCrystal() {
+        return false;
+    }
+
+    /** Troca de posição logo depois de cada disparo (Corrupted Goblin, Void Caster). */
+    public boolean repositionsAfterShot() {
+        return false;
+    }
+
+    /** Distância mínima e máxima que tenta manter do jogador. */
+    public double getMinDistance() {
+        return MIN_DISTANCE;
+    }
+
+    public double getMaxDistance() {
+        return MAX_DISTANCE;
     }
 
     /** Começa a mirar com a duração padrão, se o intervalo entre disparos permitir. */

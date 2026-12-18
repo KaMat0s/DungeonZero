@@ -12,7 +12,7 @@ import dungeonzero.ai.decision.AIContext;
  * após defender, golpe pesado e flanco contra quem bloqueia, finta contra quem esquiva no aviso e
  * variação de ritmo. A guarda só protege a frente: ataques pelos lados continuam passando.
  */
-public final class SkeletonAI extends BaseBehavior {
+public class SkeletonAI extends BaseBehavior {
 
     private static final Strategy[] STRATEGIES = {
             Strategy.CHASE, Strategy.ATTACK, Strategy.HEAVY_ATTACK, Strategy.FEINT, Strategy.COUNTER,

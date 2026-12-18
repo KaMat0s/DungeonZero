@@ -17,6 +17,7 @@ public class Projectile extends Entity {
     private double age;
     private boolean alive = true;
     private boolean resolved;
+    private boolean crystal;
 
     /**
      * @param centerX centro inicial
@@ -104,5 +105,15 @@ public class Projectile extends Entity {
 
     public double getVelocityY() {
         return velocityY;
+    }
+
+    /** Estilhaço de cristal (elite Corrompido e inimigos das Cavernas): muda só o visual. */
+    public Projectile markCrystal() {
+        crystal = true;
+        return this;
+    }
+
+    public boolean isCrystal() {
+        return crystal;
     }
 }

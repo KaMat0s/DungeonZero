@@ -49,7 +49,7 @@ public class GameOverScreen {
         if (view.isCommerceReportVisible()) {
             CommerceReportPanel.render(g, view, lx, top, 840, 400);
             g.setFont(HINT);
-            centered(g, "[ENTER]  Tentar novamente", 612, Palette.UI_TEXT_GOLD);
+            centered(g, "[ENTER]  Tentar novamente   ·   [ESC] Menu", 612, Palette.UI_TEXT_GOLD);
             return;
         }
         AIReportPanel.render(g, view, lx, top + 205, 360, 245);
@@ -77,7 +77,7 @@ public class GameOverScreen {
 
         g.setFont(HINT);
         double pulse = 0.6 + 0.4 * Math.sin(System.nanoTime() / 2.5e8);
-        centered(g, "[ENTER]  Tentar novamente   ·   [I] Comércio", 612,
+        centered(g, "[ENTER]  Tentar novamente   ·   [I] Comércio   ·   [ESC] Menu", 612,
                 HUDColors.withAlpha(Palette.UI_TEXT_GOLD, (int) (255 * pulse)));
     }
 

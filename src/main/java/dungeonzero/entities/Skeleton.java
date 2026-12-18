@@ -17,6 +17,12 @@ public class Skeleton extends Enemy {
                 100, 300, 0.9, 0.35, 16);
     }
 
+    /** Variantes (Cavernas) com tamanho e atributos próprios e o mesmo comportamento. */
+    protected Skeleton(double x, double y, int width, int height, int maxHp, int attack, double speed,
+                    double detectionRange, double attackInterval, double windupSeconds, double strikeReach) {
+        super(x, y, width, height, maxHp, attack, speed, detectionRange, attackInterval, windupSeconds, strikeReach);
+    }
+
     @Override
     public boolean canGuardAbility() {
         return true;

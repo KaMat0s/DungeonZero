@@ -1,4 +1,4 @@
-# Relatório de desempenho — IA adaptativa (0.4.0) e Santuário (0.6.0/0.6.1)
+# Relatório de desempenho — IA adaptativa (0.4.0), Santuário (0.6.0/0.6.1) e Cavernas (1.0.0)
 
 Os números abaixo foram **medidos**, não estimados.
 
@@ -113,3 +113,26 @@ Mesmo ambiente e mesmo método (medido, não estimado):
 
 **FPS real no Santuário** (GameLoop de 60 FPS, 10 leituras de 1 s): **média 59, mínimo 58**.
 O piso e as camadas estáticas de parede continuam sendo desenhados uma única vez na imagem da sala.
+
+## Cavernas da Corrupção (1.0.0): custo por quadro
+
+**O que foi medido:** o tempo de um quadro completo (lógica do bot + `GameManager.update` + `GamePanel.renderFrame`
+desenhando numa imagem fora da tela), com o `BalanceBot` jogando a campanha inteira (perfil "raridade elevada",
+reação de 90%, semente 1002, vitória no andar 20). Só os andares 9, 14, 19 e 20 foram desenhados e medidos. O começo
+de cada andar foi descartado (aquecimento).
+
+**O que não foi medido:** FPS numa janela real, com o `GameLoop` e o teclado; o Windows. O orçamento de um quadro
+a 60 FPS é 16,7 ms; os números abaixo dizem quanto desse orçamento o jogo usa, não garantem 60 FPS.
+
+Ambiente: o mesmo contêiner Linux (2 vCPUs, OpenJDK 21, renderização por software, Xvfb).
+
+| Andar | Quadros medidos | Média | p95 | p99 | Máximo | Inimigos vivos (máx.) |
+|---|---|---|---|---|---|---|
+| 9 | 2 259 | 5,97 ms | 8,93 ms | 9,53 ms | 32,6 ms | 5 |
+| 14 | 6 240 | 6,01 ms | 9,60 ms | 12,16 ms | 41,5 ms | 9 |
+| 19 | 6 651 | 5,89 ms | 8,56 ms | 10,20 ms | 56,7 ms | 7 |
+| 20 (Malakar) | 8 518 | 6,46 ms | 10,29 ms | 16,33 ms | 50,7 ms | 6 |
+
+Leitura: em média o quadro usa cerca de 6 ms (36% do orçamento); 99% dos quadros ficam abaixo de 16,4 ms. Há picos
+isolados de 33–57 ms (menos de 1% dos quadros; causa não isolada: coleta de lixo, compilação JIT ou o próprio
+ambiente). Nesses quadros o jogo perderia 2–3 quadros. O tempo do bot está incluído e não existe no jogo real.

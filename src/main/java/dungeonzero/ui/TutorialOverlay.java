@@ -1,7 +1,6 @@
 package dungeonzero.ui;
 
 import dungeonzero.systems.TutorialSystem;
-import dungeonzero.utils.GameConfig;
 import dungeonzero.utils.Palette;
 
 import java.awt.Color;
@@ -19,7 +18,7 @@ public class TutorialOverlay {
     private static final Font FONT = new Font(Font.MONOSPACED, Font.BOLD, 13);
     private static final Font TAG = new Font(Font.MONOSPACED, Font.BOLD, 10);
     private static final int MAX_WIDTH = 800;
-    private static final int TOP = 88; // abaixo dos painéis de status e de poções
+    private static final int TOP = 132; // abaixo dos efeitos ativos e da barra do chefe // abaixo dos painéis de status e de poções
 
     public void render(Graphics2D g, TutorialSystem tutorial) {
         TutorialSystem.Tip tip = tutorial.getCurrent();
@@ -36,7 +35,7 @@ public class TutorialOverlay {
         }
         int boxW = width + 32;
         int boxH = 26 + lines.size() * 17;
-        int x = (GameConfig.SCREEN_WIDTH - boxW) / 2;
+        int x = (HudFrame.width() - boxW) / 2;
         g.setColor(new Color(16, 11, 22, Math.min(alpha, 225)));
         g.fillRect(x, TOP, boxW, boxH);
         g.setColor(HUDColors.withAlpha(Palette.UI_BORDER_GOLD, alpha));

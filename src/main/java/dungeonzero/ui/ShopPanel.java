@@ -10,12 +10,15 @@ import dungeonzero.entities.npc.Merchant;
 import dungeonzero.entities.npc.MerchantProfile;
 import dungeonzero.items.BuffPotion;
 import dungeonzero.items.Consumable;
+import dungeonzero.items.Equipment;
 import dungeonzero.items.Item;
 import dungeonzero.items.ItemStack;
 import dungeonzero.items.Potion;
 import dungeonzero.items.Rarity;
 import dungeonzero.items.Weapon;
+import dungeonzero.shop.ForgeSystem;
 import dungeonzero.shop.MerchantId;
+import dungeonzero.shop.ShopConfig;
 import dungeonzero.shop.PriceCalculator;
 import dungeonzero.shop.ShopInventory;
 import dungeonzero.shop.ShopItem;
@@ -105,10 +108,10 @@ public final class ShopPanel {
         switch (session.getScreen()) {
             case MENU -> drawMenu(g, session, theme);
             case BUY -> {
-                if (id == MerchantId.LUKE) {
-                    drawPotionShop(g, session, theme, player);
-                } else {
-                    drawWeaponShop(g, session, theme, player);
+                switch (id) {
+                    case LUKE -> drawPotionShop(g, session, theme, player);
+                    case CHLOE -> drawWeaponShop(g, session, theme, player);
+                    case CHRYS -> drawAccessoryShop(g, session, theme, player);
                 }
             }
             case SELL -> drawSell(g, session, theme, player);
@@ -116,6 +119,7 @@ public final class ShopPanel {
             case WEAVE -> drawWeave(g, view, session, theme);
             case ENCHANT -> drawEnchant(g, view, session, theme);
             case CONSULT -> drawConsult(g, view, theme);
+            case UPGRADE -> drawForge(g, session, theme, player);
         }
         drawButtons(g, session, theme);
         drawFooter(g, session);
@@ -128,20 +132,25 @@ public final class ShopPanel {
     private void drawHeader(Graphics2D g, MerchantSessionView session, Theme theme) {
         MerchantId id = session.getMerchant();
         boolean atelier = id == MerchantId.CHRYS && session.getScreen() != ShopScreen.MENU
-                && session.getScreen() != ShopScreen.TALK;
+                && session.getScreen() != ShopScreen.TALK && session.getScreen() != ShopScreen.BUY;
         g.setFont(TITLE);
         HUD.shadowText(g, atelier ? "Tecelagem de Ressonâncias" : id.getShopName(), ShopLayout.CONTENT_X, 62,
                 theme.accent());
         g.setFont(SUBTITLE);
         String sub = switch (session.getScreen()) {
             case MENU -> "O que deseja?";
-            case BUY -> id == MerchantId.CHLOE ? "Armas à venda — andar " + session.getFloor()
-                    : "Poções à venda — andar " + session.getFloor();
+            case BUY -> switch (id) {
+                case CHLOE -> "Armas à venda — andar " + session.getFloor();
+                case LUKE -> "Poções à venda — andar " + session.getFloor();
+                case CHRYS -> "Acessórios à venda — andar " + session.getFloor();
+            };
             case SELL -> "Revenda: 40% do preço base";
             case TALK -> "Conversa";
             case WEAVE -> "Modificações de Ressonância";
             case ENCHANT -> "Encantamentos de frequência (apenas um equipado)";
             case CONSULT -> "Suas modificações";
+            case UPGRADE -> "Forja — andar " + session.getFloor() + " (limite: nível "
+                    + ShopConfig.maxUpgradeLevel(session.getFloor()) + ")";
         };
         HUD.shadowText(g, sub, ShopLayout.CONTENT_X, 84, MUTED);
     }
@@ -277,14 +286,17 @@ public final class ShopPanel {
         int y = ShopLayout.PANEL.y + ShopLayout.PANEL.height - 16;
         String hints = switch (session.getScreen()) {
             case MENU -> "[↑↓] escolher   [Enter] confirmar   [ESC] sair   (mouse: clique)";
-            case BUY -> session.getMerchant() == MerchantId.LUKE
-                    ? "[↑↓] produto   [←→] quantidade   [Enter] comprar   [ESC] voltar"
-                    : "[↑↓] arma   [Enter] comprar   [ESC] voltar";
+            case BUY -> switch (session.getMerchant()) {
+                case LUKE -> "[↑↓] produto   [←→] quantidade   [Enter] comprar   [ESC] voltar";
+                case CHLOE -> "[↑↓] arma   [Enter] comprar   [ESC] voltar";
+                case CHRYS -> "[↑↓] acessório   [Enter] comprar   [ESC] voltar";
+            };
             case SELL -> "[↑↓] item   [Enter] vender uma unidade   [ESC] voltar";
             case TALK -> "[Enter] continuar   [ESC] voltar";
             case WEAVE -> "[←→] combinação   [↑↓] modificação   [Enter] comprar/equipar   [X] original   [ESC] voltar";
             case ENCHANT -> "[↑↓] encantamento   [Enter] comprar/equipar   [X] remover   [ESC] voltar";
             case CONSULT -> "[Enter] ou [ESC] voltar";
+            case UPGRADE -> "[Enter] aprimorar a arma equipada   [ESC] voltar";
         };
         HUD.shadowText(g, hints, ShopLayout.PANEL.x + 20, y, MUTED);
         String feedback = session.getFeedback();
@@ -348,6 +360,51 @@ public final class ShopPanel {
         HUD.shadowText(g, "Efeito: " + weapon.getEffect().getDescription(), x, y, TEXT);
         y += 18;
         HUD.shadowText(g, "* estimativa sem defesa inimiga", x, y, MUTED);
+    }
+
+    /** Chrys: acessórios, com efeitos (penalidades em vermelho) e o acessório equipado para comparar. */
+    private void drawAccessoryShop(Graphics2D g, MerchantSessionView session, Theme theme, Player player) {
+        ShopInventory stock = session.getStock();
+        drawOfferList(g, session, theme, stock);
+        drawDetailBox(g, theme);
+        ShopItem offer = stock.get(session.getListIndex());
+        if (offer == null || !(offer.getItem() instanceof Equipment item)) {
+            return;
+        }
+        Rectangle d = ShopLayout.DETAIL;
+        int x = d.x + 12;
+        int y = d.y + 22;
+        g.drawImage(assets.get(item.getSpriteKey()), x, y - 14, 32, 32, null);
+        g.setFont(HEADER);
+        HUD.shadowText(g, item.getName(), x + 40, y, HUDColors.of(item.getRarity()));
+        drawRarity(g, item.getRarity(), x + 40, y + 18);
+        y += 40;
+        g.setFont(BODY);
+        for (String line : TutorialOverlay.wrap(item.getDescription(), g.getFontMetrics(), d.width - 24)) {
+            HUD.shadowText(g, line, x, y, MUTED);
+            y += 15;
+        }
+        y += 6;
+        g.setFont(BODY_BOLD);
+        HUD.shadowText(g, "Efeitos", x, y, TEXT);
+        y += 17;
+        g.setFont(BODY);
+        for (String line : item.getEffectLines()) {
+            HUD.shadowText(g, line, x, y, Equipment.isDrawbackLine(line) ? WORSE : BETTER);
+            y += 15;
+        }
+        y += 8;
+        Equipment current = player.getInventory().getEquipped(item.getSlot());
+        g.setFont(BODY_BOLD);
+        HUD.shadowText(g, "Equipado: " + (current == null ? "nenhum" : current.getName()), x, y, TEXT);
+        if (current != null) {
+            y += 16;
+            g.setFont(BODY);
+            for (String line : current.getEffectLines()) {
+                HUD.shadowText(g, line, x, y, MUTED);
+                y += 15;
+            }
+        }
     }
 
     private int compare(Graphics2D g, int x, int y, String label, String value, int now, int after,
@@ -505,7 +562,7 @@ public final class ShopPanel {
         y += 40;
         g.setFont(BODY);
         for (String line : item.getEffectLines()) {
-            HUD.shadowText(g, line, x, y, TEXT);
+            HUD.shadowText(g, line, x, y, Equipment.isDrawbackLine(line) ? Palette.UI_TEXT_DANGER : TEXT);
             y += 15;
         }
         y += 8;
@@ -721,6 +778,66 @@ public final class ShopPanel {
         y += 24;
         HUD.shadowText(g, "Limite global: nenhuma duração passa", x, y, MUTED);
         HUD.shadowText(g, "de 2x a original.", x, y + 15, MUTED);
+    }
+
+    /** Forja da Chloe: arma equipada, nível atual, ganho do próximo nível, limite do andar e preço. */
+    private void drawForge(Graphics2D g, MerchantSessionView session, Theme theme, Player player) {
+        Rectangle box = new Rectangle(ShopLayout.CONTENT_X, ShopLayout.CONTENT_TOP, 604, 300);
+        g.setColor(theme.inner());
+        g.fillRect(box.x, box.y, box.width, box.height);
+        g.setColor(theme.border());
+        g.drawRect(box.x, box.y, box.width, box.height);
+        int x = box.x + 18;
+        int y = box.y + 30;
+        Weapon weapon = session.getForgeTarget();
+        if (weapon == null) {
+            g.setFont(HEADER);
+            HUD.shadowText(g, "Nenhuma arma equipada.", x, y, MUTED);
+            return;
+        }
+        g.drawImage(assets.get(weapon.getSpriteKey()), x, y - 8, 64, 64, null);
+        int tx = x + 80;
+        g.setFont(HEADER);
+        HUD.shadowText(g, weapon.getName(), tx, y + 6, HUDColors.of(weapon.getRarity()));
+        g.setFont(BODY);
+        HUD.shadowText(g, weapon.getWeaponCategory().getDisplayName() + " · " + weapon.getRarity().getDisplayName(),
+                tx, y + 24, MUTED);
+        int level = weapon.getUpgradeLevel();
+        int cap = ShopConfig.maxUpgradeLevel(session.getFloor());
+        for (int i = 0; i < Weapon.MAX_UPGRADE; i++) {
+            int px = tx + i * 18;
+            int py = y + 34;
+            g.setColor(i < level ? Palette.UI_TEXT_GOLD : i < cap ? theme.border() : new Color(40, 32, 48));
+            g.fillRect(px, py, 14, 10);
+            g.setColor(Palette.UI_SHADOW);
+            g.drawRect(px, py, 14, 10);
+        }
+        y += 84;
+        g.setFont(BODY_BOLD);
+        int now = weapon.getAttackBonus();
+        if (level >= Weapon.MAX_UPGRADE) {
+            HUD.shadowText(g, "Ataque da arma: +" + now + "  (nível máximo)", x, y, BETTER);
+            return;
+        }
+        if (level >= cap) {
+            HUD.shadowText(g, "Ataque da arma: +" + now, x, y, BETTER);
+        } else {
+            HUD.shadowText(g, "Ataque da arma: +" + now + "  →  +" + (now + weapon.getUpgradeStep()), x, y, BETTER);
+        }
+        y += 20;
+        g.setFont(BODY);
+        HUD.shadowText(g, "Cada nível soma +" + weapon.getUpgradeStep()
+                + " de ataque (15% do bônus base, no mínimo +2).", x, y, TEXT);
+        y += 18;
+        HUD.shadowText(g, "O limite sobe com o andar: 2 nas Criptas, depois 3, 4 e 5.", x, y, MUTED);
+        y += 28;
+        g.setFont(BODY_BOLD);
+        if (level >= cap) {
+            HUD.shadowText(g, "Limite deste andar atingido: volte mais fundo na masmorra.", x, y, WORSE);
+            return;
+        }
+        int price = ForgeSystem.priceFor(weapon);
+        HUD.shadowText(g, "Preço: " + price + " ouro", x, y, player.getGold() >= price ? Palette.UI_TEXT_GOLD : WORSE);
     }
 
     private void drawConsult(Graphics2D g, GameView view, Theme theme) {

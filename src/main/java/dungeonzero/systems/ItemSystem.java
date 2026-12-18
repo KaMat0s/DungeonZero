@@ -10,7 +10,9 @@ import dungeonzero.items.EquipmentSlot;
 import dungeonzero.items.Inventory;
 import dungeonzero.items.Item;
 import dungeonzero.items.BuffPotion;
+import dungeonzero.items.BuffType;
 import dungeonzero.items.ItemStack;
+import dungeonzero.items.LootLuck;
 import dungeonzero.items.LootTable;
 import dungeonzero.items.Potion;
 import dungeonzero.utils.GameConfig;
@@ -98,9 +100,16 @@ public class ItemSystem {
         return out;
     }
 
+    private LootLuck luck;
+
+    /** Proteção contra azar da partida (a mesma dos baús). */
+    public void setLuck(LootLuck luck) {
+        this.luck = luck;
+    }
+
     /** Recompensa extra de um inimigo derrotado (poção ou, raramente, equipamento). */
     public Item dropEnemyLoot(Enemy enemy, Room room, int floor, Random random) {
-        Item item = LootTable.rollEnemyDrop(floor, random);
+        Item item = LootTable.rollEnemyDrop(floor, random, luck);
         if (item != null) {
             room.getItems().add(new ItemDrop(enemy.getCenterX() + 8, enemy.getCenterY() + 4, item));
         }
@@ -225,6 +234,9 @@ public class ItemSystem {
         }
         player.getInventory().takeOne(slot);
         boolean renewed = player.getBuffs().apply(potion.getBuff(), potion.getDurationSeconds());
+        if (potion.getBuff() == BuffType.PURITY) {
+            player.getCorruption().purify(potion.getDurationSeconds());
+        }
         player.onEquipmentChanged();
         potionCooldown = POTION_COOLDOWN;
         return new BuffUse(renewed ? BuffResult.RENEWED : BuffResult.APPLIED, potion);

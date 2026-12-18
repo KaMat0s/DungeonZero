@@ -13,10 +13,10 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 
 /**
- * Tela de pausa com as instruções completas: controles, frequências e combinações de Ressonância.
- * O mundo fica congelado por trás (inclusive os temporizadores da Ressonância).
+ * "Como jogar": controles, combate, frequências e combinações de Ressonância. Aberta pelo menu inicial e pelo menu
+ * de pausa (com a partida congelada por trás).
  */
-public class PauseScreen {
+public class HowToPlayScreen {
 
     private static final Font TITLE = new Font(Font.SERIF, Font.BOLD, 40);
     private static final Font HEADER = new Font(Font.MONOSPACED, Font.BOLD, 14);
@@ -26,20 +26,20 @@ public class PauseScreen {
 
     private final AssetManager assets;
 
-    public PauseScreen(AssetManager assets) {
+    public HowToPlayScreen(AssetManager assets) {
         this.assets = assets;
     }
 
-    public void render(Graphics2D g, GameView view) {
+    public void render(Graphics2D g, ResonanceConfig cfg) {
         int w = GameConfig.SCREEN_WIDTH;
         g.setColor(OVERLAY);
         g.fillRect(0, 0, w, GameConfig.SCREEN_HEIGHT);
         g.setFont(TITLE);
-        centered(g, "PAUSADO", 70, Palette.UI_TEXT_GOLD);
+        centered(g, "COMO JOGAR", 70, Palette.UI_TEXT_GOLD);
 
         int lx = 40;
         int top = 100;
-        HUD.drawPanel(g, lx, top, 330, 470);
+        HUD.drawPanel(g, lx, top, 330, 482);
         g.setFont(HEADER);
         HUD.shadowText(g, "CONTROLES", lx + 16, top + 26, Palette.UI_TEXT_GOLD);
         String[][] controls = {
@@ -47,10 +47,11 @@ public class PauseScreen {
                 {"ESPAÇO", "atacar"},
                 {"SHIFT", "esquivar"},
                 {"Q (segurar)", "bloquear (frente)"},
-                {"E", "escadaria / baú / fonte"},
+                {"E", "interagir / lojas"},
                 {"I", "inventário"},
                 {"R", "beber poção"},
-                {"ESC", "pausar / continuar"},
+                {"ESC", "menu de pausa"},
+                {"ENTER", "confirmar"},
                 {"F3", "depuração"},
         };
         int y = top + 52;
@@ -78,12 +79,25 @@ public class PauseScreen {
             HUD.shadowText(g, line, lx + 16, y, Palette.UI_TEXT);
             y += 18;
         }
+        y += 8;
+        g.setFont(HEADER);
+        HUD.shadowText(g, "OBJETIVO", lx + 16, y, Palette.UI_TEXT_GOLD);
+        String[] goal = {
+                "Limpe as salas, desça " + GameConfig.FINAL_FLOOR + " andares",
+                "  e derrote Malakar, o chefe final.",
+                "Santuário: lojas seguras (E).",
+        };
+        y += 22;
+        g.setFont(BODY);
+        for (String line : goal) {
+            HUD.shadowText(g, line, lx + 16, y, Palette.UI_TEXT);
+            y += 18;
+        }
 
         int rx = 390;
-        HUD.drawPanel(g, rx, top, 530, 470);
+        HUD.drawPanel(g, rx, top, 530, 482);
         g.setFont(HEADER);
         HUD.shadowText(g, "RESSONÂNCIA", rx + 16, top + 26, Palette.UI_TEXT_GOLD);
-        ResonanceConfig cfg = view.getResonanceConfig();
         String[] how = {
                 "Acerte " + cfg.redHitsRequired() + " golpes seguidos (máx. " + format(cfg.redMaxInterval())
                         + " s entre eles).",
@@ -127,7 +141,7 @@ public class PauseScreen {
 
         g.setFont(HEADER);
         double pulse = 0.6 + 0.4 * Math.sin(System.nanoTime() / 2.5e8);
-        centered(g, "[ESC]  Continuar", 612, HUDColors.withAlpha(Palette.UI_TEXT_GOLD, (int) (255 * pulse)));
+        centered(g, "[ESC] / [ENTER]  Voltar", 612, HUDColors.withAlpha(Palette.UI_TEXT_GOLD, (int) (255 * pulse)));
     }
 
     private static String format(double value) {

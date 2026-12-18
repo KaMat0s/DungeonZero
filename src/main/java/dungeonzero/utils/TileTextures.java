@@ -130,6 +130,140 @@ public final class TileTextures {
         return img;
     }
 
+    // ---------- Cavernas da Corrupção ----------
+
+    private static final Color[] CAVE_STONE = {
+            new Color(74, 56, 76), new Color(66, 50, 70), new Color(80, 61, 80), new Color(70, 52, 66)
+    };
+    private static final Color CAVE_GAP = new Color(30, 21, 36);
+    private static final Color CAVE_LIGHT = new Color(98, 76, 96);
+    private static final Color CAVE_DARK = new Color(52, 38, 56);
+    private static final Color CAVE_GLOW = new Color(150, 84, 210);
+    private static final Color CAVE_GLOW_DIM = new Color(98, 56, 140);
+    private static final Color CAVE_ROCK = new Color(56, 42, 64);
+    private static final Color CAVE_ROCK_ALT = new Color(48, 36, 56);
+    private static final Color CAVE_ROCK_LIGHT = new Color(78, 60, 86);
+    private static final Color CAVE_ROCK_DARK = new Color(32, 24, 40);
+    private static final Color CAVE_VEIN = new Color(170, 96, 235);
+
+    /**
+     * Piso das Cavernas: pedras irregulares (calçamento rachado do guia do bioma). Variantes: 0 e 1 lisas,
+     * 2 com rachadura de brilho violeta, 3 com lascas de cristal.
+     */
+    public static BufferedImage cavernFloor(int variant) {
+        if (variant < 0 || variant >= FLOOR_VARIANTS) {
+            throw new IllegalArgumentException("Variante de piso inválida: " + variant);
+        }
+        Random rnd = new Random(6151L * (variant + 3));
+        BufferedImage img = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
+        // Pedras de tamanhos diferentes: cada pixel pertence à pedra cujo centro (deslocado) está mais perto.
+        int[][] centers = {{3, 3}, {11, 2}, {7, 8}, {2, 12}, {13, 10}, {9, 14}};
+        for (int[] c : centers) {
+            c[0] = Math.floorMod(c[0] + variant * 3, SIZE);
+            c[1] = Math.floorMod(c[1] + variant, SIZE);
+        }
+        for (int y = 0; y < SIZE; y++) {
+            for (int x = 0; x < SIZE; x++) {
+                int best = -1;
+                int second = Integer.MAX_VALUE;
+                int bestD = Integer.MAX_VALUE;
+                for (int i = 0; i < centers.length; i++) {
+                    int dx = Math.min(Math.abs(x - centers[i][0]), SIZE - Math.abs(x - centers[i][0]));
+                    int dy = Math.min(Math.abs(y - centers[i][1]), SIZE - Math.abs(y - centers[i][1]));
+                    int d = dx * dx + dy * dy;
+                    if (d < bestD) {
+                        second = bestD;
+                        bestD = d;
+                        best = i;
+                    } else if (d < second) {
+                        second = d;
+                    }
+                }
+                Color color;
+                if (second - bestD <= 3) {
+                    color = CAVE_GAP; // junta entre pedras
+                } else {
+                    color = CAVE_STONE[(best + variant) % CAVE_STONE.length];
+                    double n = rnd.nextDouble();
+                    if (n < 0.07) {
+                        color = CAVE_DARK;
+                    } else if (n < 0.11) {
+                        color = CAVE_LIGHT;
+                    }
+                }
+                img.setRGB(x, y, color.getRGB());
+            }
+        }
+        if (variant == 2) {
+            int[][] crack = {{4, 5}, {5, 6}, {6, 6}, {7, 7}, {8, 8}, {8, 9}, {9, 10}};
+            for (int i = 0; i < crack.length; i++) {
+                img.setRGB(crack[i][0], crack[i][1], (i % 3 == 1 ? CAVE_GLOW : CAVE_GLOW_DIM).getRGB());
+            }
+        } else if (variant == 3) {
+            int[][] shard = {{11, 4}, {11, 5}, {12, 5}, {4, 11}, {5, 12}};
+            for (int[] p : shard) {
+                img.setRGB(p[0], p[1], CAVE_GLOW.getRGB());
+            }
+            img.setRGB(12, 4, CAVE_VEIN.brighter().getRGB());
+        }
+        return img;
+    }
+
+    /** Face da rocha das Cavernas: blocos de rocha bruta com veios de cristal violeta. */
+    public static BufferedImage cavernWallFace() {
+        Random rnd = new Random(9001L);
+        BufferedImage img = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < SIZE; y++) {
+            for (int x = 0; x < SIZE; x++) {
+                Color color;
+                int block = ((x + (y / 5 % 2) * 5) / 6 + y / 5) % 2;
+                boolean seam = y % 5 == 4 || (x + (y / 5 % 2) * 5) % 6 == 5;
+                if (y == 0) {
+                    color = CAVE_ROCK_LIGHT;
+                } else if (seam) {
+                    color = CAVE_ROCK_DARK;
+                } else {
+                    color = block == 0 ? CAVE_ROCK : CAVE_ROCK_ALT;
+                    double n = rnd.nextDouble();
+                    if (y % 5 == 0 || n < 0.08) {
+                        color = CAVE_ROCK_LIGHT;
+                    } else if (n < 0.16) {
+                        color = CAVE_ROCK_DARK;
+                    }
+                }
+                if (y >= 12) {
+                    color = darken(color, 0.75);
+                }
+                img.setRGB(x, y, color.getRGB());
+            }
+        }
+        int[][] vein = {{3, 2}, {4, 3}, {4, 4}, {5, 5}, {12, 8}, {12, 9}, {13, 10}};
+        for (int[] p : vein) {
+            img.setRGB(p[0], p[1], CAVE_VEIN.getRGB());
+        }
+        return img;
+    }
+
+    /** Topo da rocha das Cavernas (massa escura arroxeada). */
+    public static BufferedImage cavernWallTop() {
+        Random rnd = new Random(2718L);
+        BufferedImage img = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
+        Color base = new Color(26, 19, 33);
+        Color light = new Color(36, 26, 45);
+        Color dark = new Color(19, 14, 25);
+        for (int y = 0; y < SIZE; y++) {
+            for (int x = 0; x < SIZE; x++) {
+                double n = rnd.nextDouble();
+                Color color = n < 0.09 ? light : (n < 0.18 ? dark : base);
+                if (n > 0.995) {
+                    color = CAVE_GLOW_DIM;
+                }
+                img.setRGB(x, y, color.getRGB());
+            }
+        }
+        return img;
+    }
+
     private static Color darken(Color c, double factor) {
         return new Color((int) (c.getRed() * factor), (int) (c.getGreen() * factor), (int) (c.getBlue() * factor));
     }

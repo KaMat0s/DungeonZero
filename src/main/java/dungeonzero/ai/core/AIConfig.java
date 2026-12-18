@@ -25,7 +25,8 @@ package dungeonzero.ai.core;
  * @param maxLeadPixels        antecipação máxima de um disparo
  * @param investigateSeconds   tempo procurando na última posição conhecida
  * @param hearingRadius        alcance dos sons de combate
- * @param adaptationCaps       influência máxima da adaptação por andar (1 a 5)
+ * @param adaptationCaps       influência máxima da adaptação por andar (1 a 20). O 6º andar recua um pouco:
+ *                             bioma novo, inimigos novos; a pressão volta a crescer a partir dali.
  */
 public record AIConfig(
         double minDecisionInterval,
@@ -59,7 +60,8 @@ public record AIConfig(
             10.0, 24, 12, 25.0,
             0.60, 1.60, 0.12, 0.10, 40.0,
             64, 3.0, 170,
-            new double[]{0.10, 0.25, 0.40, 0.55, 0.70});
+            new double[]{0.10, 0.25, 0.40, 0.55, 0.70,
+                    0.62, 0.66, 0.72, 0.76, 0.80, 0.80, 0.83, 0.85, 0.87, 0.88, 0.90, 0.91, 0.92, 0.93, 0.95});
 
     public AIConfig {
         if (minDecisionInterval <= 0 || maxDecisionInterval < minDecisionInterval) {
@@ -74,7 +76,7 @@ public record AIConfig(
         adaptationCaps = adaptationCaps.clone();
     }
 
-    /** Influência máxima da adaptação no andar (1 a 5). */
+    /** Influência máxima da adaptação no andar (1 a 20; além disso, a do último). */
     public double adaptationCap(int floor) {
         int index = Math.max(1, Math.min(floor, adaptationCaps.length)) - 1;
         return adaptationCaps[index];
@@ -84,7 +86,22 @@ public record AIConfig(
      * Atacantes corpo a corpo simultâneos: 2 por padrão; 3 a partir do 4º andar com 5 ou mais inimigos na sala.
      */
     public int meleeAttackerLimit(int floor, int enemiesInRoom) {
-        return floor >= 4 && enemiesInRoom >= 5 ? baseMeleeAttackers + 1 : baseMeleeAttackers;
+        return meleeAttackerLimit(floor, enemiesInRoom, false);
+    }
+
+    /**
+     * Atacantes simultâneos com coordenação: a partir do 8º andar, grupos de 4 ou mais coordenam um atacante a
+     * mais; um Comandante vivo libera mais um. Nunca passa de 4 (o jogador sempre tem como reagir).
+     */
+    public int meleeAttackerLimit(int floor, int enemiesInRoom, boolean commander) {
+        int limit = floor >= 4 && enemiesInRoom >= 5 ? baseMeleeAttackers + 1 : baseMeleeAttackers;
+        if (floor >= 8 && enemiesInRoom >= 4) {
+            limit = Math.max(limit, baseMeleeAttackers + 1);
+        }
+        if (commander) {
+            limit++;
+        }
+        return Math.min(limit, baseMeleeAttackers + 2);
     }
 
     @Override

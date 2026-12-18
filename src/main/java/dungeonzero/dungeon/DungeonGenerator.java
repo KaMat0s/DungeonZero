@@ -2,13 +2,16 @@ package dungeonzero.dungeon;
 
 import dungeonzero.entities.Difficulty;
 import dungeonzero.entities.Direction;
-import dungeonzero.entities.DungeonKeeper;
 import dungeonzero.items.Chest;
+import dungeonzero.items.LootLuck;
 import dungeonzero.items.LootTable;
+import dungeonzero.entities.EliteModifier;
+import dungeonzero.entities.caverns.CrystalBug;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.GoblinArcher;
 import dungeonzero.entities.Skeleton;
 import dungeonzero.entities.Slime;
+import dungeonzero.utils.Balance;
 import dungeonzero.utils.GameConfig;
 
 import java.awt.Point;
@@ -38,18 +41,25 @@ import java.util.Random;
  */
 public class DungeonGenerator {
 
+    /** Proteção contra azar da partida (compartilhada com os drops de inimigos); null = sem proteção. */
+    private LootLuck luck;
+
+    public void setLuck(LootLuck luck) {
+        this.luck = luck;
+    }
+
     private static final int MAX_EXTRA_EDGES = 2;
     private static final int MAX_ATTEMPTS = 64;
     private static final double EXTRA_EDGE_CHANCE = 0.35;
     private static final int T = GameConfig.TILE_SIZE;
 
     /**
-     * @param floorNumber andar (1 a {@link GameConfig#FINAL_FLOOR})
+     * @param floorNumber andar (1 ao último andar previsto no balanceamento)
      * @param random      gerador da partida (determina o resultado para uma mesma seed)
      * @param difficulty  multiplicadores aplicados aos inimigos comuns
      */
     public Floor generate(int floorNumber, Random random, Difficulty difficulty) {
-        if (floorNumber < 1 || floorNumber > GameConfig.FINAL_FLOOR) {
+        if (floorNumber < 1 || floorNumber > Balance.get().getMaxFloors()) {
             throw new IllegalArgumentException("Andar inválido: " + floorNumber);
         }
         // Raro: nenhuma sala (fora a saída) tem o espaço de cima livre para o Santuário. O andar é sorteado de
@@ -64,7 +74,10 @@ public class DungeonGenerator {
     }
 
     private Floor attempt(int floorNumber, Random random, Difficulty difficulty) {
-        boolean finalFloor = floorNumber == GameConfig.FINAL_FLOOR;
+        // Andar de chefe (5, 10, 15, 20): a sala mais distante é a arena. Só no último andar da campanha ela não
+        // tem escadaria (derrotar o chefe encerra a partida).
+        boolean finalFloor = BossSchedule.isBossFloor(floorNumber) && BossSchedule.bossFor(floorNumber).isPresent();
+        boolean lastFloor = floorNumber >= GameConfig.FINAL_FLOOR;
         int roomCount = finalFloor ? GameConfig.MIN_ROOMS_PER_FLOOR
                 : GameConfig.MIN_ROOMS_PER_FLOOR
                 + random.nextInt(GameConfig.MAX_ROOMS_PER_FLOOR - GameConfig.MIN_ROOMS_PER_FLOOR + 1);
@@ -102,11 +115,14 @@ public class DungeonGenerator {
                 room = RoomLayouts.createExitRoom();
                 exitRoom = room;
             } else if (cell.equals(exitCell)) {
-                room = RoomLayouts.createBossRoom(); // último andar: a sala mais distante é a arena do Guardião
+                room = lastFloor ? RoomLayouts.createBossRoom() : RoomLayouts.createBossRoomWithStairs();
+                if (!lastFloor) {
+                    exitRoom = room;
+                }
             } else if (cell.equals(treasureCell)) {
                 room = RoomLayouts.createTreasureRoom();
                 for (Chest chest : room.getChests()) {
-                    LootTable.fillChest(chest, floorNumber, random);
+                    LootTable.fillChest(chest, floorNumber, random, luck);
                 }
             } else if (cell.equals(specialCell)) {
                 room = RoomLayouts.createSpecialRoom();
@@ -134,7 +150,8 @@ public class DungeonGenerator {
                 populate(room, floorNumber, random, difficulty);
             } else if (room.getType() == RoomType.BOSS) {
                 Point tile = room.getEnemySpawnTiles().get(0);
-                room.addEnemy(new DungeonKeeper(tile.x * T + T / 2.0 - 14, tile.y * T + T / 2.0 - 10));
+                room.addEnemy(BossSchedule.create(floorNumber, tile.x * T + T / 2.0 - 14, tile.y * T + T / 2.0 - 10)
+                        .orElseThrow());
             }
         }
         Room sanctuary = SafeZoneGenerator.attach(cells, rooms, exitCell, random);
@@ -228,15 +245,56 @@ public class DungeonGenerator {
         throw new IllegalStateException("Células não adjacentes: " + a + " e " + b);
     }
 
-    /** Coloca inimigos em pontos de surgimento sorteados. A quantidade cresce com o andar. */
+    /** Coloca inimigos em pontos de surgimento sorteados. A quantidade vem da tabela do andar (balance.properties). */
     private void populate(Room room, int floorNumber, Random random, Difficulty difficulty) {
         List<Point> spawns = new ArrayList<>(room.getEnemySpawnTiles());
         Collections.shuffle(spawns, random);
-        int count = Math.min(spawns.size(), 2 + random.nextInt(2) + (floorNumber - 1) / 2);
+        Balance.FloorRow row = Balance.get().floor(floorNumber);
+        int count = Math.min(spawns.size(), row.enemiesMin() + random.nextInt(row.enemiesMax() - row.enemiesMin() + 1));
+        int elites = 0;
+        boolean commander = false;
+        int maxElites = Balance.get().integer("elite.maxPerRoom");
         for (int i = 0; i < count; i++) {
             Point tile = spawns.get(i);
-            room.addEnemy(createEnemy(floorNumber, random, difficulty, tile));
+            Enemy enemy = Biome.of(floorNumber) == Biome.CAVERNS
+                    ? CavernRoster.create(floorNumber, random, difficulty, tile.x * T + 6, tile.y * T + 9)
+                    : createEnemy(floorNumber, random, difficulty, tile);
+            enemy.scalePosture(difficulty.postureMultiplier());
+            // Sem chance de elite (andares 1 a 5) nenhum sorteio extra: as Criptas continuam idênticas.
+            if (row.eliteChance() > 0 && elites < maxElites && random.nextDouble() < row.eliteChance()) {
+                EliteModifier modifier = rollElite(floorNumber, random, commander);
+                if (modifier != null) {
+                    enemy.makeElite(modifier);
+                    commander |= modifier == EliteModifier.COMMANDER;
+                    elites++;
+                }
+            }
+            room.addEnemy(enemy);
+            if (enemy instanceof CrystalBug) {
+                // Crystal Bugs vêm em bando: os companheiros nascem colados ao primeiro.
+                for (int b = 1; b < CrystalBug.GROUP_SIZE; b++) {
+                    Enemy mate = new CrystalBug(enemy.getX() + (b == 1 ? -14 : 14), enemy.getY() + (b == 1 ? 8 : -6),
+                            difficulty);
+                    mate.scalePosture(difficulty.postureMultiplier());
+                    room.addEnemy(mate);
+                }
+            }
         }
+        if (Biome.of(floorNumber) == Biome.CAVERNS) {
+            CavernRoster.decorate(room, floorNumber, random);
+        }
+    }
+
+    /** Sorteia um modificador liberado no andar (no máximo um Comandante por sala). */
+    static EliteModifier rollElite(int floorNumber, Random random, boolean commanderTaken) {
+        List<EliteModifier> pool = new ArrayList<>();
+        for (EliteModifier m : EliteModifier.values()) {
+            if (floorNumber >= Balance.get().integer("elite.minFloor." + m.name())
+                    && !(commanderTaken && m == EliteModifier.COMMANDER)) {
+                pool.add(m);
+            }
+        }
+        return pool.isEmpty() ? null : pool.get(random.nextInt(pool.size()));
     }
 
     /** Sorteia o tipo de inimigo; andares mais fundos favorecem Skeletons e Goblin Archers. */

@@ -19,10 +19,19 @@ import dungeonzero.ai.core.Personality;
 import dungeonzero.ai.core.Strategy;
 import dungeonzero.ai.decision.AdaptiveWeightSystem;
 import dungeonzero.ai.decision.UtilityEvaluator;
+import dungeonzero.ai.enemies.CrawlerAI;
+import dungeonzero.ai.enemies.DesecratedKnightAI;
 import dungeonzero.ai.enemies.DungeonKeeperAI;
+import dungeonzero.ai.enemies.FungalKeeperAI;
+import dungeonzero.ai.enemies.MalakarAI;
 import dungeonzero.ai.enemies.GoblinArcherAI;
+import dungeonzero.ai.enemies.GolemAI;
+import dungeonzero.ai.enemies.KnightAI;
+import dungeonzero.ai.enemies.SentinelAI;
 import dungeonzero.ai.enemies.SkeletonAI;
 import dungeonzero.ai.enemies.SlimeAI;
+import dungeonzero.ai.enemies.StalkerAI;
+import dungeonzero.ai.enemies.VoidCasterAI;
 import dungeonzero.ai.memory.DungeonMemory;
 import dungeonzero.ai.memory.StrategyHistory;
 import dungeonzero.ai.navigation.NavigationSystem;
@@ -32,10 +41,20 @@ import dungeonzero.combat.ResonanceCombination;
 import dungeonzero.combat.ResonanceType;
 import dungeonzero.dungeon.Room;
 import dungeonzero.entities.DungeonKeeper;
+import dungeonzero.entities.EliteModifier;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.GoblinArcher;
 import dungeonzero.entities.Player;
 import dungeonzero.entities.Skeleton;
+import dungeonzero.entities.caverns.CorruptedGolem;
+import dungeonzero.entities.caverns.DesecratedKnight;
+import dungeonzero.entities.caverns.FungalKeeper;
+import dungeonzero.entities.caverns.Malakar;
+import dungeonzero.entities.caverns.CorruptedKnight;
+import dungeonzero.entities.caverns.CorruptedStalker;
+import dungeonzero.entities.caverns.CrystalCrawler;
+import dungeonzero.entities.caverns.CrystalSentinel;
+import dungeonzero.entities.caverns.VoidCaster;
 import dungeonzero.systems.AreaEffectSystem;
 import dungeonzero.systems.CollisionSystem;
 import dungeonzero.systems.LineOfSight;
@@ -200,12 +219,14 @@ public final class AISystem {
 
         List<Enemy> enemies = room.getEnemies();
         int alive = 0;
+        boolean commander = false;
         for (Enemy enemy : enemies) {
             if (enemy.isAlive()) {
                 alive++;
+                commander |= enemy.getElite() == EliteModifier.COMMANDER;
             }
         }
-        reservations.setLimit(config.meleeAttackerLimit(floor, alive));
+        reservations.setLimit(config.meleeAttackerLimit(floor, alive, commander));
         reservations.update(dt);
         AIWorld world = new AIWorld(room, player, time, floor, config, areas, collision, perception, navigation,
                 reservations, coordinator, evaluator, stats, events);
@@ -219,11 +240,15 @@ public final class AISystem {
                 continue;
             }
             enemy.update(dt);
+            if (enemy.isStructure()) {
+                continue; // cristais de chefe: só o tempo corre
+            }
             AIController controller = controllerFor(enemy);
             controller.update(world, dt);
             controller.witnessSample(dt, sample);
             anyAware |= controller.isAware();
         }
+        room.flushSpawns();
         discardDead();
         if (coordinator.tick(dt)) {
             assignRoles();
@@ -261,6 +286,35 @@ public final class AISystem {
     public static EnemyBehavior behaviorFor(Enemy enemy) {
         if (enemy instanceof DungeonKeeper) {
             return new DungeonKeeperAI();
+        }
+        // Cavernas da Corrupção: espécies com comportamento próprio (as variantes corrompidas de slime,
+        // esqueleto e goblin herdam o da espécie original).
+        if (enemy instanceof DesecratedKnight) {
+            return new DesecratedKnightAI();
+        }
+        if (enemy instanceof FungalKeeper) {
+            return new FungalKeeperAI();
+        }
+        if (enemy instanceof Malakar) {
+            return new MalakarAI();
+        }
+        if (enemy instanceof VoidCaster) {
+            return new VoidCasterAI();
+        }
+        if (enemy instanceof CorruptedKnight) {
+            return new KnightAI();
+        }
+        if (enemy instanceof CrystalCrawler) {
+            return new CrawlerAI();
+        }
+        if (enemy instanceof CrystalSentinel) {
+            return new SentinelAI();
+        }
+        if (enemy instanceof CorruptedStalker) {
+            return new StalkerAI();
+        }
+        if (enemy instanceof CorruptedGolem) {
+            return new GolemAI();
         }
         if (enemy instanceof GoblinArcher) {
             return new GoblinArcherAI();
@@ -710,7 +764,13 @@ public final class AISystem {
 
         @Override
         public void onKeeperPhase(AIController controller, int phase) {
-            notices.request(AINotices.Notice.KEEPER, phase == 2 ? "fase 2 — adaptação" : "fase 3 — ruptura", time);
+            Enemy boss = controller.getEnemy();
+            if (boss instanceof dungeonzero.entities.caverns.CavernBoss cb) {
+                notices.request(AINotices.Notice.BOSS, cb.getName() + " — fase " + phase + ": " + cb.getPhaseName(phase),
+                        time);
+            } else {
+                notices.request(AINotices.Notice.KEEPER, "fase 2 — a fúria do guardião", time);
+            }
             if (phaseListener != null) {
                 phaseListener.accept(controller.getEnemy(), phase);
             }

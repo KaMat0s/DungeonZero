@@ -97,7 +97,7 @@ class KeeperTest {
     }
 
     @Test
-    @DisplayName("AI42 — Dungeon Keeper modifica estratégias entre fases (repertório, avisos, abandono)")
+    @DisplayName("AI42 — Dungeon Keeper: 2 fases (Guardião 100–50%, Fúria abaixo de 50%), repertório e abandono")
     void keeperPhases() {
         Arena arena = bossArena(41, AGGRESSIVE, 3);
         List<Integer> phases = new ArrayList<>();
@@ -113,21 +113,24 @@ class KeeperTest {
         AIContext full = new AIContext(200, 1, true, true, true, false, true, CombatRole.PRIMARY_ATTACKER, 0,
                 PlayerBehaviorProfile.UNKNOWN, null, null, false, false, false, 0, 0, 0, 0, false, false, false,
                 false, false, 0.3, true, false, false, 1);
-        arena.run(4);
-        assertFalse(ai.isAvailable(Strategy.BOLTS, full), "Fase 1 (Observação): sem rajadas");
-        assertFalse(ai.isAvailable(Strategy.CHARGE, full));
+        arena.run(7);
+        assertFalse(ai.isAvailable(Strategy.BOLTS, full), "Fase 1 (O Guardião): sem rajadas");
+        assertFalse(ai.isAvailable(Strategy.FEINT, full), "Fase 1: sem fintas");
 
         keeper.takeDamage((int) (keeper.getMaxHp() * 0.33) + keeper.getDefense());
+        arena.run(0.1);
+        assertEquals(1, keeper.getPhase(), "67% de vida ainda é a fase 1");
+        keeper.takeDamage((int) (keeper.getMaxHp() * 0.20) + keeper.getDefense());
         arena.run(0.1);
         assertEquals(2, keeper.getPhase());
         assertEquals(List.of(2), phases);
         assertTrue(notices.contains(AINotices.Notice.KEEPER.getText()));
         arena.run(4);
-        AIContext phase2 = new AIContext(200, 0.6, true, true, true, false, true, CombatRole.PRIMARY_ATTACKER, 0,
+        AIContext phase2 = new AIContext(200, 0.45, true, true, true, false, true, CombatRole.PRIMARY_ATTACKER, 0,
                 PlayerBehaviorProfile.UNKNOWN, null, null, false, false, false, 0, 0, 0, 0, false, false, false,
                 false, false, 0.6, true, false, false, 2);
         assertTrue(ai.isAvailable(Strategy.CHARGE, phase2) || ai.isAvailable(Strategy.BOLTS, phase2),
-                "Fase 2 libera rajadas e investida (respeitando recargas)");
+                "Fase 2 libera rajadas (respeitando recargas)");
 
         // Abandono: três falhas sem acerto nesta fase.
         c.setStrikeStrategy(Strategy.SLAM);
@@ -137,26 +140,24 @@ class KeeperTest {
         assertTrue(ai.isAbandoned(Strategy.SLAM));
         assertFalse(ai.isAbandoned(Strategy.ATTACK));
 
-        keeper.takeDamage((int) (keeper.getMaxHp() * 0.40) + keeper.getDefense());
-        arena.run(0.1);
-        assertEquals(3, keeper.getPhase());
-        assertEquals(List.of(2, 3), phases);
-        assertFalse(ai.isAbandoned(Strategy.SLAM), "Nova fase: a estratégia volta a ser considerada");
-
-        // Fase 3: rajada com cinco projéteis em linha reta.
+        // Fase 2: rajada de cinco projéteis, em duas levas.
         Arena bolts = bossArena(42, CAUTIOUS, 6);
         bolts.combatEnabled = false;
         DungeonKeeper k = bolts.add(new DungeonKeeper(px(15), py(5)));
         bolts.alert(k);
-        k.takeDamage((int) (k.getMaxHp() * 0.7) + k.getDefense());
+        k.takeDamage((int) (k.getMaxHp() * 0.6) + k.getDefense());
         int maxVolley = 0;
+        int volleys = 0;
         for (int f = 0; f < 60 * 20; f++) {
             int before = bolts.room.getProjectiles().size();
             bolts.step();
-            maxVolley = Math.max(maxVolley, bolts.room.getProjectiles().size() - before);
+            int fired = bolts.room.getProjectiles().size() - before;
+            maxVolley = Math.max(maxVolley, fired);
+            volleys += fired >= 5 ? 1 : 0;
         }
-        assertEquals(3, k.getPhase());
-        assertEquals(5, maxVolley, "Rajada de cinco projéteis na fase 3");
+        assertEquals(2, k.getPhase());
+        assertEquals(5, maxVolley, "Rajada de cinco projéteis na fase 2");
+        assertTrue(volleys >= 2, "duas levas");
         for (Projectile p : bolts.room.getProjectiles()) {
             assertNotNull(p.getOwner());
         }
@@ -176,7 +177,7 @@ class KeeperTest {
         arena.combatEnabled = false;
         DungeonKeeper keeper = arena.add(new DungeonKeeper(px(15), py(4)));
         arena.alert(keeper);
-        keeper.takeDamage((int) (keeper.getMaxHp() * 0.4) + keeper.getDefense());
+        keeper.takeDamage((int) (keeper.getMaxHp() * 0.55) + keeper.getDefense());
         AIController c = arena.ctl(keeper);
         DungeonKeeperAI ai = (DungeonKeeperAI) c.getBehavior();
         boolean sawCharge = false;
@@ -197,6 +198,45 @@ class KeeperTest {
             }
         }
         assertTrue(sawCharge, "A investida foi usada contra um jogador cauteloso e distante");
+    }
+
+    @Test
+    @DisplayName("K01 — Fúria do Guardião: investida termina em onda de impacto maior, com a postura exposta")
+    void keeperCombo() {
+        Arena arena = bossArena(44, CAUTIOUS, 6);
+        arena.combatEnabled = false;
+        DungeonKeeper keeper = arena.add(new DungeonKeeper(px(15), py(4)));
+        arena.alert(keeper);
+        keeper.takeDamage((int) (keeper.getMaxHp() * 0.55) + keeper.getDefense());
+        DungeonKeeperAI ai = (DungeonKeeperAI) arena.ctl(keeper).getBehavior();
+        boolean checked = false;
+        for (int f = 0; f < 60 * 40 && !checked; f++) {
+            arena.step();
+            if (ai.getCombos() > 0) {
+                assertTrue(keeper.isWindingUp(), "a onda do combo é anunciada");
+                assertEquals(Enemy.StrikeKind.SLAM, keeper.getWindupKind());
+                assertTrue(keeper.getWindupProgress() < 0.1);
+                assertEquals(DungeonKeeperAI.FURY_SLAM_RADIUS, keeper.getSlamRadius(), 1e-9);
+                assertTrue(keeper.isPostureExposed());
+                checked = true;
+            }
+        }
+        assertTrue(checked, "o combo aconteceu");
+    }
+
+    @Test
+    @DisplayName("K02 — Postura exposta recebe pressão em dobro; a fase 1 já usa investida")
+    void exposure() {
+        DungeonKeeper a = new DungeonKeeper(0, 0);
+        DungeonKeeper b = new DungeonKeeper(0, 0);
+        b.exposePosture(1.0);
+        a.addPosture(30);
+        b.addPosture(30);
+        assertEquals(a.getPosture() * 2, b.getPosture(), 1e-9);
+        b.update(1.1);
+        assertFalse(b.isPostureExposed());
+        assertEquals(1, a.getPhase());
+        assertEquals(0.5, DungeonKeeper.PHASE_TWO_THRESHOLD, 1e-9);
     }
 
     @Test

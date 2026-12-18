@@ -3,6 +3,7 @@ package dungeonzero.core;
 import dungeonzero.ai.AISystem;
 import dungeonzero.combat.AttackOutcome;
 import dungeonzero.combat.CombatListener;
+import dungeonzero.combat.EliteSystem;
 import dungeonzero.combat.CombatStatistics;
 import dungeonzero.combat.ResonanceAbilities;
 import dungeonzero.combat.ResonanceCombination;
@@ -11,9 +12,11 @@ import dungeonzero.combat.ResonanceState;
 import dungeonzero.combat.ResonanceSystem;
 import dungeonzero.combat.ResonanceType;
 import dungeonzero.entities.Enemy;
+import dungeonzero.entities.caverns.CavernBoss;
 import dungeonzero.entities.Player;
 import dungeonzero.systems.EffectSystem;
 import dungeonzero.systems.MessageSystem;
+import dungeonzero.systems.CorruptionSystem;
 import dungeonzero.systems.SoundSystem;
 import dungeonzero.systems.ParticleSystem;
 import dungeonzero.systems.TutorialSystem;
@@ -84,8 +87,86 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     public void onEnemyDamaged(Enemy enemy, int damage) {
         ai.onPlayerAttackLanded(enemy);
         ai.onEnemyDamaged(enemy, damage);
+        effects.hitstop(0.03); // peso do impacto (críticos, quebras e chefes pedem mais)
         effects.spawn(String.valueOf(damage), enemy.getCenterX(), enemy.getY() - 20, EffectSystem.Kind.ENEMY_DAMAGE);
         particles.burst(enemy.getCenterX(), enemy.getCenterY() - 6, 6, 40, 110, 0.3, 2, Palette.FX_IMPACT, 120);
+    }
+
+    /** Corrupção do quadro: efeito "Corrompido" ao atingir o limite e dano das áreas do vazio. */
+    void onCorruption(CorruptionSystem.Result result, Player player) {
+        if (result.voidDamage() > 0) {
+            onPlayerDamaged(result.voidDamage(), player.getCenterX(), player.getCenterY());
+        }
+        if (result.corruptedNow()) {
+            effects.spawn("CORROMPIDO!", player.getCenterX(), player.getY() - 30, EffectSystem.Kind.CRITICAL);
+            particles.burst(player.getCenterX(), player.getCenterY() - 6, 22, 50, 140, 0.6, 2, 0xFFB45CFF, -20);
+            sound.play(SoundSystem.Sound.POSTURE_BREAK);
+            messages.show("Corrompido: defesa e cura reduzidas, Ressonância instável. Saia das áreas violeta.", 3.0);
+        }
+    }
+
+    /** Entrada na arena: apresentação do chefe (faixa com nome e título; tremor nos chefes principais). */
+    void onBossIntro(Enemy boss, int floor) {
+        if (boss == null) {
+            return;
+        }
+        if (boss instanceof CavernBoss cb) {
+            String title = switch (boss.getName()) {
+                case "Malakar" -> "O Coração Corrompido desperta";
+                case "Cavaleiro Profanado" -> "O juramento foi quebrado";
+                default -> "Os esporos se agitam";
+            };
+            messages.showBanner(boss.getName().toUpperCase(), title, MessageSystem.Tone.AI, 3.6);
+            if (cb.isMainBoss()) {
+                effects.shake(5, 0.6);
+                sound.play(SoundSystem.Sound.KEEPER_PHASE);
+            }
+        } else {
+            messages.show("O Guardião da Masmorra desperta. Ele conhece seus passos.", 3.2);
+        }
+    }
+
+    /** Chefe derrotado: explosão de partículas, onda e tremor (animação de derrota). */
+    void onBossDefeated(Enemy boss) {
+        effects.shake(6, 0.8);
+        effects.spawnShockwave(boss.getCenterX(), boss.getCenterY(), 180);
+        particles.burst(boss.getCenterX(), boss.getCenterY() - 20, 70, 60, 260, 1.2, 3, 0xFFB45CFF, -30);
+        particles.burst(boss.getCenterX(), boss.getCenterY() - 20, 30, 30, 140, 1.4, 2, 0xFFFFE9A0, -60);
+        sound.play(SoundSystem.Sound.KEEPER_PHASE);
+        effects.spawn("DERROTADO", boss.getCenterX(), boss.getY() - 50, EffectSystem.Kind.CRITICAL);
+    }
+
+    /** Morte de um elite: estilhaços do Corrompido ou vacilo dos aliados do Comandante. */
+    void onEliteDeath(Enemy enemy, EliteSystem.DeathResult result) {
+        int color = enemy.getElite().color();
+        particles.burst(enemy.getCenterX(), enemy.getCenterY() - 4, 18, 60, 160, 0.5, 2, color, 40);
+        if (result.shards() > 0) {
+            effects.spawnShockwave(enemy.getCenterX(), enemy.getCenterY(), 26);
+            sound.play(SoundSystem.Sound.POSTURE_BREAK);
+        }
+        for (Enemy ally : result.staggered()) {
+            effects.spawn("VACILA", ally.getCenterX(), ally.getY() - 26, EffectSystem.Kind.BLOCK);
+        }
+    }
+
+    @Override
+    public void onPostureBreak(Enemy enemy) {
+        effects.spawn("QUEBRA!", enemy.getCenterX(), enemy.getY() - 40, EffectSystem.Kind.CRITICAL);
+        effects.spawnShockwave(enemy.getCenterX(), enemy.getCenterY(), 34);
+        effects.shake(3, 0.18);
+        particles.burst(enemy.getCenterX(), enemy.getCenterY() - 4, 16, 70, 170, 0.45, 2, 0xFFFFE9A0, 60);
+        sound.play(SoundSystem.Sound.POSTURE_BREAK);
+    }
+
+    @Override
+    public void onEnemyInterrupted(Enemy enemy) {
+        effects.spawn("INTERROMPIDO", enemy.getCenterX(), enemy.getY() - 30, EffectSystem.Kind.BLOCK);
+    }
+
+    @Override
+    public void onCriticalHit(Enemy enemy, int damage) {
+        effects.spawn("CRÍTICO!", enemy.getCenterX(), enemy.getY() - 34, EffectSystem.Kind.CRITICAL);
+        particles.burst(enemy.getCenterX(), enemy.getCenterY(), 10, 60, 140, 0.35, 2, 0xFFFFD648, 0);
     }
 
     @Override

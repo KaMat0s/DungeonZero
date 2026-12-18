@@ -7,9 +7,12 @@ import dungeonzero.combat.ResonanceModifier;
 import dungeonzero.combat.ResonanceWeavingSystem;
 import dungeonzero.entities.Player;
 import dungeonzero.entities.npc.Merchant;
+import dungeonzero.items.Equipment;
+import dungeonzero.items.EquipmentSlot;
 import dungeonzero.items.Inventory;
 import dungeonzero.items.ItemStack;
 import dungeonzero.items.Weapon;
+import dungeonzero.shop.ForgeSystem;
 import dungeonzero.shop.MerchantId;
 import dungeonzero.shop.ShopConfig;
 import dungeonzero.shop.ShopInventory;
@@ -52,6 +55,7 @@ final class MerchantController implements MerchantSessionView {
     private int floor;
     private ShopScreen screen = ShopScreen.MENU;
     private List<MenuEntry> menu = List.of();
+    private Weapon forgeTarget;
     private int menuIndex;
     private int listIndex;
     private int quantity = 1;
@@ -88,6 +92,7 @@ final class MerchantController implements MerchantSessionView {
         shops.getStatistics().recordVisit(target.getId());
         target.setTalking(true);
         getSellableSlots(player.getInventory());
+        forgeTarget = player.getInventory().getEquipped(EquipmentSlot.WEAPON) instanceof Weapon w ? w : null;
     }
 
     void close() {
@@ -110,12 +115,14 @@ final class MerchantController implements MerchantSessionView {
     private static List<MenuEntry> buildMenu(MerchantId id) {
         return switch (id) {
             case CHLOE -> List.of(new MenuEntry("Comprar armas", ShopScreen.BUY),
+                    new MenuEntry("Aprimorar arma", ShopScreen.UPGRADE),
                     new MenuEntry("Vender equipamentos", ShopScreen.SELL),
                     new MenuEntry("Conversar", ShopScreen.TALK), new MenuEntry("Sair", null));
             case LUKE -> List.of(new MenuEntry("Comprar poções", ShopScreen.BUY),
                     new MenuEntry("Vender consumíveis", ShopScreen.SELL),
                     new MenuEntry("Conversar", ShopScreen.TALK), new MenuEntry("Sair", null));
-            case CHRYS -> List.of(new MenuEntry("Modificar Ressonâncias", ShopScreen.WEAVE),
+            case CHRYS -> List.of(new MenuEntry("Comprar acessórios", ShopScreen.BUY),
+                    new MenuEntry("Modificar Ressonâncias", ShopScreen.WEAVE),
                     new MenuEntry("Adquirir encantamentos", ShopScreen.ENCHANT),
                     new MenuEntry("Consultar modificações", ShopScreen.CONSULT),
                     new MenuEntry("Conversar", ShopScreen.TALK), new MenuEntry("Sair", null));
@@ -131,6 +138,7 @@ final class MerchantController implements MerchantSessionView {
             return Outcome.CLOSE;
         }
         getSellableSlots(player.getInventory());
+        forgeTarget = player.getInventory().getEquipped(EquipmentSlot.WEAPON) instanceof Weapon w ? w : null;
         if (input.wasPressed(GameAction.PAUSE)) {
             if (screen == ShopScreen.MENU) {
                 return leave();
@@ -148,7 +156,39 @@ final class MerchantController implements MerchantSessionView {
             case WEAVE -> updateWeave(player, click);
             case ENCHANT -> updateEnchant(player, click);
             case CONSULT -> confirmPressed() || click != null ? backToMenu() : Outcome.NONE;
+            case UPGRADE -> updateUpgrade(player, click);
         };
+    }
+
+    private Outcome updateUpgrade(Player player, Point click) {
+        boolean primary = confirmPressed() || (click != null && ShopLayout.PRIMARY.contains(click));
+        if (click != null && ShopLayout.SECONDARY.contains(click)) {
+            return backToMenu();
+        }
+        if (!primary) {
+            return Outcome.NONE;
+        }
+        Weapon weapon = forgeTarget;
+        int price = weapon == null ? 0 : ForgeSystem.priceFor(weapon);
+        ForgeSystem.Result result = ForgeSystem.upgrade(weapon, floor, player.getWallet());
+        if (result.isSuccess()) {
+            player.onEquipmentChanged();
+            shops.getStatistics().recordForge(price);
+            setFeedback(result.getMessage() + " " + weapon.getName() + ".", true);
+            speech = dialogue.line(MerchantId.CHLOE, Context.PURCHASE);
+            merchant.react();
+            return Outcome.CHANGED;
+        }
+        setFeedback(result.getMessage(), false);
+        if (result == ForgeSystem.Result.NOT_ENOUGH_GOLD) {
+            speech = dialogue.line(MerchantId.CHLOE, Context.NOT_ENOUGH_GOLD);
+        }
+        return Outcome.NONE;
+    }
+
+    @Override
+    public Weapon getForgeTarget() {
+        return forgeTarget;
     }
 
     private boolean confirmPressed() {
@@ -275,7 +315,7 @@ final class MerchantController implements MerchantSessionView {
         ShopTransaction t = shops.buy(merchant.getId(), floor, listIndex, amount, player.getInventory(),
                 player.getWallet());
         if (t.isSuccess()) {
-            String hint = offer.getItem() instanceof Weapon ? " Equipe pelo inventário [I]." : "";
+            String hint = offer.getItem() instanceof Equipment ? " Equipe pelo inventário [I]." : "";
             setFeedback("Comprado: " + offer.getItem().getName() + (amount > 1 ? " x" + amount : "") + " por "
                     + t.gold() + " de ouro." + hint, true);
             speech = dialogue.line(merchant.getId(), Context.PURCHASE);
@@ -536,6 +576,9 @@ final class MerchantController implements MerchantSessionView {
                 yield loadout.getEnchantment() == selected ? "" : "Equipar";
             }
             case CONSULT -> "Voltar";
+            case UPGRADE -> forgeTarget == null
+                    || forgeTarget.getUpgradeLevel() >= Math.min(Weapon.MAX_UPGRADE, ShopConfig.maxUpgradeLevel(floor))
+                    ? "" : "Aprimorar";
             case MENU -> "";
         };
     }
@@ -548,7 +591,7 @@ final class MerchantController implements MerchantSessionView {
         return switch (screen) {
             case WEAVE -> weaving.getLoadout().modifierFor(getWeaveCombination()) == null ? "" : "Restaurar original";
             case ENCHANT -> weaving.getLoadout().getEnchantment() == null ? "" : "Remover";
-            case TALK -> "Voltar";
+            case TALK, UPGRADE -> "Voltar";
             default -> "";
         };
     }

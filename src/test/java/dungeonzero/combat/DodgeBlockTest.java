@@ -104,7 +104,7 @@ class DodgeBlockTest {
         player.setPosition(s.getX() - player.getWidth() - 4, s.getY());
         tick(20);
         assertEquals(0, events.perfectDodges);
-        assertEquals(List.of(8), events.playerDamage);
+        assertEquals(List.of(9), events.playerDamage); // 10 × 20/22
     }
 
     @Test
@@ -192,9 +192,21 @@ class DodgeBlockTest {
         Skeleton s = skeletonAt(1);
         windUpUntil(s, 0);
         tick(2);
-        assertEquals(List.of(2), events.blockedDamage); // 8 * 0,3 = 2,4 → 2
-        assertEquals(98, player.getHp());
+        assertEquals(List.of(3), events.blockedDamage); // 9 × 0,3 = 2,7 → 3
+        assertEquals(97, player.getHp());
         assertFalse(player.isInvulnerable());
+    }
+
+    @Test
+    @DisplayName("X12 — Eficiência de bloqueio vem do atributo do jogador (evolução aumenta, com limite)")
+    void blockEfficiencyAttribute() {
+        player.getAttributes().addLevelBonus(dungeonzero.items.Attribute.BLOCK_EFFICIENCY, 0.15, 0);
+        face(player, 1, 0);
+        block.update(player, true);
+        Skeleton s = skeletonAt(1);
+        windUpUntil(s, 0);
+        tick(2);
+        assertEquals(List.of(1), events.blockedDamage); // 9 × (1 − 0,85) = 1,35 → 1 (limite 85%)
     }
 
     @Test
@@ -206,7 +218,7 @@ class DodgeBlockTest {
         windUpUntil(behind, 0);
         tick(2);
         assertTrue(events.blockedIds.isEmpty());
-        assertEquals(List.of(8), events.playerDamage);
+        assertEquals(List.of(9), events.playerDamage); // 10 × 20/22
     }
 
     @Test

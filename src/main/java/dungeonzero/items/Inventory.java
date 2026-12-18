@@ -173,6 +173,15 @@ public class Inventory {
         return total;
     }
 
+    /** Soma do bônus de um atributo em todos os equipamentos usados. */
+    public double getAttributeBonus(Attribute attribute) {
+        double total = 0;
+        for (Equipment e : equipped.values()) {
+            total += e.getAttributeBonus(attribute);
+        }
+        return total;
+    }
+
     public ResonanceBonus getResonanceBonus() {
         ResonanceBonus total = ResonanceBonus.NONE;
         for (Equipment e : equipped.values()) {

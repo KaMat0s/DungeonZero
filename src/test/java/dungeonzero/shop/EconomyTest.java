@@ -210,7 +210,7 @@ class EconomyTest {
     }
 
     @Test
-    @DisplayName("E10 — Nova partida reinicia estoques e estatísticas; a mesma seed repete o estoque")
+    @DisplayName("E10 — Nova partida reinicia estoques e estatísticas; a mesma seed repete o estoque; Chrys vende acessórios")
     void newGameResetsStock() {
         wallet.collect(500);
         ShopInventory before = shops.stockFor(MerchantId.LUKE, 3);
@@ -229,7 +229,9 @@ class EconomyTest {
             assertTrue(shops.stockFor(MerchantId.LUKE, floor).find(ItemCatalog.POTION_SMALL) != null);
             boolean resonance = shops.stockFor(MerchantId.CHLOE, floor).find(ItemCatalog.RESONANCE_SWORD) != null;
             assertEquals(floor == 5, resonance, "Espada da Ressonância no andar " + floor);
-            assertTrue(shops.stockFor(MerchantId.CHRYS, floor).size() == 0);
+            // Ateliê da Chrys: só acessórios (as modificações de Ressonância ficam na Tecelagem).
+            shops.stockFor(MerchantId.CHRYS, floor).getOffers().forEach(o -> assertEquals(
+                    dungeonzero.items.ItemCategory.ACCESSORY, o.getItem().getCategory()));
         }
         shops.stockFor(MerchantId.CHLOE, 1).getOffers()
                 .forEach(o -> assertEquals(dungeonzero.items.Rarity.COMMON, o.getItem().getRarity()));

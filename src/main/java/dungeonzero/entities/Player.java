@@ -1,5 +1,6 @@
 package dungeonzero.entities;
 
+import dungeonzero.items.Attribute;
 import dungeonzero.items.EquipmentSlot;
 import dungeonzero.items.Inventory;
 import dungeonzero.items.Weapon;
@@ -24,11 +25,12 @@ public class Player extends Entity {
     /** Ciclo de caminhada: passo A, parado, passo B, parado. */
     private static final int[] WALK_CYCLE = {1, 0, 2, 0};
 
-    private final int baseMaxHp;
+    private final PlayerAttributes attributes;
+    private final PlayerProgress progress = new PlayerProgress();
+    private final PlayerCorruption corruption = new PlayerCorruption();
+    /** Dano total recebido na partida (desafio "sala sem dano"). */
+    private long damageTaken;
     private int hp;
-    private final int baseAttack;
-    private final int baseDefense;
-    private final double speed;
     private final Wallet wallet = new Wallet();
     private final PlayerBuffs buffs = new PlayerBuffs();
     private boolean leftHandStrike;
@@ -41,6 +43,8 @@ public class Player extends Entity {
     private double animationTime;
 
     private double attackTimer;
+    /** Preparação do golpe atual (armas pesadas): o golpe só acerta depois dela. */
+    private double attackWindup;
     private double attackCooldown;
     private Direction attackDirection = Direction.DOWN;
     private boolean specialAttack;
@@ -60,11 +64,9 @@ public class Player extends Entity {
 
     public Player(double x, double y) {
         super(x, y, HITBOX_WIDTH, HITBOX_HEIGHT);
-        this.baseMaxHp = GameConfig.PLAYER_MAX_HP;
-        this.hp = baseMaxHp;
-        this.baseAttack = GameConfig.PLAYER_BASE_ATTACK;
-        this.baseDefense = GameConfig.PLAYER_BASE_DEFENSE;
-        this.speed = GameConfig.PLAYER_SPEED;
+        this.attributes = new PlayerAttributes(inventory, buffs);
+        this.attributes.setCorruption(corruption);
+        this.hp = attributes.maxHp();
     }
 
     /** Cria o jogador centralizado no tile indicado. */
@@ -96,7 +98,7 @@ public class Player extends Entity {
 
     /** Velocidade de caminhada atual (reduzida durante o bloqueio). */
     public double getCurrentSpeed() {
-        double base = speed * buffs.speedMultiplier();
+        double base = attributes.value(Attribute.MOVE_SPEED);
         return blocking ? base * (1 - GameConfig.BLOCK_SPEED_PENALTY) : base;
     }
 
@@ -135,7 +137,8 @@ public class Player extends Entity {
             return false;
         }
         attackDirection = facing;
-        attackTimer = getAttackDuration();
+        attackWindup = getWeaponCategory().getWindupSeconds();
+        attackTimer = attackWindup + getAttackDuration();
         attackCooldown = getAttackCooldownSeconds();
         specialAttack = special;
         leftHandStrike = !leftHandStrike;
@@ -158,7 +161,8 @@ public class Player extends Entity {
     /** Intervalo entre golpes da arma equipada. */
     public double getAttackCooldownSeconds() {
         Weapon weapon = getWeapon();
-        return weapon == null ? GameConfig.PLAYER_ATTACK_COOLDOWN : weapon.getCooldown();
+        double cooldown = weapon == null ? GameConfig.PLAYER_ATTACK_COOLDOWN : weapon.getCooldown();
+        return cooldown / attributes.value(Attribute.ATTACK_SPEED);
     }
 
     /** Janela de acerto do golpe (depende da categoria). */
@@ -188,8 +192,27 @@ public class Player extends Entity {
         return beginAttack(false);
     }
 
+    /** Golpe em andamento (preparação ou acerto): o jogador está comprometido com ele. */
     public boolean isAttacking() {
         return attackTimer > 0;
+    }
+
+    /** Preparando o golpe (ainda não acerta). */
+    public boolean isAttackWindingUp() {
+        return attackTimer > getAttackDuration();
+    }
+
+    /** Janela em que o golpe acerta (depois da preparação). */
+    public boolean isStrikeActive() {
+        return attackTimer > 0 && !isAttackWindingUp();
+    }
+
+    /** Progresso da preparação (0 a 1); 1 fora dela. */
+    public double getWindupProgress() {
+        if (!isAttackWindingUp() || attackWindup <= 0) {
+            return 1;
+        }
+        return 1 - (attackTimer - getAttackDuration()) / attackWindup;
     }
 
     public boolean isSpecialAttack() {
@@ -214,7 +237,7 @@ public class Player extends Entity {
         dodgeDirY = dirY;
         dodgeRemaining = GameConfig.DODGE_DURATION;
         dodgeElapsed = 0;
-        dodgeCooldown = GameConfig.DODGE_COOLDOWN * buffs.dodgeCooldownMultiplier();
+        dodgeCooldown = attributes.value(Attribute.DODGE_RECOVERY);
         dodgeOrigin = getBounds();
         perfectDodgeAwarded = false;
         specialDodge = special;
@@ -296,8 +319,9 @@ public class Player extends Entity {
     }
 
     /** Progresso do golpe atual, de 0 (início) a 1 (fim). */
+    /** Progresso da janela de acerto (0 a 1); 0 durante a preparação. */
     public double getAttackProgress() {
-        return 1 - attackTimer / getAttackDuration();
+        return Math.max(0, Math.min(1, 1 - attackTimer / getAttackDuration()));
     }
 
     public Direction getAttackDirection() {
@@ -315,6 +339,7 @@ public class Player extends Entity {
         }
         int applied = Math.min(amount, hp);
         hp -= applied;
+        damageTaken += applied;
         invulnerabilityTimer = GameConfig.PLAYER_INVULNERABILITY;
         if (hp == 0) {
             blocking = false;
@@ -333,6 +358,7 @@ public class Player extends Entity {
         }
         int applied = Math.min(amount, hp);
         hp -= applied;
+        damageTaken += applied;
         if (hp == 0) {
             blocking = false;
         }
@@ -399,39 +425,52 @@ public class Player extends Entity {
         return hp;
     }
 
-    /** Vida máxima efetiva (base + equipamentos). */
+    public PlayerProgress getProgress() {
+        return progress;
+    }
+
+    /** Dano total recebido na partida (inclui o que passa pelo bloqueio). */
+    public long getDamageTaken() {
+        return damageTaken;
+    }
+
+    /** Atributos calculados num lugar só (base, evolução, equipamentos, efeitos). */
+    public PlayerAttributes getAttributes() {
+        return attributes;
+    }
+
+    /** Vida máxima efetiva. */
     public int getMaxHp() {
-        return baseMaxHp + inventory.getMaxHpBonus();
+        return attributes.maxHp();
     }
 
     /**
-     * Ataque efetivo. Ordem de cálculo: base + equipamentos (valores fixos) → poções (percentuais somados) →
-     * Ressonância (as habilidades multiplicam este valor). Usado no dano dos golpes e das habilidades.
+     * Ataque efetivo: (base + evolução + equipamentos) × poções. A Ressonância multiplica este valor nas habilidades.
      */
     public int getAttack() {
-        return (int) Math.round((baseAttack + inventory.getAttackBonus()) * buffs.attackMultiplier());
+        return attributes.attack();
     }
 
-    /** Defesa efetiva: (base + armadura + acessório) x poções. Usada no dano recebido. */
+    /** Defesa efetiva: (base + evolução + armadura + acessório) × poções. Usada no dano recebido. */
     public int getDefense() {
-        return (int) Math.round((baseDefense + inventory.getDefenseBonus()) * buffs.defenseMultiplier());
+        return attributes.defense();
     }
 
-    /** Ataque sem efeitos de poções (base + equipamentos). */
+    /** Ataque sem efeitos de poções. */
     public int getEquipmentAttack() {
-        return baseAttack + inventory.getAttackBonus();
+        return attributes.equipmentAttack();
     }
 
     public int getBaseAttack() {
-        return baseAttack;
+        return (int) Math.round(attributes.base(Attribute.ATTACK));
     }
 
     public int getBaseDefense() {
-        return baseDefense;
+        return (int) Math.round(attributes.base(Attribute.DEFENSE));
     }
 
     public int getBaseMaxHp() {
-        return baseMaxHp;
+        return (int) Math.round(attributes.base(Attribute.MAX_HP));
     }
 
     public Inventory getInventory() {
@@ -447,9 +486,15 @@ public class Player extends Entity {
         if (amount <= 0 || !isAlive()) {
             return 0;
         }
+        amount = Math.max(1, (int) Math.round(amount * corruption.healingMultiplier()));
         int healed = Math.min(amount, getMaxHp() - hp);
         hp += healed;
         return healed;
+    }
+
+    /** Corrupção cristalina acumulada (Cavernas). */
+    public PlayerCorruption getCorruption() {
+        return corruption;
     }
 
     /** Ajusta a vida depois de trocar equipamentos (a vida nunca fica acima do novo máximo). */
@@ -457,7 +502,8 @@ public class Player extends Entity {
         hp = Math.min(hp, getMaxHp());
     }
 
+    /** Velocidade de movimento (atributo, já com efeitos). */
     public double getSpeed() {
-        return speed;
+        return attributes.value(Attribute.MOVE_SPEED);
     }
 }

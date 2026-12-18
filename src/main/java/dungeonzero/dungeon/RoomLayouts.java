@@ -232,6 +232,15 @@ public final class RoomLayouts {
         return Room.fromLayout(RoomType.BOSS, BOSS_ARENA);
     }
 
+    /** Arena com a escadaria para o próximo andar (chefes que não encerram a campanha). */
+    public static Room createBossRoomWithStairs() {
+        String[] layout = BOSS_ARENA.clone();
+        StringBuilder row = new StringBuilder(layout[3]);
+        row.setCharAt(14, 'S');
+        layout[3] = row.toString();
+        return Room.fromLayout(RoomType.BOSS, layout);
+    }
+
     public static Room createCombatRoom(Random random) {
         return Room.fromLayout(RoomType.COMBAT, COMBAT_LAYOUTS.get(random.nextInt(COMBAT_LAYOUTS.size())));
     }

@@ -29,6 +29,7 @@ final class HUDColors {
             case COMMON -> Palette.RARITY_COMMON;
             case UNCOMMON -> Palette.RARITY_UNCOMMON;
             case RARE -> Palette.RARITY_RARE;
+            case EPIC -> Palette.RARITY_EPIC;
             case LEGENDARY -> Palette.RARITY_LEGENDARY;
         };
     }

@@ -27,7 +27,7 @@ import java.awt.geom.Point2D;
  * tempo de voo, limitada a {@code maxLeadPixels}, mais um desvio para o lado em que o jogador costuma
  * esquivar quando essa tendência foi observada). Nenhum projétil persegue o jogador.
  */
-public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavior {
+public class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavior {
 
     private static final Strategy[] STRATEGIES = {
             Strategy.SHOOT, Strategy.LEAD_SHOT, Strategy.CHASE, Strategy.RETREAT, Strategy.REPOSITION,
@@ -39,6 +39,11 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
     private Strategy shotStrategy;
     private boolean shooting;
     private double lastLeadOffset;
+    /** Vontade de trocar de posição logo depois de disparar (atiradores que se reposicionam). */
+    private double repositionUrge;
+    /** Distâncias do atirador controlado (atualizadas ao decidir). */
+    private double minDistance = GoblinArcher.MIN_DISTANCE;
+    private double maxDistance = GoblinArcher.MAX_DISTANCE;
 
     @Override
     public Strategy[] strategies() {
@@ -53,9 +58,9 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
     @Override
     public boolean isAvailable(Strategy strategy, AIContext c) {
         return switch (strategy) {
-            case SHOOT, LEAD_SHOT -> c.playerVisible() && c.canAttack() && c.distance() <= GoblinArcher.MAX_DISTANCE + T;
-            case CHASE -> !c.playerVisible() || c.distance() > GoblinArcher.MAX_DISTANCE;
-            case RETREAT -> c.playerVisible() && !c.noEscape() && c.distance() < GoblinArcher.MAX_DISTANCE;
+            case SHOOT, LEAD_SHOT -> c.playerVisible() && c.canAttack() && c.distance() <= maxDistance + T;
+            case CHASE -> !c.playerVisible() || c.distance() > maxDistance;
+            case RETREAT -> c.playerVisible() && !c.noEscape() && c.distance() < maxDistance;
             case REPOSITION, WAIT -> c.playerVisible() || c.hasLastKnown();
             case AVOID_AREA -> c.insideSlowArea();
             default -> false;
@@ -64,14 +69,15 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
 
     @Override
     public double baseUtility(Strategy strategy, AIContext c) {
-        boolean tooClose = c.distance() < GoblinArcher.MIN_DISTANCE;
+        boolean tooClose = c.distance() < minDistance;
         return switch (strategy) {
             // De perto só atira se estiver encurralado.
             case SHOOT -> tooClose ? (c.noEscape() ? 0.75 : 0.15) : 0.7;
             case LEAD_SHOT -> tooClose ? 0.05 : 0.3;
             case CHASE -> !c.playerVisible() ? 0.55 : 0.5;
             case RETREAT -> tooClose ? 0.8 : 0.05;
-            case REPOSITION -> !c.playerVisible() ? 0.6 : 0.15 + (c.alliesNear() > 0 ? 0.1 : 0);
+            case REPOSITION -> (!c.playerVisible() ? 0.6 : 0.15 + (c.alliesNear() > 0 ? 0.1 : 0))
+                    + (repositionUrge > 0 ? 0.65 : 0);
             case WAIT -> c.canAttack() ? 0.05 : 0.35;
             case AVOID_AREA -> 0.9;
             default -> 0;
@@ -154,10 +160,14 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
 
     @Override
     public boolean updateSpecial(AIController ctl, AIWorld w, double dt) {
+        repositionUrge = Math.max(0, repositionUrge - dt);
+        GoblinArcher shooter = (GoblinArcher) ctl.getEnemy();
+        minDistance = shooter.getMinDistance();
+        maxDistance = shooter.getMaxDistance();
         if (!shooting) {
             return false;
         }
-        GoblinArcher archer = (GoblinArcher) ctl.getEnemy();
+        GoblinArcher archer = shooter;
         Player player = w.player();
         boolean sight = player.isAlive() && LineOfSight.isClear(w.room(), archer.getCenterX(), archer.getCenterY(),
                 player.getCenterX(), player.getCenterY());
@@ -176,9 +186,10 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
             shooting = false;
             if (sight) {
                 Point2D.Double target = aimPoint(ctl, w, shotStrategy == Strategy.LEAD_SHOT);
-                w.room().getProjectiles().add(new Projectile(archer.getCenterX(), archer.getCenterY() - 8,
-                        target.x, target.y - 6, GoblinArcher.ARROW_SPEED, archer.getAttack(),
-                        Enemy.nextAttackId(), archer));
+                Projectile shot = new Projectile(archer.getCenterX(), archer.getCenterY() - 8,
+                        target.x, target.y - 6, archer.getProjectileSpeed(), archer.getRangedAttack(),
+                        Enemy.nextAttackId(), archer);
+                w.room().getProjectiles().add(archer.firesCrystal() ? shot.markCrystal() : shot);
                 if (shotStrategy == Strategy.LEAD_SHOT) {
                     w.events().onLeadShot(ctl);
                 }
@@ -186,6 +197,9 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
             // Intervalo entre disparos também varia (ritmo menos previsível).
             double factor = 0.8 + ctl.getRandom().nextDouble() * 0.45 * (0.5 + ctl.getAppliedAdaptation());
             archer.setAttackCooldown(archer.getAttackInterval() * factor);
+            if (archer.repositionsAfterShot()) {
+                repositionUrge = 1.6;
+            }
             ctl.enterRecovery(shotStrategy, w);
             return false;
         }
@@ -207,7 +221,8 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
             return new Point2D.Double(px, py);
         }
         Enemy archer = ctl.getEnemy();
-        double flight = Math.hypot(px - archer.getCenterX(), py - archer.getCenterY()) / GoblinArcher.ARROW_SPEED;
+        double speed = archer instanceof GoblinArcher g ? g.getProjectileSpeed() : GoblinArcher.ARROW_SPEED;
+        double flight = Math.hypot(px - archer.getCenterX(), py - archer.getCenterY()) / speed;
         double factor = 0.5 + 0.5 * Math.min(1, ctl.getAppliedAdaptation() / 0.7);
         double ox = player.getVelocityX() * flight * factor;
         double oy = player.getVelocityY() * flight * factor;
@@ -255,7 +270,7 @@ public final class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavio
                 double x = c * T + T / 2.0;
                 double y = r * T + T / 2.0;
                 double d = Math.hypot(x - px, y - py);
-                if (d < GoblinArcher.MIN_DISTANCE || d > GoblinArcher.MAX_DISTANCE) {
+                if (d < minDistance || d > maxDistance) {
                     continue;
                 }
                 if (!LineOfSight.isClear(room, x, y, px, py) || insideArea(w.areas(), x, y)) {

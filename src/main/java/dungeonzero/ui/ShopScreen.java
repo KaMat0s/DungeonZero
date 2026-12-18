@@ -11,5 +11,7 @@ public enum ShopScreen {
     /** Chrys: encantamentos de frequência. */
     ENCHANT,
     /** Chrys: resumo das modificações adquiridas e equipadas. */
-    CONSULT
+    CONSULT,
+    /** Chloe: forja (aprimora a arma equipada). */
+    UPGRADE
 }
