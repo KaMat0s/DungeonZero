@@ -69,6 +69,26 @@ public final class ResonanceLoadout {
         enchantment = value;
     }
 
+    /** Restaura a Tecelagem gravada no ponto de salvamento (só o que foi comprado pode ficar equipado). */
+    public void restore(java.util.Collection<ResonanceModifier> modifiers,
+                        java.util.Collection<ResonanceEnchantment> enchantments,
+                        java.util.Collection<ResonanceModifier> equippedModifiers, ResonanceEnchantment active) {
+        clear();
+        ownedModifiers.addAll(modifiers);
+        ownedEnchantments.addAll(enchantments);
+        for (ResonanceModifier m : equippedModifiers) {
+            if (owns(m)) {
+                equipped.put(m.getCombination(), m);
+            }
+        }
+        enchantment = active != null && owns(active) ? active : null;
+    }
+
+    /** Equipadas agora (uma por combinação). */
+    public java.util.Collection<ResonanceModifier> getEquippedModifiers() {
+        return Collections.unmodifiableCollection(equipped.values());
+    }
+
     /** Esquece tudo (nova partida). */
     public void clear() {
         ownedModifiers.clear();

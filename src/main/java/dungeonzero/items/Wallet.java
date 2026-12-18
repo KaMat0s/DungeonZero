@@ -48,6 +48,14 @@ public final class Wallet {
         return true;
     }
 
+    /** Restaura a carteira gravada no ponto de salvamento. */
+    public void restore(int savedAvailable, int savedCollected, int savedSalesIncome, int savedSpent) {
+        available = Math.max(0, savedAvailable);
+        collected = Math.max(0, savedCollected);
+        salesIncome = Math.max(0, savedSalesIncome);
+        spent = Math.max(0, savedSpent);
+    }
+
     public int getAvailable() {
         return available;
     }

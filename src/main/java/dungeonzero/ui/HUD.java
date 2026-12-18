@@ -17,6 +17,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.GradientPaint;
+import java.awt.Composite;
 import java.awt.Graphics2D;
 
 /**
@@ -43,15 +44,28 @@ public class HUD {
     }
 
     public void render(Graphics2D g, GameView view) {
+        // Cada grupo de painéis fica quase transparente quando o personagem passa por baixo dele.
+        Composite old = HudFrame.fade(g, MARGIN, MARGIN - 2, LEFT_PANEL_WIDTH + 210, PANEL_HEIGHT);
         drawStatusPanel(g, view.getPlayer());
         drawExperience(g, view.getPlayer(), view.getXpToNext());
         drawCorruption(g, view.getPlayer(), view.getFloorNumber());
+        g.setComposite(old);
+        old = HudFrame.fade(g, MARGIN, HudFrame.height() - MARGIN - 26, LEFT_PANEL_WIDTH, 26);
         drawPotionPanel(g, view.getPlayer());
+        g.setComposite(old);
+        int buffs = view.getPlayer().getBuffs().getActive().size();
+        old = HudFrame.fade(g, MARGIN, MARGIN + PANEL_HEIGHT + 4, BUFF_PANEL_WIDTH, buffs * 34);
         drawBuffs(g, view.getPlayer());
+        g.setComposite(old);
+        int rightX = HudFrame.width() - RIGHT_PANEL_WIDTH - MARGIN;
+        old = HudFrame.fade(g, rightX, MARGIN - 2, RIGHT_PANEL_WIDTH, PANEL_HEIGHT + 6 + Minimap.HEIGHT);
         drawFloorPanel(g, view.getFloor(), view.getPlayTimeSeconds(), view.getPlayer().getGold());
         minimap.render(g, view.getFloor(), view.getCurrentRoom(), HudFrame.width() - MARGIN - Minimap.WIDTH,
                 MARGIN + PANEL_HEIGHT + 4);
+        g.setComposite(old);
+        old = HudFrame.fade(g, (HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20, BOSS_BAR_WIDTH + 20, 46);
         drawBossBar(g, view.getCurrentRoom());
+        g.setComposite(old);
         drawInteractionHint(g, view.getPlayer(), view.getInteractionHint());
         drawMessage(g, view.getMessages());
     }
@@ -142,6 +156,8 @@ public class HUD {
     }
 
     private static final Font FONT_BOSS = new Font(Font.SERIF, Font.BOLD, 15);
+    private static final int BOSS_BAR_WIDTH = 420;
+    private static final int BOSS_BAR_Y = 92;
 
     /**
      * Barra do chefe no topo central: nome, vida com marcas das fases, fase atual, postura e estados especiais
@@ -161,9 +177,9 @@ public class HUD {
         if (boss == null || !boss.isAggro()) {
             return;
         }
-        int w = 420;
+        int w = BOSS_BAR_WIDTH;
         int x = (HudFrame.width() - w) / 2;
-        int y = 92;
+        int y = BOSS_BAR_Y;
         drawPanel(g, x - 10, y - 20, w + 20, 46);
         g.setFont(FONT_BOSS);
         String title = boss.getName();
@@ -271,9 +287,9 @@ public class HUD {
         g.setFont(FONT_SMALL);
         FontMetrics fm = g.getFontMetrics();
         int w = fm.stringWidth(hint) + 14;
-        int x = (int) Math.round(player.getCenterX() - w / 2.0);
+        int x = (int) Math.round(HudFrame.toHudX(player.getCenterX()) - w / 2.0);
         x = Math.max(4, Math.min(HudFrame.width() - w - 4, x));
-        int y = (int) Math.round(player.getY()) - 46;
+        int y = (int) Math.round(HudFrame.toHudY(player.getY())) - 46;
         g.setColor(new Color(16, 11, 22, 200));
         g.fillRect(x, y, w, 18);
         g.setColor(Palette.UI_BORDER_GOLD);

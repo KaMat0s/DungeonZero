@@ -5,7 +5,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Estatísticas comerciais da partida, registradas apenas por transações e visitas reais. */
-public final class TradeStatistics {
+public final class TradeStatistics implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private int purchases;
     private int sales;

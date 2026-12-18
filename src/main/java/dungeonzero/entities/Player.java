@@ -497,6 +497,12 @@ public class Player extends Entity {
         return corruption;
     }
 
+    /** Restaura a vida e o dano total recebido gravados no ponto de salvamento. */
+    public void restoreHealth(int savedHp, long savedDamageTaken) {
+        hp = Math.max(1, Math.min(getMaxHp(), savedHp));
+        damageTaken = Math.max(0, savedDamageTaken);
+    }
+
     /** Ajusta a vida depois de trocar equipamentos (a vida nunca fica acima do novo máximo). */
     public void onEquipmentChanged() {
         hp = Math.min(hp, getMaxHp());

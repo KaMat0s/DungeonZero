@@ -171,7 +171,7 @@ public final class Game {
             loop.stop();
         }
         if (manager != null) {
-            manager.recordAbandonIfActive(); // fechar no meio da partida conta como abandono
+            manager.prepareExit(); // a partida fica gravada no começo do andar; "Continuar" volta a ela
         }
         if (frame != null) {
             frame.dispose();

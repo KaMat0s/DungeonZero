@@ -52,6 +52,7 @@ public class ResonanceHUD {
         loadout = view.getResonanceLoadout();
         int x = HudFrame.width() - PANEL_WIDTH - MARGIN; // canto inferior direito
         int y = HudFrame.height() - PANEL_HEIGHT - MARGIN;
+        java.awt.Composite old = HudFrame.fade(g, x, y, PANEL_WIDTH, PANEL_HEIGHT);
         HUD.drawPanel(g, x, y, PANEL_WIDTH, PANEL_HEIGHT);
         ResonanceState state = view.getResonanceState();
         CombatActionTracker tracker = view.getActionTracker();
@@ -63,6 +64,7 @@ public class ResonanceHUD {
             i++;
         }
         drawAbilityLine(g, x + 10, y + 66, state);
+        g.setComposite(old);
         drawBanner(g, view.getMessages());
     }
 

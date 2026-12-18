@@ -129,6 +129,13 @@ public class GameManager implements GameView {
     private final RunRecords records;
     /** Há uma partida em andamento (pode ser continuada pelo menu inicial). */
     private boolean activeRun;
+    /** Arquivo do ponto de salvamento (null = não grava: testes sem pasta de opções). */
+    private final java.nio.file.Path savePath;
+    /** Sorteador da masmorra e proteção contra azar de antes da geração do andar atual (para refazê-lo igual). */
+    private String floorRandomState;
+    private int floorLuckStreak;
+    private int floorLuckProtected;
+    private boolean saveWarningShown;
     private Runnable exitHandler = () -> { };
     private java.util.function.Consumer<Boolean> displayHandler;
 
@@ -181,10 +188,12 @@ public class GameManager implements GameView {
         this.merchantController = new MerchantController(input, shops, dialogue, weaving);
         this.resonance.setLoadout(weaving.getLoadout());
         this.optionsStore = optionsStore;
+        this.savePath = optionsStore.getFile() == null ? null
+                : optionsStore.getFile().resolveSibling(RunSave.FILE_NAME);
         this.levelUp = new LevelUpController(input);
         this.records = optionsStore.loadRecords();
         this.menu = new MenuController(input, optionsStore.load(), optionsStore, this::applyOptions,
-                this::isRunInProgress, () -> records);
+                () -> isRunInProgress() || hasSavedRun(), () -> records);
         applyOptions(menu.getOptions());
     }
 
@@ -223,6 +232,21 @@ public class GameManager implements GameView {
 
     /** Inicia uma partida do zero com a seed indicada, recriando todo o estado. */
     public void newGame(long seed) {
+        resetRun(seed);
+        Floor floor = generateFloor(1);
+        Point spawn = floor.getStartRoom().getSpawnTile();
+        player = Player.atTile(spawn.x, spawn.y);
+        ItemCatalog.giveStartingKit(player.getInventory());
+        enterRoom(floor.getStartRoom());
+        startTransition(FLOOR_TRANSITION_SECONDS);
+        state = GameState.PLAYING;
+        announceFloor();
+        tutorial.trigger(TutorialSystem.Tip.CONTROLS, 1);
+        checkpoint();
+    }
+
+    /** Recria todos os sistemas para uma partida com a seed dada (sem gerar andar nem jogador). */
+    private void resetRun(long seed) {
         dungeon = new Dungeon(seed);
         progressRandom = new Random(seed ^ 0x5EED_1E7EL);
         lootLuck = new LootLuck();
@@ -250,15 +274,112 @@ public class GameManager implements GameView {
         sanctuaryVisits = 0;
         commerceReportVisible = false;
         activeRun = true;
-        Floor floor = generateFloor(1);
-        Point spawn = floor.getStartRoom().getSpawnTile();
-        player = Player.atTile(spawn.x, spawn.y);
-        ItemCatalog.giveStartingKit(player.getInventory());
-        enterRoom(floor.getStartRoom());
-        startTransition(FLOOR_TRANSITION_SECONDS);
-        state = GameState.PLAYING;
-        announceFloor();
-        tutorial.trigger(TutorialSystem.Tip.CONTROLS, 1);
+    }
+
+    // ---------- ponto de salvamento (começo de cada andar) ----------
+
+    /** Há uma partida gravada em disco que pode ser continuada. */
+    public boolean hasSavedRun() {
+        return savePath != null && java.nio.file.Files.isRegularFile(savePath);
+    }
+
+    /** Grava a partida no começo do andar atual. */
+    private void checkpoint() {
+        if (savePath == null || player == null || floorRandomState == null) {
+            return;
+        }
+        java.util.Properties data = RunSave.capture(new RunSave.Snapshot(dungeon.getSeed(), getFloorNumber(),
+                floorRandomState, floorLuckStreak, floorLuckProtected, progressRandom, player, statistics,
+                shops.getStatistics(), weaving.getLoadout(), playTimeSeconds, sanctuaryVisits));
+        if (!RunSave.write(savePath, data) && !saveWarningShown) {
+            saveWarningShown = true;
+            messages.show("Não foi possível salvar a partida no disco; ela vale até fechar o jogo.");
+        }
+    }
+
+    /**
+     * Continua a partida gravada: o mesmo andar, refeito igual, com o personagem como estava ao chegar nele.
+     *
+     * @return falso se o arquivo não existe ou está danificado (nesse caso ele é apagado)
+     */
+    boolean loadSavedRun() {
+        java.util.Properties data = RunSave.read(savePath);
+        if (data == null) {
+            RunSave.delete(savePath);
+            return false;
+        }
+        try {
+            long seed = Long.parseLong(data.getProperty("seed"));
+            int floorNumber = Integer.parseInt(data.getProperty("floor"));
+            if (floorNumber < 1 || floorNumber > GameConfig.FINAL_FLOOR) {
+                throw new IllegalArgumentException("Andar inválido: " + floorNumber);
+            }
+            resetRun(seed);
+            dungeon = new Dungeon(seed, RunSave.decode(data.getProperty("rng.dungeon"), Random.class));
+            String[] luck = data.getProperty("luck", "0;0").split(";");
+            lootLuck.restore(Integer.parseInt(luck[0]), Integer.parseInt(luck[1]));
+            progressRandom = RunSave.decode(data.getProperty("rng.progress"), Random.class);
+            combat.setCritRandom(new Random(seed ^ 0xC217_1CA1L ^ floorNumber * 0x9E37_79B9L));
+            statistics = RunSave.decode(data.getProperty("stats.combat"), CombatStatistics.class);
+            shops.restoreStatistics(RunSave.decode(data.getProperty("stats.trade"),
+                    dungeonzero.shop.TradeStatistics.class));
+            RunSave.restoreLoadout(data, weaving.getLoadout());
+            playTimeSeconds = Double.parseDouble(data.getProperty("playTime", "0"));
+            sanctuaryVisits = Integer.parseInt(data.getProperty("sanctuaryVisits", "0"));
+            Floor floor = generateFloor(floorNumber);
+            ai.setFloor(floorNumber);
+            Point spawn = floor.getStartRoom().getSpawnTile();
+            player = Player.atTile(spawn.x, spawn.y);
+            RunSave.restorePlayer(data, player, levelUps);
+            enterRoom(floor.getStartRoom());
+            startTransition(FLOOR_TRANSITION_SECONDS);
+            state = GameState.PLAYING;
+            announceFloor();
+            return true;
+        } catch (RuntimeException e) {
+            discardRun();
+            state = GameState.MENU;
+            RunSave.delete(savePath);
+            return false;
+        }
+    }
+
+    /**
+     * Ao fechar o jogo: com a partida gravada no começo do andar, nada a fazer (ela continua no próximo "Continuar").
+     * Sem como gravar, a partida conta como abandonada, como antes.
+     */
+    public void prepareExit() {
+        if (isRunInProgress() && !hasSavedRun()) {
+            recordAbandonIfActive();
+        }
+    }
+
+    /** "Novo Jogo" no menu: a partida anterior (desta sessão ou gravada) conta como abandonada. */
+    void startNewGameFromMenu() {
+        recordAbandonIfActive();
+        abandonSavedRun();
+        input.suppressHeld();
+        newGame();
+    }
+
+    /** Novo jogo por cima de uma partida gravada (não carregada nesta sessão): ela conta como abandonada. */
+    private void abandonSavedRun() {
+        if (isRunInProgress() || !hasSavedRun()) {
+            return;
+        }
+        java.util.Properties data = RunSave.read(savePath);
+        if (data != null) {
+            try {
+                CombatStatistics saved = RunSave.decode(data.getProperty("stats.combat"), CombatStatistics.class);
+                int collected = Integer.parseInt(data.getProperty("wallet", "0;0").split(";")[1]);
+                records.record(RunRecords.Outcome.ABANDONED, Integer.parseInt(data.getProperty("floor")),
+                        saved.getEnemiesDefeated(), collected, Double.parseDouble(data.getProperty("playTime", "0")));
+                optionsStore.saveRecords(records);
+            } catch (RuntimeException ignored) {
+                // Arquivo danificado: só é descartado.
+            }
+        }
+        RunSave.delete(savePath);
     }
 
     /** Um passo da simulação. Chamado pelo GameLoop a cada quadro. */
@@ -281,17 +402,17 @@ public class GameManager implements GameView {
         switch (state) {
             case MENU -> {
                 switch (menu.update(deltaSeconds)) {
-                    case NEW_GAME -> {
-                        recordAbandonIfActive();
-                        input.suppressHeld();
-                        newGame();
-                    }
+                    case NEW_GAME -> startNewGameFromMenu();
                     case CONTINUE -> {
                         input.suppressHeld();
-                        state = GameState.PLAYING;
+                        if (isRunInProgress()) {
+                            state = GameState.PLAYING;
+                        } else if (!loadSavedRun()) {
+                            menu.showFeedback("A partida salva não pôde ser carregada (arquivo danificado).");
+                        }
                     }
                     case QUIT -> {
-                        recordAbandonIfActive();
+                        prepareExit();
                         exitHandler.run();
                     }
                     default -> {
@@ -386,6 +507,7 @@ public class GameManager implements GameView {
 
     private void recordRun(RunRecords.Outcome outcome) {
         activeRun = false;
+        RunSave.delete(savePath); // partida terminada (morte, vitória ou abandono): nada para continuar
         records.record(outcome, getFloorNumber(), getEnemiesDefeated(), player.getWallet().getCollected(),
                 playTimeSeconds);
         optionsStore.saveRecords(records);
@@ -511,6 +633,9 @@ public class GameManager implements GameView {
     // ---------- Salas e andares ----------
 
     private Floor generateFloor(int floorNumber) {
+        floorRandomState = RunSave.encode(dungeon.getRandom());
+        floorLuckStreak = lootLuck.getStreak();
+        floorLuckProtected = lootLuck.getProtectedRolls();
         Floor floor = generator.generate(floorNumber, dungeon.getRandom(), levels.difficultyFor(floorNumber));
         dungeon.setCurrentFloor(floor);
         return floor;
@@ -623,6 +748,7 @@ public class GameManager implements GameView {
         enterRoom(floor.getStartRoom());
         startTransition(FLOOR_TRANSITION_SECONDS);
         announceFloor();
+        checkpoint();
     }
 
     // ---------- Santuário ----------

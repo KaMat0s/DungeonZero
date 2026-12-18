@@ -67,6 +67,11 @@ public class Weapon extends Equipment {
     }
 
     /** Sobe um nível de aprimoramento. */
+    /** Restaura o nível da forja gravado no ponto de salvamento (0 a {@link #MAX_UPGRADE}). */
+    public void restoreUpgradeLevel(int level) {
+        upgradeLevel = Math.max(0, Math.min(MAX_UPGRADE, level));
+    }
+
     public void upgrade() {
         if (upgradeLevel >= MAX_UPGRADE) {
             throw new IllegalStateException("Arma já no nível máximo");

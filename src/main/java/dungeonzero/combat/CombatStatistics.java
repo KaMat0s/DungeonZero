@@ -7,7 +7,9 @@ import java.util.Map;
 /**
  * Estatísticas da partida: combate, Ressonância e itens. Uma instância nova por partida.
  */
-public class CombatStatistics {
+public class CombatStatistics implements java.io.Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private int enemiesDefeated;
     private int validAttacks;

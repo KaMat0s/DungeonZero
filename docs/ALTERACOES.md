@@ -1,3 +1,20 @@
+# Relatório de alterações — 1.0.2 → 1.0.3 (partida salva, atalho, HUD)
+
+| Antes (1.0.2) | Agora | Motivo |
+|---|---|---|
+| Fechar o jogo perdia a partida (contava como abandonada) | Ponto de salvamento no começo de cada andar (`core/RunSave`, arquivo `run.properties` na pasta das opções): andar refeito igual (estado do sorteador de antes da geração), vida, nível, XP, melhorias, itens e forja, ouro, efeitos, corrupção, Tecelagem e estatísticas. "Continuar" carrega depois de reabrir; fechar o jogo não conta como abandono; morrer, vencer ou novo jogo apaga | relato do Kaique |
+| Copiar o `DungeonZero.exe` para a Área de Trabalho não abria o jogo | A versão portátil traz `Criar atalho na Area de Trabalho.bat` (cria um atalho para o `.exe` da pasta); o instalador cria o atalho na Área de Trabalho sem perguntar; LEIA-ME explica; o workflow testa o atalho (D11) | relato do Kaique |
+| Painéis do HUD cobriam o personagem nos cantos | Cada painel (vida, poções, efeitos, andar e minimapa, chefe, Ressonância) fica quase transparente (28%) quando o personagem passa por baixo | relato do Kaique |
+| Dica de interação ("[E] …") fora do lugar em tela cheia | Posição convertida da sala para o HUD (margem da tela cheia e escala da interface) | achado ao corrigir o HUD |
+
+Segurança do arquivo salvo: os sorteadores e as estatísticas são lidos com um filtro de desserialização que só aceita
+as classes esperadas (SV05). Arquivo danificado: aviso no menu e o arquivo é descartado (SV04).
+
+Limite conhecido: o que acontece no meio do andar não é gravado (voltar ao começo do andar evita repetir salas para
+ganhar ouro e experiência); a memória da IA sobre o estilo do jogador recomeça ao carregar.
+
+---
+
 # Relatório de alterações — 1.0.1 → 1.0.2 (tela cheia cobrindo o monitor, imagem em alta resolução)
 
 | Antes (1.0.1) | Agora | Motivo |

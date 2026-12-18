@@ -45,6 +45,11 @@ public final class ShopSystem {
                 .computeIfAbsent(floor, f -> StockGenerator.generate(seed, merchant, f));
     }
 
+    /** Restaura as estatísticas de comércio gravadas no ponto de salvamento. */
+    public void restoreStatistics(TradeStatistics saved) {
+        statistics = saved;
+    }
+
     public TradeStatistics getStatistics() {
         return statistics;
     }

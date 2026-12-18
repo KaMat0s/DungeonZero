@@ -79,6 +79,12 @@ public final class PlayerCorruption {
         gainingThisFrame = false;
     }
 
+    /** Restaura a barra gravada no ponto de salvamento (sem efeito ativo). */
+    public void restore(double savedValue) {
+        reset();
+        value = Math.max(0, Math.min(limit, savedValue));
+    }
+
     public double getValue() {
         return value;
     }

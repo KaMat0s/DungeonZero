@@ -337,6 +337,11 @@ public final class MenuController implements MenuView {
         selected = optionsOrigin == Screen.MAIN ? OPTIONS : 1;
     }
 
+    /** Mostra um aviso curto no menu (ex.: partida salva que não pôde ser carregada). */
+    public void showFeedback(String text) {
+        feedback = text == null ? "" : text;
+    }
+
     // ---------- utilidades ----------
 
     private boolean confirmPressed() {

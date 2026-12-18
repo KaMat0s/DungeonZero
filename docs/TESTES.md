@@ -1,4 +1,4 @@
-# Relatório de testes — Dungeon Zero 1.0.1 (expansão para 20 andares + tela cheia)
+# Relatório de testes — Dungeon Zero 1.0.3 (expansão para 20 andares, tela cheia e partida salva)
 
 Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--release 17`, tela virtual Xvfb.
 
@@ -11,8 +11,8 @@ Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--relea
 Legenda: **✅ A** automatizado aprovado · **✅ M** verificação manual/assistida aprovada ·
 **◐** parcial · **⏳** não executado (limitação de ambiente ou marco futuro) · **❌** falha
 
-Resultado final da 1.0.1: **444 testes automatizados, 444 aprovados, 0 falhas** (442 da 1.0.0 + M17–M18, tela
-cheia) (detalhes da expansão no fim do
+Resultado final da 1.0.3: **453 testes automatizados, 453 aprovados, 0 falhas** (442 da 1.0.0 + M17–M18, tela
+cheia, + SV01–SV07, partida salva, + H03–H04, HUD) (detalhes da expansão no fim do
 documento). Resultado da 0.7.0, mantido como histórico: 343 testes, 343 aprovados.
 - 15 novos do M5 (M01–M15), abaixo; os 328 anteriores continuam aprovados sem ajustes.
 - 245 da versão 0.5.0, todos ainda aprovados (4 ajustados ao novo catálogo, ver abaixo).
@@ -556,3 +556,22 @@ das Cavernas em todas as fases, forja e acessórios, HUD em 100% e 130%. Arquivo
 Verificação em janela real (Xvfb 1920×1080, teclado e mouse via `java.awt.Robot`), 1.0.2: menu inicial, Opções,
 jogo, inventário e pausa cobrindo o monitor inteiro, cliques nos botões certos e 60 FPS no diagnóstico (F3). Não foi
 verificado no Windows nem com escala de exibição do Windows diferente de 100%.
+
+## SV01–SV07, H03–H04, D11 — Partida salva, HUD e atalho (1.0.3)
+
+| Teste | Arquivo | O que cobre |
+|---|---|---|
+| SV01 | `core/RunSaveTest` | fechar e reabrir: "Continuar" volta ao andar 3 refeito igual (salas, inimigos e baús), com nível, melhoria, ataque, defesa, vida, ouro, poções, forja +2, efeito ativo e Tecelagem; fechar não conta como abandono |
+| SV02 | `core/RunSaveTest` | morrer apaga a partida salva |
+| SV03 | `core/RunSaveTest` | novo jogo por cima: a salva conta como abandonada e é substituída pelo andar 1 |
+| SV04 | `core/RunSaveTest` | arquivo danificado: não carrega, volta ao menu e é apagado |
+| SV05 | `core/RunSaveTest` | filtro de desserialização recusa classes inesperadas; sorteador continua do mesmo ponto |
+| SV06 | `core/RunSaveTest` | sem pasta de opções o jogo não grava e segue normal |
+| SV07 | `core/RunSaveTest` | cada andar novo sobrescreve o ponto de salvamento |
+| H03 | `ui/HudCoverTest` | personagem no canto inferior direito: painel de Ressonância a 28%; longe: opaco |
+| H04 | `ui/HudCoverTest` | posição da sala convertida para o HUD (margem da tela cheia, escala 130%) |
+| D11 | workflow do Windows | o script da versão portátil cria o atalho na Área de Trabalho e o jogo abre por ele |
+
+Verificação com o JAR numa janela real (Xvfb 1920×1080, mouse via `java.awt.Robot`): novo jogo, janela fechada pelo
+botão de fechar, jogo reaberto, "Continuar" habilitado e carregando o mesmo andar (mesmo mapa); nenhuma partida
+abandonada registrada. D11 só roda no GitHub Actions (Windows).

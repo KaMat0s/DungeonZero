@@ -13,8 +13,13 @@ public class Dungeon {
     private Floor currentFloor;
 
     public Dungeon(long seed) {
+        this(seed, new Random(seed));
+    }
+
+    /** Masmorra com o sorteador num estado gravado (continuar a partida do ponto de salvamento). */
+    public Dungeon(long seed, Random random) {
         this.seed = seed;
-        this.random = new Random(seed);
+        this.random = random;
     }
 
     public long getSeed() {

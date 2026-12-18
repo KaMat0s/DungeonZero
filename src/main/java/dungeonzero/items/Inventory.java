@@ -36,6 +36,18 @@ public class Inventory {
      *
      * @return o índice do espaço usado, ou -1 se o inventário estiver cheio
      */
+    /** Coloca uma pilha num espaço específico (restaurar o ponto de salvamento). */
+    public void restoreSlot(int slot, Item item, int count) {
+        if (slot < 0 || slot >= SIZE || item == null || count <= 0) {
+            return;
+        }
+        ItemStack stack = new ItemStack(item, 1);
+        if (count > 1) {
+            stack.add(count - 1);
+        }
+        slots[slot] = stack;
+    }
+
     public int add(Item item) {
         if (item.isStackable()) {
             for (int i = 0; i < SIZE; i++) {

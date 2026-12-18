@@ -378,6 +378,11 @@ public final class GamePanel extends JPanel {
                 Graphics2D hudG = (Graphics2D) g.create();
                 hudG.scale(layout.hudScale() * uiScale, layout.hudScale() * uiScale);
                 HudFrame.set(layout.viewW(), layout.viewH(), uiScale);
+                // Área do personagem (corpo e cabeça, acima da caixa de colisão dos pés) para o HUD sair da frente.
+                dungeonzero.entities.Player p = manager.getPlayer();
+                Rectangle body = new Rectangle((int) p.getX() - 6, (int) p.getY() - 30, (int) p.getWidth() + 12,
+                        (int) p.getHeight() + 34);
+                HudFrame.setWorld(layout.marginX(), layout.marginY(), body);
                 hud.render(hudG, manager);
                 resonanceHUD.render(hudG, manager);
                 if (manager.getState() == GameState.PLAYING && !manager.getCurrentRoom().isSafeZone()) {

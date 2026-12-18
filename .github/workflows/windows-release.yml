@@ -79,6 +79,23 @@ jobs:
           if ($bad) { $bad | ForEach-Object { $_.FullName }; throw 'Arquivos de desenvolvimento na distribuição' }
           'Nenhum arquivo de desenvolvimento encontrado.'
 
+      - name: D11 - atalho na Área de Trabalho abre o jogo
+        run: |
+          $root = Resolve-Path 'target\dist\DungeonZero'
+          $bat = Join-Path $root 'Criar atalho na Area de Trabalho.bat'
+          if (-not (Test-Path $bat)) { throw 'Script do atalho faltando na versão portátil' }
+          cmd /c "`"$bat`""
+          if ($LASTEXITCODE -ne 0) { throw "Script do atalho falhou (código $LASTEXITCODE)" }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dungeon Zero.lnk'
+          if (-not (Test-Path $lnk)) { throw "Atalho não criado: $lnk" }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+          "Atalho -> $($shortcut.TargetPath) (pasta: $($shortcut.WorkingDirectory))"
+          if (-not (Test-Path $shortcut.TargetPath)) { throw 'O atalho aponta para um arquivo que não existe' }
+          $p = Start-Process -FilePath $shortcut.TargetPath -WorkingDirectory $shortcut.WorkingDirectory `
+               -ArgumentList '--smoke-test=5' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Jogo aberto pelo atalho falhou (código $($p.ExitCode))" }
+          Remove-Item $lnk
+
       # Publicados antes do instalador: o package-installer.bat roda "mvn clean", que apaga target\.
       - name: Publicar JAR
         uses: actions/upload-artifact@v4

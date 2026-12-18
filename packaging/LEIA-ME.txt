@@ -13,6 +13,24 @@ Não é preciso instalar Java nem nenhum outro programa: o jogo
 já traz tudo de que precisa na pasta "runtime".
 Mantenha DungeonZero.exe junto das pastas "app" e "runtime".
 
+PARTIDA SALVA
+-------------
+A partida é salva no começo de cada andar. Pode fechar o jogo:
+em "Continuar", no menu, você volta ao começo do andar em que
+estava, com os itens, o ouro e o nível de quando chegou nele.
+
+ATALHO NA ÁREA DE TRABALHO
+--------------------------
+NÃO copie nem arraste o DungeonZero.exe sozinho para a Área de
+Trabalho: sem as pastas "app" e "runtime" ele não abre.
+Para ter o ícone na Área de Trabalho, faça um destes:
+  - dê dois cliques em "Criar atalho na Area de Trabalho.bat",
+    dentro da pasta DungeonZero; ou
+  - clique com o botão direito em DungeonZero.exe > Enviar para >
+    Área de trabalho (criar atalho); ou
+  - use o instalador (DungeonZero-Setup.exe), que já cria o
+    atalho na Área de Trabalho e no menu Iniciar.
+
 Se o Windows mostrar "O Windows protegeu o computador"
 (SmartScreen), clique em "Mais informações" e depois em
 "Executar assim mesmo". Isso acontece com jogos independentes

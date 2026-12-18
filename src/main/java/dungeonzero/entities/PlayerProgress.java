@@ -44,6 +44,24 @@ public final class PlayerProgress {
         return Collections.unmodifiableMap(upgradeStacks);
     }
 
+    /**
+     * Restaura o progresso gravado no ponto de salvamento (continuar a partida depois de fechar o jogo). Os bônus
+     * de atributo das melhorias são reaplicados à parte, por quem conhece o catálogo.
+     */
+    public void restore(int savedLevel, int savedXp, long savedTotalXp, int savedPending,
+                        Map<String, Integer> savedStacks) {
+        level = Math.max(1, savedLevel);
+        xp = Math.max(0, savedXp);
+        totalXp = Math.max(0, savedTotalXp);
+        pendingLevelUps = Math.max(0, savedPending);
+        upgradeStacks.clear();
+        savedStacks.forEach((id, count) -> {
+            if (count != null && count > 0) {
+                upgradeStacks.put(id, count);
+            }
+        });
+    }
+
     /** Usado pelo sistema de experiência. */
     void addXpRaw(int amount) {
         xp += amount;

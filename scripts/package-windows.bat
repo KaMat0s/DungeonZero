@@ -10,7 +10,7 @@ rem ===================================================================
 set "PROJECT_DIR=%~dp0.."
 pushd "%PROJECT_DIR%" || (echo [ERRO] Pasta do projeto nao encontrada. & exit /b 1)
 set "APP_NAME=DungeonZero"
-set "APP_VERSION=1.0.2"
+set "APP_VERSION=1.0.3"
 
 echo [1/5] Verificando JDK e jpackage...
 where jpackage >nul 2>nul
@@ -54,6 +54,7 @@ if errorlevel 1 (
     popd & exit /b 1
 )
 copy /y "packaging\LEIA-ME.txt" "target\dist\%APP_NAME%\" >nul
+copy /y "packaging\Criar atalho na Area de Trabalho.bat" "target\dist\%APP_NAME%\" >nul
 
 if not exist "target\dist\%APP_NAME%\%APP_NAME%.exe" (
     echo [ERRO] %APP_NAME%.exe nao foi gerado.

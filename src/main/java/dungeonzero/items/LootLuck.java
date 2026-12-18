@@ -35,6 +35,12 @@ public final class LootLuck {
     }
 
     /** Equipamentos ruins seguidos neste momento. */
+    /** Restaura a proteção contra azar gravada no ponto de salvamento. */
+    public void restore(int savedStreak, int savedProtectedRolls) {
+        streak = Math.max(0, savedStreak);
+        protectedRolls = Math.max(0, savedProtectedRolls);
+    }
+
     public int getStreak() {
         return streak;
     }

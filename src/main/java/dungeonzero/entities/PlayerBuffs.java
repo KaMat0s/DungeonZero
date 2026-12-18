@@ -55,6 +55,16 @@ public final class PlayerBuffs {
      *
      * @return verdadeiro se já existia (duração renovada)
      */
+    /** Restaura um efeito gravado no ponto de salvamento, com o tempo que faltava. */
+    public void restore(BuffType type, double remaining, double duration) {
+        if (remaining <= 0 || duration <= 0) {
+            return;
+        }
+        Active buff = new Active(type, duration);
+        buff.remaining = Math.min(remaining, duration);
+        active.put(type, buff);
+    }
+
     public boolean apply(BuffType type, double durationSeconds) {
         if (durationSeconds <= 0) {
             throw new IllegalArgumentException("Duração inválida");
