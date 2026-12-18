@@ -11,7 +11,7 @@ rem ===================================================================
 set "PROJECT_DIR=%~dp0.."
 pushd "%PROJECT_DIR%" || (echo [ERRO] Pasta do projeto nao encontrada. & exit /b 1)
 set "APP_NAME=DungeonZero"
-set "APP_VERSION=1.0.0"
+set "APP_VERSION=1.0.1"
 rem UUID fixo: permite que versoes novas atualizem a instalacao anterior.
 set "UPGRADE_UUID=5f0b6c1e-8d2a-4b7e-9c3f-2a6d1e4b8c70"
 

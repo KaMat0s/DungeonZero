@@ -1,4 +1,4 @@
-# Relatório de testes — Dungeon Zero 1.0.0 (expansão para 20 andares)
+# Relatório de testes — Dungeon Zero 1.0.1 (expansão para 20 andares + tela cheia)
 
 Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--release 17`, tela virtual Xvfb.
 
@@ -11,7 +11,8 @@ Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--relea
 Legenda: **✅ A** automatizado aprovado · **✅ M** verificação manual/assistida aprovada ·
 **◐** parcial · **⏳** não executado (limitação de ambiente ou marco futuro) · **❌** falha
 
-Resultado final da 1.0.0: **442 testes automatizados, 442 aprovados, 0 falhas** (detalhes da expansão no fim do
+Resultado final da 1.0.1: **444 testes automatizados, 444 aprovados, 0 falhas** (442 da 1.0.0 + M17–M18, tela
+cheia) (detalhes da expansão no fim do
 documento). Resultado da 0.7.0, mantido como histórico: 343 testes, 343 aprovados.
 - 15 novos do M5 (M01–M15), abaixo; os 328 anteriores continuam aprovados sem ajustes.
 - 245 da versão 0.5.0, todos ainda aprovados (4 ajustados ao novo catálogo, ver abaixo).
@@ -544,3 +545,14 @@ das Cavernas em todas as fases, forja e acessórios, HUD em 100% e 130%. Arquivo
   nos andares 9, 14, 19 e 20: média de 6 ms, p99 até 16,3 ms, picos isolados até 57 ms
   ([`DESEMPENHO.md`](DESEMPENHO.md)).
 - Jogo real com teclado em janela para os andares novos.
+
+## M17–M18 — Tela cheia (1.0.1)
+
+| Teste | Arquivo | O que cobre |
+|---|---|---|
+| M17 | `core/MenuTest` | tela cheia ligada por padrão; Opções e F11 alternam, avisam a janela e gravam |
+| M18 | `core/MenuTest` | área desenhada mantém 3:2 (1920×1080 → 1620×1080 com faixas de 150 px); clique no monitor cai no mesmo botão |
+
+Verificação em janela real (Xvfb 1920×1080, teclado e mouse via `java.awt.Robot`): o jogo abriu em tela cheia com
+faixas laterais, F11 passou para janela e voltou, e o clique em "Opções" na tela ampliada abriu as Opções. Não foi
+verificado no Windows nem com escala de exibição do Windows diferente de 100%.

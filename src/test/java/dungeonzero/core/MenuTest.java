@@ -170,6 +170,7 @@ class MenuTest {
         tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_DOWN);
+        tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_ENTER);
         assertEquals(MenuView.Screen.HOW_TO_PLAY, menu().getScreen());
         tap(KeyEvent.VK_ESCAPE);
@@ -452,5 +453,48 @@ class MenuTest {
         copy.copyFrom(game.getMenu().getOptions());
         assertEquals(130, copy.getUiScale());
         assertTrue(copy.isReduceShake());
+    }
+
+    @Test
+    @DisplayName("M17 — Tela cheia: ligada por padrão; Opções e F11 alternam, avisam a janela e gravam a escolha")
+    void fullscreenOption() {
+        java.util.List<Boolean> applied = new java.util.ArrayList<>();
+        game.setDisplayHandler(applied::add);
+        assertEquals(java.util.List.of(true), applied, "a janela abre em tela cheia");
+        assertTrue(menu().isFullscreen());
+        openOptionsFromMain();
+        for (int i = 0; i < 5; i++) {
+            tap(KeyEvent.VK_DOWN);
+        }
+        tap(KeyEvent.VK_ENTER);
+        assertFalse(menu().isFullscreen());
+        assertEquals(Boolean.FALSE, applied.get(applied.size() - 1), "trocou para janela na hora");
+        tap(KeyEvent.VK_ESCAPE);
+        assertFalse(store.load().isFullscreen(), "gravado ao sair das opções");
+        tap(KeyEvent.VK_F11);
+        assertTrue(menu().isFullscreen());
+        assertEquals(Boolean.TRUE, applied.get(applied.size() - 1));
+        assertTrue(store.load().isFullscreen(), "F11 grava na hora");
+        GameOptions fresh = new OptionsStore(dir.resolve("vazio.properties")).load();
+        assertTrue(fresh.isFullscreen(), "sem arquivo de opções: tela cheia");
+    }
+
+    @Test
+    @DisplayName("M18 — Tela cheia mantém a proporção 3:2 (faixas pretas) e o mouse continua acertando os botões")
+    void fullscreenViewport() {
+        java.awt.Rectangle hd = GamePanel.viewport(1920, 1080);
+        assertEquals(new java.awt.Rectangle(150, 0, 1620, 1080), hd);
+        assertEquals(new java.awt.Rectangle(0, 0, 960, 640), GamePanel.viewport(960, 640));
+        java.awt.Rectangle tall = GamePanel.viewport(1280, 1024);
+        assertEquals(1280, tall.width);
+        assertEquals(853, tall.height);
+        assertEquals((1024 - 853) / 2, tall.y);
+        // Centro do botão "Opções" na tela lógica → posição no monitor 1080p → de volta à tela lógica.
+        java.awt.Rectangle row = TitleLayout.row(2);
+        int sx = hd.x + (int) Math.round(row.getCenterX() * hd.width / 960.0);
+        int sy = hd.y + (int) Math.round(row.getCenterY() * hd.height / 640.0);
+        java.awt.Point logical = new java.awt.Point(GamePanel.toLogical(sx, hd, true), GamePanel.toLogical(sy, hd, false));
+        assertTrue(row.contains(logical), "clique no monitor cai no mesmo botão: " + logical);
+        assertTrue(GamePanel.toLogical(10, hd, true) < 0, "faixa preta fica fora da tela do jogo");
     }
 }

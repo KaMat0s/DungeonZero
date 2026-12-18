@@ -1,8 +1,8 @@
 package dungeonzero.systems;
 
 /**
- * Opções do jogador: volume da música, volume dos efeitos, dicas do tutorial, escala da interface e redução do
- * tremor de tela.
+ * Opções do jogador: volume da música, volume dos efeitos, dicas do tutorial, escala da interface, redução do
+ * tremor de tela e tela cheia.
  * Volumes vão de 0 a 100 em passos de {@link #VOLUME_STEP}.
  */
 public final class GameOptions {
@@ -19,6 +19,8 @@ public final class GameOptions {
     public static final int[] UI_SCALES = {90, 100, 115, 130};
     private int uiScale = 100;
     private boolean reduceShake;
+    /** Tela cheia sem bordas (padrão); desligada = janela de 960×640. */
+    private boolean fullscreen = true;
 
     public int getMusicVolume() {
         return musicVolume;
@@ -77,6 +79,14 @@ public final class GameOptions {
         reduceShake = reduce;
     }
 
+    public boolean isFullscreen() {
+        return fullscreen;
+    }
+
+    public void setFullscreen(boolean fullscreen) {
+        this.fullscreen = fullscreen;
+    }
+
     /** Copia os valores de outra instância. */
     public void copyFrom(GameOptions other) {
         musicVolume = other.musicVolume;
@@ -84,6 +94,7 @@ public final class GameOptions {
         tutorialEnabled = other.tutorialEnabled;
         uiScale = other.uiScale;
         reduceShake = other.reduceShake;
+        fullscreen = other.fullscreen;
     }
 
     /** Volume arredondado ao passo e limitado a 0–100. */

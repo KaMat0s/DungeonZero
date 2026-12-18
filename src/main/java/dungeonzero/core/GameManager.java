@@ -130,6 +130,7 @@ public class GameManager implements GameView {
     /** Há uma partida em andamento (pode ser continuada pelo menu inicial). */
     private boolean activeRun;
     private Runnable exitHandler = () -> { };
+    private java.util.function.Consumer<Boolean> displayHandler;
 
     private GameState state = GameState.MENU;
     private Dungeon dungeon;
@@ -187,6 +188,14 @@ public class GameManager implements GameView {
         applyOptions(menu.getOptions());
     }
 
+    /** Aplica tela cheia (true) ou janela (false); o Game troca o modo da janela. Null = sem janela (testes). */
+    public void setDisplayHandler(java.util.function.Consumer<Boolean> displayHandler) {
+        this.displayHandler = displayHandler;
+        if (displayHandler != null && menu != null) {
+            displayHandler.accept(menu.getOptions().isFullscreen());
+        }
+    }
+
     /** O que fazer quando o jogador escolhe "Sair" no menu (o Game fecha a janela). */
     public void setExitHandler(Runnable exitHandler) {
         this.exitHandler = exitHandler;
@@ -197,6 +206,9 @@ public class GameManager implements GameView {
         sound.setVolumes(options.getMusicVolume(), options.getEffectsVolume());
         tutorial.setEnabled(options.isTutorialEnabled());
         effects.setShakeScale(options.isReduceShake() ? 0.25 : 1.0);
+        if (displayHandler != null) {
+            displayHandler.accept(options.isFullscreen());
+        }
     }
 
     /** Escala da interface escolhida nas opções (1,0 = 100%). */
@@ -257,6 +269,9 @@ public class GameManager implements GameView {
         }
         if (input.wasPressed(GameAction.TOGGLE_AI_OVERLAY) && debugVisible) {
             aiOverlayVisible = !aiOverlayVisible;
+        }
+        if (input.wasPressed(GameAction.TOGGLE_FULLSCREEN) && !menu.toggleFullscreen()) {
+            messages.show("Não foi possível salvar a opção de tela cheia; ela vale até fechar o jogo.");
         }
         if (state == GameState.PLAYING || state == GameState.INVENTORY || state == GameState.SHOP
                 || state == GameState.DIALOGUE) {

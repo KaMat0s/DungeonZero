@@ -27,8 +27,11 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.awt.image.VolatileImage;
 import java.util.function.IntSupplier;
 
 /**
@@ -57,6 +60,8 @@ public final class GamePanel extends JPanel {
 
     private BufferedImage backBuffer;
     private BufferedImage frontBuffer;
+    /** Tela ampliada por inteiro, usada só em escalas fracionárias (tela cheia). Só a thread do Swing usa. */
+    private VolatileImage upscaledImage;
     private IntSupplier fpsSupplier = () -> 0;
     private volatile long framesRendered;
 
@@ -106,11 +111,33 @@ public final class GamePanel extends JPanel {
     }
 
     private int logicalX(int x) {
-        return getWidth() <= 0 ? x : (int) Math.floor(x * (double) GameConfig.SCREEN_WIDTH / getWidth());
+        return toLogical(x, viewport(getWidth(), getHeight()), true);
     }
 
     private int logicalY(int y) {
-        return getHeight() <= 0 ? y : (int) Math.floor(y * (double) GameConfig.SCREEN_HEIGHT / getHeight());
+        return toLogical(y, viewport(getWidth(), getHeight()), false);
+    }
+
+    /**
+     * Área onde a tela lógica (960×640) é desenhada num painel do tamanho dado: o maior tamanho que cabe mantendo a
+     * proporção 3:2, centralizado (faixas pretas nas sobras). Painel vazio = a própria tela lógica.
+     */
+    static Rectangle viewport(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            return new Rectangle(0, 0, GameConfig.SCREEN_WIDTH, GameConfig.SCREEN_HEIGHT);
+        }
+        double scale = Math.min(width / (double) GameConfig.SCREEN_WIDTH, height / (double) GameConfig.SCREEN_HEIGHT);
+        int w = (int) Math.round(GameConfig.SCREEN_WIDTH * scale);
+        int h = (int) Math.round(GameConfig.SCREEN_HEIGHT * scale);
+        return new Rectangle((width - w) / 2, (height - h) / 2, w, h);
+    }
+
+    /** Converte uma coordenada do painel para a tela lógica (fora da área desenhada vira negativo ou além da borda). */
+    static int toLogical(int value, Rectangle viewport, boolean horizontal) {
+        int origin = horizontal ? viewport.x : viewport.y;
+        int size = horizontal ? viewport.width : viewport.height;
+        int logical = horizontal ? GameConfig.SCREEN_WIDTH : GameConfig.SCREEN_HEIGHT;
+        return (int) Math.floor((value - origin) * (double) logical / size);
     }
 
     public void setFpsSupplier(IntSupplier fpsSupplier) {
@@ -204,10 +231,58 @@ public final class GamePanel extends JPanel {
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
         Graphics2D g = (Graphics2D) graphics;
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.setColor(Color.BLACK);
+        g.fillRect(0, 0, getWidth(), getHeight());
+        Rectangle view = viewport(getWidth(), getHeight());
+        // Escala real em pixels do monitor (inclui a escala de exibição do Windows, ex.: 150%).
+        double device = g.getTransform().getScaleX();
+        double scale = view.width * device / GameConfig.SCREEN_WIDTH;
         synchronized (bufferLock) {
-            g.drawImage(frontBuffer, 0, 0, getWidth(), getHeight(), null);
+            if (Math.abs(scale - Math.rint(scale)) < 0.01 || scale < 1) {
+                // Escala inteira: pixels nítidos e iguais.
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                g.drawImage(frontBuffer, view.x, view.y, view.width, view.height, null);
+                return;
+            }
+            // Escala fracionária (ex.: 1080p = 1,69×): amplia por inteiro sem filtro e reduz suavemente o pouco que
+            // sobra. Os pixels ficam do mesmo tamanho e só as bordas recebem uma leve suavização.
+            int factor = (int) Math.ceil(scale);
+            VolatileImage upscaled = upscaled(factor);
+            if (upscaled == null) {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g.drawImage(frontBuffer, view.x, view.y, view.width, view.height, null);
+                return;
+            }
+            Graphics2D ug = upscaled.createGraphics();
+            try {
+                ug.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                ug.drawImage(frontBuffer, 0, 0, upscaled.getWidth(), upscaled.getHeight(), null);
+            } finally {
+                ug.dispose();
+            }
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(upscaled, view.x, view.y, view.width, view.height, null);
         }
+    }
+
+    /** Imagem intermediária (acelerada pela placa de vídeo quando possível) da tela ampliada {@code factor} vezes. */
+    private VolatileImage upscaled(int factor) {
+        GraphicsConfiguration gc = getGraphicsConfiguration();
+        if (gc == null) {
+            return null;
+        }
+        int w = GameConfig.SCREEN_WIDTH * factor;
+        int h = GameConfig.SCREEN_HEIGHT * factor;
+        if (upscaledImage == null || upscaledImage.getWidth() != w
+                || upscaledImage.validate(gc) == VolatileImage.IMAGE_INCOMPATIBLE) {
+            if (upscaledImage != null) {
+                upscaledImage.flush();
+            }
+            upscaledImage = gc.createCompatibleVolatileImage(w, h);
+        }
+        return upscaledImage;
     }
 
     private static BufferedImage createBuffer() {

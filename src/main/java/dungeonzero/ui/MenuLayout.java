@@ -20,7 +20,7 @@ public final class MenuLayout {
     public static final int OPTIONS_TOP = 130;
     /** Painel de estatísticas e de créditos. */
     public static final Rectangle INFO_PANEL = new Rectangle(190, 80, 580, 480);
-    public static final int OPTIONS_ROW = 52;
+    public static final int OPTIONS_ROW = 50;
     public static final int ARROW = 36;
     /** Coluna dos valores (entre as setas) na tela de opções. */
     public static final int VALUE_LEFT = 520;

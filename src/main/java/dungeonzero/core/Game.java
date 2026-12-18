@@ -12,6 +12,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.WindowConstants;
 import java.awt.Image;
+import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
@@ -31,6 +32,10 @@ public final class Game {
     private GameManager manager;
     private List<Image> icons = List.of();
     private volatile int exitCode;
+    /** Modo aplicado à janela (null = ainda não exibida). */
+    private Boolean fullscreenApplied;
+    /** Verdadeiro enquanto a janela é recriada para trocar o modo (não pausar o jogo por isso). */
+    private boolean switchingDisplay;
 
     /** Monta a aplicação na thread do Swing e inicia o loop. */
     public void start() {
@@ -62,9 +67,7 @@ public final class Game {
         icons = WindowIcons.load();
         frame.setIconImages(icons);
         frame.add(panel);
-        frame.pack();
         frame.setResizable(false);
-        frame.setLocationRelativeTo(null);
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
@@ -74,21 +77,58 @@ public final class Game {
             @Override
             public void windowDeactivated(WindowEvent e) {
                 input.releaseAll();
-                manager.pauseIfPlaying();
+                if (!switchingDisplay) {
+                    manager.pauseIfPlaying();
+                }
             }
 
             @Override
             public void windowIconified(WindowEvent e) {
                 input.releaseAll();
-                manager.pauseIfPlaying();
+                if (!switchingDisplay) {
+                    manager.pauseIfPlaying();
+                }
             }
         });
-        frame.setVisible(true);
-        panel.requestFocusInWindow();
+        // Exibe a janela no modo salvo nas opções (tela cheia por padrão); F11 e Opções trocam depois.
+        manager.setDisplayHandler(fullscreen -> {
+            if (SwingUtilities.isEventDispatchThread()) {
+                applyDisplay(fullscreen);
+            } else {
+                SwingUtilities.invokeLater(() -> applyDisplay(fullscreen));
+            }
+        });
 
         loop = new GameLoop(manager::update, panel::renderFrame, this::onFatalError);
         panel.setFpsSupplier(loop::getFps);
         loop.start();
+    }
+
+    /**
+     * Tela cheia sem bordas no monitor em que a janela está (sem trocar a resolução do monitor), ou janela de
+     * 960×640 centralizada. A imagem do jogo é ampliada mantendo a proporção (faixas pretas nas sobras).
+     */
+    private void applyDisplay(boolean fullscreen) {
+        if (frame == null || (fullscreenApplied != null && fullscreenApplied == fullscreen)) {
+            return;
+        }
+        switchingDisplay = true;
+        Rectangle screen = frame.getGraphicsConfiguration().getBounds();
+        if (frame.isDisplayable()) {
+            frame.dispose(); // a borda da janela só pode mudar com a janela fechada
+        }
+        frame.setUndecorated(fullscreen);
+        if (fullscreen) {
+            frame.setBounds(screen);
+        } else {
+            frame.pack();
+            frame.setLocationRelativeTo(null);
+        }
+        frame.setVisible(true);
+        frame.toFront();
+        panel.requestFocusInWindow();
+        fullscreenApplied = fullscreen;
+        SwingUtilities.invokeLater(() -> switchingDisplay = false);
     }
 
     public GamePanel getPanel() {

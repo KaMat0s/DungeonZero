@@ -18,6 +18,8 @@ public enum GameAction {
     TOGGLE_DEBUG,
     /** F4: visualizações da IA (campo de visão, rotas, última posição conhecida) com o diagnóstico aberto. */
     TOGGLE_AI_OVERLAY,
+    /** F11: alterna tela cheia e janela. */
+    TOGGLE_FULLSCREEN,
     /** I: abrir ou fechar o inventário. */
     INVENTORY,
     /** R: beber a poção mais adequada (uso rápido). */

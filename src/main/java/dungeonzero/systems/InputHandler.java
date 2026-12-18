@@ -59,6 +59,7 @@ public class InputHandler {
         map.put(KeyEvent.VK_ESCAPE, GameAction.PAUSE);
         map.put(KeyEvent.VK_F3, GameAction.TOGGLE_DEBUG);
         map.put(KeyEvent.VK_F4, GameAction.TOGGLE_AI_OVERLAY);
+        map.put(KeyEvent.VK_F11, GameAction.TOGGLE_FULLSCREEN);
         map.put(KeyEvent.VK_I, GameAction.INVENTORY);
         map.put(KeyEvent.VK_R, GameAction.USE_POTION);
         map.put(KeyEvent.VK_X, GameAction.DISCARD);

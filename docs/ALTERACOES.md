@@ -1,3 +1,16 @@
+# Relatório de alterações — 1.0.0 → 1.0.1 (tela cheia)
+
+| Antes (1.0.0) | Agora | Motivo |
+|---|---|---|
+| Janela fixa de 960×640 | Abre em **tela cheia sem bordas** no monitor atual (sem trocar a resolução); F11 ou Opções → Tela cheia alterna com a janela; a escolha é salva (`display.fullscreen`) | pedido do Kaique |
+| Imagem esticada ao tamanho do painel | Ampliada mantendo a proporção 3:2, com faixas pretas; escala inteira sem filtro; escala fracionária (ex.: 1,69× em 1080p) amplia por inteiro e reduz suavemente, para os pixels ficarem do mesmo tamanho | pixel art nítida |
+| Mouse convertido pelo tamanho do painel | Convertido pela área desenhada (cliques nas faixas pretas ficam fora) | menus e lojas com mouse em tela cheia |
+
+Opções passaram a ter 8 linhas (Tela cheia entre "Reduzir tremor" e "Como jogar"). Testes: M17–M18; M06 ajustado
+(uma linha a mais até "Como jogar").
+
+---
+
 # Relatório de alterações — 0.8.0 → 1.0.0 (expansão: etapas 4 a 11)
 
 A campanha passa a ter **20 andares** (`campaign.floors=20`): Criptas 1–5 sem mudança de inimigos, **Cavernas da

@@ -39,6 +39,7 @@ CONTROLES
                        conversar com um mercador
   I .................. inventário (o jogo fica parado)
   R .................. beber poção
+  F11 ................ tela cheia / janela
   ESC ................ menu de pausa (continuar, opções,
                        como jogar, voltar ao menu)
   ENTER .............. confirmar; nova partida (Game Over

@@ -50,7 +50,7 @@ public final class MenuController implements MenuView {
             "Sair");
     static final List<String> PAUSE_ITEMS = List.of("Continuar", "Opções", "Como jogar", "Menu principal");
     static final List<String> OPTION_ITEMS = List.of("Música", "Efeitos", "Dicas do tutorial", "Escala da interface",
-            "Reduzir tremor", "Como jogar", "Voltar");
+            "Reduzir tremor", "Tela cheia", "Como jogar", "Voltar");
     static final List<String> CONFIRM_ITEMS = List.of("Não, voltar", "Sim, começar de novo");
 
     static final int OPTION_MUSIC = 0;
@@ -58,8 +58,9 @@ public final class MenuController implements MenuView {
     static final int OPTION_TUTORIAL = 2;
     static final int OPTION_UI_SCALE = 3;
     static final int OPTION_SHAKE = 4;
-    static final int OPTION_HOW_TO = 5;
-    static final int OPTION_BACK = 6;
+    static final int OPTION_FULLSCREEN = 5;
+    static final int OPTION_HOW_TO = 6;
+    static final int OPTION_BACK = 7;
 
     private static final String SAVE_FAILED = "Não foi possível salvar as opções; elas valem até fechar o jogo.";
     private static final String NO_RUN = "Nenhuma partida em andamento.";
@@ -262,7 +263,7 @@ public final class MenuController implements MenuView {
         Point click = input.getClick();
         if (click != null) {
             for (int i = 0; i < OPTION_ITEMS.size(); i++) {
-                boolean adjustable = i <= OPTION_SHAKE;
+                boolean adjustable = i <= OPTION_FULLSCREEN;
                 if (adjustable && MenuLayout.decrease(i).contains(click)) {
                     selected = i;
                     adjust(i, -1);
@@ -290,7 +291,7 @@ public final class MenuController implements MenuView {
 
     private void activateOption() {
         switch (selected) {
-            case OPTION_TUTORIAL, OPTION_SHAKE -> adjust(selected, +1);
+            case OPTION_TUTORIAL, OPTION_SHAKE, OPTION_FULLSCREEN -> adjust(selected, +1);
             case OPTION_UI_SCALE -> adjust(selected, options.getUiScale() >= GameOptions.UI_SCALES[
                     GameOptions.UI_SCALES.length - 1] ? -3 : +1);
             case OPTION_HOW_TO -> openHowTo(Screen.OPTIONS);
@@ -310,11 +311,23 @@ public final class MenuController implements MenuView {
             case OPTION_TUTORIAL -> options.setTutorialEnabled(!options.isTutorialEnabled());
             case OPTION_UI_SCALE -> options.stepUiScale(direction);
             case OPTION_SHAKE -> options.setReduceShake(!options.isReduceShake());
+            case OPTION_FULLSCREEN -> options.setFullscreen(!options.isFullscreen());
             default -> {
                 return;
             }
         }
         onOptionsChanged.accept(options);
+    }
+
+    /**
+     * F11: alterna a tela cheia de qualquer tela e grava na hora.
+     *
+     * @return falso se não foi possível gravar (a escolha vale até fechar o jogo)
+     */
+    public boolean toggleFullscreen() {
+        options.setFullscreen(!options.isFullscreen());
+        onOptionsChanged.accept(options);
+        return store.getFile() == null || store.save(options);
     }
 
     private void leaveOptions() {
@@ -415,6 +428,11 @@ public final class MenuController implements MenuView {
     @Override
     public boolean isReduceShake() {
         return options.isReduceShake();
+    }
+
+    @Override
+    public boolean isFullscreen() {
+        return options.isFullscreen();
     }
 
     public GameOptions getOptions() {

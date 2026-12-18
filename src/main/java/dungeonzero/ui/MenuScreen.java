@@ -190,13 +190,14 @@ public class MenuScreen {
                 case 2 -> toggle(g, i, menu.isTutorialEnabled(), selected);
                 case 3 -> value(g, i, menu.getUiScale() + "%", selected);
                 case 4 -> value(g, i, menu.isReduceShake() ? "Reduzido" : "Normal", selected);
+                case 5 -> value(g, i, menu.isFullscreen() ? "Ligada" : "Janela", selected);
                 default -> {
                     // "Como jogar" e "Voltar": só o rótulo.
                 }
             }
         }
         g.setFont(SMALL);
-        centered(g, "◄ ► ajustam · ENTER confirma · ESC volta (as opções são salvas)", p.y + p.height - 16,
+        centered(g, "◄ ► ajustam · ENTER confirma · ESC volta · F11 tela cheia", p.y + p.height - 16,
                 Palette.UI_TEXT_MUTED);
     }
 

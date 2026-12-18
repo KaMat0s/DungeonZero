@@ -41,6 +41,9 @@ public interface MenuView {
     /** Tremor de tela reduzido. */
     boolean isReduceShake();
 
+    /** Tela cheia ligada. */
+    boolean isFullscreen();
+
     RunRecords getRecords();
 
     /** Aviso curto (ex.: opções não puderam ser gravadas), ou vazio. */

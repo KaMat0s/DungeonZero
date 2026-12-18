@@ -8,6 +8,9 @@ esquivas perfeitas e bloqueios) gera energia que se combina em habilidades espec
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
+> **1.0.1:** o jogo abre em **tela cheia** (sem bordas, no monitor atual, sem mudar a resolução). A imagem é
+> ampliada mantendo a proporção 3:2, com faixas pretas nas sobras; **F11** ou Opções → Tela cheia volta à janela.
+>
 > **Versão 1.0.0 — Expansão para a game jam:** 20 andares; bioma **Cavernas da Corrupção** (6–20) com os 10 inimigos
 > da folha oficial, elites e corrupção cristalina; chefes **Cavaleiro Profanado** (10), **Mantenedor Fúngico** (15) e
 > **Malakar** (20) recortados das folhas oficiais; XP e níveis com melhorias à escolha; postura e quebra; classes de
@@ -130,6 +133,7 @@ java -jar target/DungeonZero.jar --smoke-test   # abre, verifica e fecha sozinho
 | ESC | Menu de pausa (Continuar, Opções, Como jogar, Menu principal); ESC de novo continua. "Menu principal" guarda a partida e "Continuar" no menu inicial volta a ela |
 | I (fim de partida) | Alterna o relatório da IA e o relatório de comércio |
 | Enter / ESC (fim de partida) | Nova partida / voltar ao menu inicial (telas de Game Over e de Vitória) |
+| F11 | Alterna **tela cheia** (padrão) e janela de 960×640; a escolha fica salva (também em Opções → Tela cheia) |
 | F3 | Diagnóstico (desligado por padrão): FPS, seed, colisões e o painel da IA (custo por quadro, perfil, padrão, estado/estratégia/utilidade/papel de cada inimigo) |
 | F4 | Com o F3 aberto: liga/desliga campo de visão, linha de visão, rotas e última posição conhecida dos inimigos |
 
@@ -470,10 +474,10 @@ items → (nenhum: modelo puro)
 
 ## Testes
 
-**442 testes automatizados, todos aprovados** (1.0.0). Da expansão: F01–F10, X01–X14, C01–C13 e C23–C24 (postura,
+**444 testes automatizados, todos aprovados** (1.0.1). Da expansão: F01–F10, X01–X14, C01–C13 e C23–C24 (postura,
 armaduras, acerto colado), EL01–EL10 (elites), L01–L11 (loot e forja), K01–K02, V01–V12 (inimigos das Cavernas),
-Z01–Z09 (corrupção e geração), B01–B09 (chefes), M16, H01–H02 e BB01–BB02 (balanceamento com bot). O relatório
-completo — M01–M16, S01–S10, E01–E13, W01–W09, P01–P10, C01–C22,
+Z01–Z09 (corrupção e geração), B01–B09 (chefes), M16, H01–H02 e BB01–BB02 (balanceamento com bot); M17–M18 (tela cheia). O relatório
+completo — M01–M18, S01–S10, E01–E13, W01–W09, P01–P10, C01–C22,
 N01–N12, SI01–SI12 (integração do Santuário; renomeados de I01–I12 para não colidir com os testes do inventário),
 I01–I31, AI01–AI50, R01–R36, T01–T14 e D01–D10 — está em [`docs/TESTES.md`](docs/TESTES.md).
 
@@ -574,7 +578,7 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
   - a mesma seed gera andares diferentes dos da 0.5.0 (o Santuário entra na sequência de sorteios).
 - **Opções e estatísticas:** gravadas em `%APPDATA%\DungeonZero\` (Windows) ou `~/.dungeonzero/`
   (`options.properties` e `records.properties`). Se não der para gravar, o jogo avisa e as opções valem até fechar.
-  Não há troca de teclas nem tela cheia.
+  Não há troca de teclas.
 - **"Continuar"** volta à partida deixada pelo menu de pausa **na mesma sessão**. A partida não é gravada em disco:
   fechar o jogo no meio a encerra (e ela conta como abandonada nas estatísticas).
 - **Menu inicial:** a imagem oficial é 16:9 e a tela do jogo é 3:2; a imagem ocupa a largura toda e as faixas de
