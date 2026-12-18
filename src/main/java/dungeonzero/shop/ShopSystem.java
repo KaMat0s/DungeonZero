@@ -45,6 +45,12 @@ public final class ShopSystem {
                 .computeIfAbsent(floor, f -> StockGenerator.generate(seed, merchant, f));
     }
 
+    /** Estoque do mercador no andar se já foi gerado (sem gerar), ou null. */
+    public ShopInventory peekStock(MerchantId merchant, int floor) {
+        Map<Integer, ShopInventory> byFloor = stocks.get(merchant);
+        return byFloor == null ? null : byFloor.get(floor);
+    }
+
     /** Restaura as estatísticas de comércio gravadas no ponto de salvamento. */
     public void restoreStatistics(TradeStatistics saved) {
         statistics = saved;

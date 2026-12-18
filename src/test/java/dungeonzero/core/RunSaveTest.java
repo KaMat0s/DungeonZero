@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** SV01–SV07 — Partida salva no começo de cada andar: fechar o jogo e continuar depois. */
+/** SV01–SV10 — Partida salva: automática, ponto exato, fechar o jogo e continuar depois. */
 class RunSaveTest {
 
     private Path dir;
@@ -69,6 +69,7 @@ class RunSaveTest {
     void continueAfterRestart() {
         GameManager first = open();
         first.newGame(4242);
+        first.flushSaves();
         assertTrue(Files.exists(saveFile()), "andar 1 já grava");
         first.advanceFloor();
         Player p = first.getPlayer();
@@ -129,6 +130,7 @@ class RunSaveTest {
     void deathDeletesSave() {
         GameManager game = open();
         game.newGame(7);
+        game.flushSaves();
         assertTrue(Files.exists(saveFile()));
         Player p = game.getPlayer();
         for (int i = 0; i < 50 && p.isAlive(); i++) {
@@ -152,6 +154,7 @@ class RunSaveTest {
         first.prepareExit();
         GameManager second = open();
         second.startNewGameFromMenu();
+        second.flushSaves();
         assertEquals(1, second.getFloorNumber());
         assertEquals(1, second.getRecords().getAbandoned());
         assertEquals("1", RunSave.read(saveFile()).getProperty("floor"));
@@ -197,7 +200,107 @@ class RunSaveTest {
         for (int i = 0; i < 6; i++) {
             game.advanceFloor();
         }
+        game.flushSaves();
         assertEquals("7", RunSave.read(saveFile()).getProperty("floor"));
         assertTrue(game.hasSavedRun());
+    }
+
+    @Test
+    @DisplayName("SV08 — Meio do andar: salas limpas, inimigos mortos e feridos, baú aberto, item no chão e posição")
+    void exactMidFloorState() {
+        GameManager first = open();
+        first.newGame(2024);
+        for (int i = 0; i < 6; i++) {
+            first.advanceFloor(); // andar 7 (Cavernas)
+        }
+        first.forceState(GameState.PLAYING);
+        List<Room> rooms = first.getFloor().getRooms();
+        Room fought = null;
+        for (Room r : rooms) {
+            if (r.getType().isHostile() && r.getEnemies().size() >= 2) {
+                fought = r;
+                break;
+            }
+        }
+        // Mata o primeiro inimigo e fere o segundo, dentro da sala, e deixa um item e moedas no chão.
+        Enemy dead = fought.getEnemies().get(0);
+        Enemy hurt = fought.getEnemies().get(1);
+        first.placePlayer(fought, fought.getSpawnTile().x * 32 + 4, fought.getSpawnTile().y * 32 + 4);
+        dead.takeDamage(100000);
+        hurt.takeDamage(Math.max(1, hurt.getHp() / 2));
+        hurt.setPosition(hurt.getX() + 7, hurt.getY() + 3);
+        for (int i = 0; i < 3; i++) {
+            first.update(1 / 60.0); // processa a morte (recompensas) normalmente
+        }
+        int hurtHp = hurt.getHp();
+        double hurtX = hurt.getX();
+        first.getPlayer().setPosition(fought.getSpawnTile().x * 32 + 10, fought.getSpawnTile().y * 32 + 12);
+        fought.getItems().add(new dungeonzero.entities.ItemDrop(300, 300, ItemCatalog.create(ItemCatalog.IRON_SWORD)));
+        fought.getCoins().add(new dungeonzero.entities.GoldCoin(320, 310, 17));
+        Room withChest = null;
+        for (Room r : rooms) {
+            if (!r.getChests().isEmpty()) {
+                withChest = r;
+            }
+        }
+        if (withChest != null) {
+            withChest.getChests().get(0).open();
+        }
+        int aliveInFought = (int) fought.getEnemies().stream().filter(Enemy::isAlive).count();
+        double px = first.getPlayer().getX();
+        double py = first.getPlayer().getY();
+        int gold = first.getPlayer().getGold();
+        assertTrue(first.getPlayer().isAlive());
+        first.prepareExit();
+
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        Room again = second.getFloor().getRooms().get(rooms.indexOf(fought));
+        assertEquals(again, second.getCurrentRoom(), "volta para a mesma sala");
+        assertEquals(px, second.getPlayer().getX(), 1e-6, "mesma posição");
+        assertEquals(py, second.getPlayer().getY(), 1e-6);
+        assertEquals(gold, second.getPlayer().getGold());
+        assertEquals(aliveInFought, again.getEnemies().stream().filter(Enemy::isAlive).count(),
+                "o inimigo morto não volta");
+        Enemy hurtAgain = again.getEnemies().stream().filter(e -> Math.abs(e.getX() - hurtX) < 1e-6)
+                .findFirst().orElseThrow();
+        assertEquals(hurtHp, hurtAgain.getHp(), "o ferido continua ferido");
+        assertTrue(again.getItems().stream().anyMatch(d -> d.getItem().getId().equals(ItemCatalog.IRON_SWORD)));
+        assertTrue(again.getCoins().stream().anyMatch(c -> c.getAmount() == 17));
+        if (withChest != null) {
+            assertTrue(second.getFloor().getRooms().get(rooms.indexOf(withChest)).getChests().get(0).isOpened(),
+                    "baú aberto continua aberto (sem repetir o conteúdo)");
+        }
+    }
+
+    @Test
+    @DisplayName("SV09 — Salvamento automático: no máximo a cada 15 s de jogo, sem precisar fazer nada")
+    void autosave() throws IOException {
+        GameManager game = open();
+        game.newGame(55);
+        game.flushSaves();
+        Files.delete(saveFile());
+        for (int i = 0; i < (int) (GameManager.AUTOSAVE_SECONDS * 60) + 120; i++) {
+            game.update(1 / 60.0);
+            game.getPlayer().heal(1000);
+        }
+        game.flushSaves();
+        assertTrue(Files.exists(saveFile()), "gravou sozinho");
+        assertTrue(Double.parseDouble(RunSave.read(saveFile()).getProperty("playTime")) >= 14,
+                "com o tempo de jogo atual");
+    }
+
+    @Test
+    @DisplayName("SV10 — Fechar o jogo grava o ponto exato na hora (mesmo sem esperar o automático)")
+    void exitSavesNow() {
+        GameManager game = open();
+        game.newGame(77);
+        game.getPlayer().setPosition(game.getPlayer().getX() + 40, game.getPlayer().getY() + 20);
+        game.getPlayer().addGold(55);
+        double x = game.getPlayer().getX();
+        game.prepareExit();
+        java.util.Properties saved = RunSave.read(saveFile());
+        assertEquals(x, Double.parseDouble(saved.getProperty("player.x")), 1e-6);
+        assertTrue(saved.getProperty("wallet").startsWith("55;"));
     }
 }

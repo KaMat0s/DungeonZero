@@ -66,6 +66,7 @@ public class HUD {
         old = HudFrame.fade(g, (HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20, BOSS_BAR_WIDTH + 20, 46);
         drawBossBar(g, view.getCurrentRoom());
         g.setComposite(old);
+        drawSaveIndicator(g, view.getSaveIndicator());
         drawInteractionHint(g, view.getPlayer(), view.getInteractionHint());
         drawMessage(g, view.getMessages());
     }
@@ -278,6 +279,19 @@ public class HUD {
             dungeonzero.items.BuffType.RESONANCE, dungeonzero.items.ItemCatalog.ELIXIR_RESONANCE,
             dungeonzero.items.BuffType.ABYSS, dungeonzero.items.ItemCatalog.ELIXIR_ABYSS,
             dungeonzero.items.BuffType.PURITY, dungeonzero.items.ItemCatalog.POTION_PURITY);
+
+    /** "Jogo salvo" discreto acima do painel de poções, sumindo aos poucos depois de cada gravação. */
+    private void drawSaveIndicator(Graphics2D g, double seconds) {
+        if (seconds <= 0) {
+            return;
+        }
+        float alpha = (float) Math.min(1.0, seconds / 0.6);
+        Composite old = g.getComposite();
+        g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
+        g.setFont(FONT_SMALL);
+        shadowText(g, "\u2713 Jogo salvo", MARGIN + 4, HudFrame.height() - MARGIN - 34, Palette.HEAL_TEXT);
+        g.setComposite(old);
+    }
 
     /** Dica curta acima do jogador quando há algo para interagir ao alcance. */
     private void drawInteractionHint(Graphics2D g, Player player, String hint) {

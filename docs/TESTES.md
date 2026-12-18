@@ -1,4 +1,4 @@
-# Relatório de testes — Dungeon Zero 1.0.3 (expansão para 20 andares, tela cheia e partida salva)
+# Relatório de testes — Dungeon Zero 1.0.4 (expansão para 20 andares, tela cheia e partida salva)
 
 Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--release 17`, tela virtual Xvfb.
 
@@ -11,7 +11,7 @@ Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--relea
 Legenda: **✅ A** automatizado aprovado · **✅ M** verificação manual/assistida aprovada ·
 **◐** parcial · **⏳** não executado (limitação de ambiente ou marco futuro) · **❌** falha
 
-Resultado final da 1.0.3: **453 testes automatizados, 453 aprovados, 0 falhas** (442 da 1.0.0 + M17–M18, tela
+Resultado final da 1.0.4: **456 testes automatizados, 456 aprovados, 0 falhas** (+ SV08–SV10); (442 da 1.0.0 + M17–M18, tela
 cheia, + SV01–SV07, partida salva, + H03–H04, HUD) (detalhes da expansão no fim do
 documento). Resultado da 0.7.0, mantido como histórico: 343 testes, 343 aprovados.
 - 15 novos do M5 (M01–M15), abaixo; os 328 anteriores continuam aprovados sem ajustes.
@@ -575,3 +575,15 @@ verificado no Windows nem com escala de exibição do Windows diferente de 100%.
 Verificação com o JAR numa janela real (Xvfb 1920×1080, mouse via `java.awt.Robot`): novo jogo, janela fechada pelo
 botão de fechar, jogo reaberto, "Continuar" habilitado e carregando o mesmo andar (mesmo mapa); nenhuma partida
 abandonada registrada. D11 só roda no GitHub Actions (Windows).
+
+## SV08–SV10 — Salvamento automático no ponto exato (1.0.4)
+
+| Teste | Arquivo | O que cobre |
+|---|---|---|
+| SV08 | `core/RunSaveTest` | andar 7: inimigo morto não volta, ferido continua com a mesma vida, mesma sala e posição, ouro, item e moedas no chão, baú aberto continua aberto |
+| SV09 | `core/RunSaveTest` | sem fazer nada, o jogo grava sozinho em até 15 s de jogo, com o tempo atual |
+| SV10 | `core/RunSaveTest` | fechar o jogo grava a posição e o ouro na hora |
+
+SV01–SV07 continuam valendo (agora esperam a gravação em segundo plano com `flushSaves`). Verificação com o JAR
+(Xvfb 1920×1080, Robot): novo jogo, andar com o teclado, esperar 17 s, matar o processo sem fechar a janela,
+reabrir e "Continuar": mesmo andar e mesma posição do último salvamento automático.

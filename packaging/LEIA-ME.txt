@@ -15,9 +15,9 @@ Mantenha DungeonZero.exe junto das pastas "app" e "runtime".
 
 PARTIDA SALVA
 -------------
-A partida é salva no começo de cada andar. Pode fechar o jogo:
-em "Continuar", no menu, você volta ao começo do andar em que
-estava, com os itens, o ouro e o nível de quando chegou nele.
+O jogo salva sozinho a cada 15 segundos, ao limpar uma sala, ao
+pausar, ao descer de andar e ao fechar. Em "Continuar", no menu,
+você volta exatamente para onde estava.
 
 ATALHO NA ÁREA DE TRABALHO
 --------------------------

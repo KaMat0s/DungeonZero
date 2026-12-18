@@ -8,8 +8,11 @@ esquivas perfeitas e bloqueios) gera energia que se combina em habilidades espec
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
-> **1.0.3:** a partida é **salva no começo de cada andar**: fechar o jogo não perde nada, e "Continuar" volta ao
-> começo do andar em que você estava. Os painéis do HUD ficam quase transparentes quando o personagem passa por baixo
+> **1.0.4:** **salvamento automático** a cada 15 s de jogo, ao limpar uma sala, ao pausar, ao descer de andar e ao
+> fechar o jogo, no **ponto exato** (sala, posição, inimigos derrotados e feridos, baús, itens no chão, lojas).
+> "Continuar" volta para lá, mesmo depois de o jogo ser fechado à força.
+>
+> **1.0.3:** a partida passou a ser salva (no começo de cada andar). Os painéis do HUD ficam quase transparentes quando o personagem passa por baixo
 > deles. A versão portátil traz "Criar atalho na Area de Trabalho.bat" (copiar só o `.exe` não funciona).
 >
 > **1.0.2:** em tela cheia o jogo **cobre o monitor inteiro** (ex.: 1920×1080) sem distorcer: a sala ocupa a altura
@@ -482,9 +485,9 @@ items → (nenhum: modelo puro)
 
 ## Testes
 
-**453 testes automatizados, todos aprovados** (1.0.3). Da expansão: F01–F10, X01–X14, C01–C13 e C23–C24 (postura,
+**456 testes automatizados, todos aprovados** (1.0.4). Da expansão: F01–F10, X01–X14, C01–C13 e C23–C24 (postura,
 armaduras, acerto colado), EL01–EL10 (elites), L01–L11 (loot e forja), K01–K02, V01–V12 (inimigos das Cavernas),
-Z01–Z09 (corrupção e geração), B01–B09 (chefes), M16, H01–H04 e BB01–BB02 (balanceamento com bot); M17–M18 (tela cheia); SV01–SV07 (partida salva). O relatório
+Z01–Z09 (corrupção e geração), B01–B09 (chefes), M16, H01–H04 e BB01–BB02 (balanceamento com bot); M17–M18 (tela cheia); SV01–SV10 (partida salva). O relatório
 completo — M01–M18, S01–S10, E01–E13, W01–W09, P01–P10, C01–C22,
 N01–N12, SI01–SI12 (integração do Santuário; renomeados de I01–I12 para não colidir com os testes do inventário),
 I01–I31, AI01–AI50, R01–R36, T01–T14 e D01–D10 — está em [`docs/TESTES.md`](docs/TESTES.md).
@@ -587,11 +590,13 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
 - **Opções e estatísticas:** gravadas em `%APPDATA%\DungeonZero\` (Windows) ou `~/.dungeonzero/`
   (`options.properties` e `records.properties`). Se não der para gravar, o jogo avisa e as opções valem até fechar.
   Não há troca de teclas.
-- **Partida salva (1.0.3):** gravada em `run.properties` (mesma pasta das opções) no começo de cada andar. Depois de
-  fechar o jogo, "Continuar" volta ao **começo** do andar em que você estava, com o personagem como estava ao chegar
-  nele; o que foi feito no meio do andar não fica gravado (por isso sair e voltar não repete salas para ganhar ouro).
-  Na mesma sessão, "Continuar" volta ao ponto exato em que você pausou. A memória da IA sobre o seu estilo recomeça
-  ao carregar. Morrer, vencer ou começar um novo jogo apaga a partida salva.
+- **Partida salva (1.0.4):** gravada em `run.properties` (mesma pasta das opções) a cada 15 s de jogo, ao limpar
+  uma sala, ao pausar, ao descer de andar e ao fechar o jogo; a gravação no disco roda numa thread própria para não
+  travar a tela. "Continuar" volta ao ponto exato: mesma sala e posição, inimigos derrotados não voltam e os feridos
+  continuam feridos, baús abertos, itens e moedas no chão, estoque das lojas. Não voltam: inimigos invocados durante
+  uma luta (cristais, bandos chamados) e a memória da IA sobre o seu estilo. Se o jogo for fechado à força, perde-se
+  no máximo o que aconteceu desde a última gravação (até 15 s). Morrer, vencer ou começar um novo jogo apaga a
+  partida salva.
 - **Menu inicial:** a imagem oficial é 16:9 e a tela do jogo é 3:2; a imagem ocupa a largura toda e as faixas de
   50 px em cima e embaixo continuam as bordas dela, escurecendo.
 - **Sons:** originais e sintetizados no próprio jogo: mudança de fase do Guardião, aviso da IA, tema curto do

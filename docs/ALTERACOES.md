@@ -1,3 +1,18 @@
+# Relatório de alterações — 1.0.3 → 1.0.4 (salvamento automático no ponto exato)
+
+| Antes (1.0.3) | Agora | Motivo |
+|---|---|---|
+| Salvava só no começo do andar; fechar no meio do andar voltava ao começo dele | Salva a cada 15 s de jogo, ao limpar sala, ao pausar (inclusive quando a janela perde o foco), ao descer e ao fechar | relato do Kaique: "o save ainda não funciona" |
+| Carregava o começo do andar | Carrega o ponto exato: sala e posição do jogador, salas visitadas/limpas, inimigos gerados vivos com vida e posição, baús abertos, fonte usada, itens e moedas no chão, estoque das lojas do andar, sorteadores no ponto atual | idem |
+| Gravação na thread do jogo | Montada na thread do jogo e escrita no disco numa thread única de gravação (`SaveWriter`); ao fechar, grava na hora e espera terminar | sem travadas a cada salvamento |
+| — | Aviso discreto "✓ Jogo salvo" acima do painel de poções | o jogador vê que salvou |
+
+O formato 2 do arquivo lê os salvos do formato 1 (1.0.3) como antes (começo do andar). Verificado com o JAR numa
+janela real: novo jogo, andar, esperar o salvamento automático, matar o processo (`Runtime.halt`, como queda de
+energia), reabrir e "Continuar": personagem no mesmo lugar.
+
+---
+
 # Relatório de alterações — 1.0.2 → 1.0.3 (partida salva, atalho, HUD)
 
 | Antes (1.0.2) | Agora | Motivo |

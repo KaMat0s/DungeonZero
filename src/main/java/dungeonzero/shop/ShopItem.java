@@ -45,6 +45,11 @@ public final class ShopItem {
         return initialStock;
     }
 
+    /** Restaura o estoque gravado na partida salva (0 até o estoque inicial). */
+    public void restoreStock(int saved) {
+        stock = Math.max(0, Math.min(initialStock, saved));
+    }
+
     public boolean isSoldOut() {
         return stock == 0;
     }

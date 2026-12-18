@@ -703,6 +703,11 @@ public abstract class Enemy extends Entity {
         return hp;
     }
 
+    /** Vida gravada na partida salva (o inimigo continua vivo: 1 até o máximo). */
+    public void restoreHp(int saved) {
+        hp = Math.max(1, Math.min(maxHp, saved));
+    }
+
     public int getMaxHp() {
         return maxHp;
     }

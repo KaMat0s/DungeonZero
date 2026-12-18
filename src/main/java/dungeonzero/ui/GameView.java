@@ -99,4 +99,9 @@ public interface GameView {
 
     /** XP necessária para o próximo nível do jogador (0 no nível máximo). */
     int getXpToNext();
+
+    /** Segundos restantes do aviso "Jogo salvo" (0 = sem aviso). */
+    default double getSaveIndicator() {
+        return 0;
+    }
 }

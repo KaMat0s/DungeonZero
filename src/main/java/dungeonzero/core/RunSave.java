@@ -4,9 +4,15 @@ import dungeonzero.combat.CombatStatistics;
 import dungeonzero.combat.ResonanceEnchantment;
 import dungeonzero.combat.ResonanceLoadout;
 import dungeonzero.combat.ResonanceModifier;
+import dungeonzero.dungeon.Floor;
+import dungeonzero.dungeon.Room;
+import dungeonzero.entities.Enemy;
+import dungeonzero.entities.GoldCoin;
+import dungeonzero.entities.ItemDrop;
 import dungeonzero.entities.Player;
 import dungeonzero.entities.PlayerBuffs;
 import dungeonzero.items.BuffType;
+import dungeonzero.items.Chest;
 import dungeonzero.items.Equipment;
 import dungeonzero.items.EquipmentSlot;
 import dungeonzero.items.Inventory;
@@ -15,6 +21,9 @@ import dungeonzero.items.ItemCatalog;
 import dungeonzero.items.ItemStack;
 import dungeonzero.items.Weapon;
 import dungeonzero.items.Wallet;
+import dungeonzero.shop.MerchantId;
+import dungeonzero.shop.ShopInventory;
+import dungeonzero.shop.ShopSystem;
 import dungeonzero.shop.TradeStatistics;
 import dungeonzero.systems.LevelUpSystem;
 import dungeonzero.systems.Upgrade;
@@ -41,21 +50,24 @@ import java.util.Properties;
 import java.util.Random;
 
 /**
- * Ponto de salvamento da partida, gravado no começo de cada andar (arquivo {@code run.properties}, na mesma pasta
- * das opções). Fechar o jogo não perde a partida: "Continuar" no menu volta ao começo do andar em que ela estava,
- * com o personagem como estava ao chegar nele (vida, nível, melhorias, itens, forja, ouro, Tecelagem, efeitos e
- * corrupção).
+ * Partida salva (arquivo {@code run.properties}, na mesma pasta das opções). Gravada automaticamente a cada
+ * {@link GameManager#AUTOSAVE_SECONDS} s de jogo, ao limpar uma sala, ao pausar, ao descer de andar e ao fechar o
+ * jogo. "Continuar" no menu volta ao ponto exato: mesma sala e posição, com vida, nível, melhorias, itens, forja,
+ * ouro, Tecelagem, efeitos e corrupção.
  * <p>
- * O andar é o mesmo: guarda-se o estado do sorteador da masmorra de antes da geração do andar, e a geração é
- * refeita igual. Por ser no começo do andar, sair e voltar não repete salas para ganhar ouro ou experiência. A
- * memória coletiva da IA não é gravada (recomeça ao carregar).
+ * O andar é refeito igual (estado do sorteador da masmorra de antes da geração) e, sobre ele, aplicam-se as
+ * mudanças gravadas: salas visitadas e limpas, inimigos derrotados ou feridos (vida e posição), baús abertos, fonte
+ * usada, itens e moedas no chão e estoque das lojas. Sorteadores continuam do ponto em que estavam. A memória da IA
+ * sobre o estilo do jogador não é gravada (recomeça ao carregar).
  * <p>
  * Formato de texto (chave=valor). Sorteadores e estatísticas vão serializados em Base64, lidos com um filtro que
  * só aceita as classes esperadas.
  */
 final class RunSave {
 
-    static final int FORMAT = 1;
+    static final int FORMAT = 2;
+    /** Formato antigo (1.0.3: só o começo do andar) continua sendo lido. */
+    static final int OLDEST_FORMAT = 1;
     static final String FILE_NAME = "run.properties";
 
     private static final String FILTER = "java.util.Random;java.util.EnumMap;java.util.LinkedHashMap;"
@@ -177,6 +189,177 @@ final class RunSave {
         loadout.restore(owned, enchants, equipped, active.isEmpty() ? null : ResonanceEnchantment.valueOf(active));
     }
 
+    // ---------- estado do andar (o que mudou desde a geração) ----------
+
+    /**
+     * Grava o andar atual: sala e posição do jogador, sorteadores no ponto atual e, por sala, visitada/limpa,
+     * inimigos gerados que continuam vivos (vida e posição), baús abertos, fonte usada, itens e moedas no chão; e o
+     * estoque das lojas já abertas neste andar.
+     *
+     * @param generated inimigos de cada sala logo depois da geração (mesma ordem de {@code floor.getRooms()})
+     */
+    static void captureFloor(Properties p, Floor floor, Room current, List<List<Enemy>> generated,
+                             double playerX, double playerY, String currentRandom, int luckStreak, int luckProtected,
+                             ShopSystem shops, int floorNumber) {
+        List<Room> rooms = floor.getRooms();
+        p.setProperty("rng.current", currentRandom);
+        p.setProperty("luck.current", luckStreak + ";" + luckProtected);
+        p.setProperty("room.current", String.valueOf(rooms.indexOf(current)));
+        p.setProperty("player.x", String.valueOf(playerX));
+        p.setProperty("player.y", String.valueOf(playerY));
+        p.setProperty("rooms", String.valueOf(rooms.size()));
+        for (int i = 0; i < rooms.size(); i++) {
+            Room room = rooms.get(i);
+            String key = "room." + i;
+            p.setProperty(key, (room.isVisited() ? "1" : "0") + ";" + (room.isCleared() ? "1" : "0"));
+            StringBuilder alive = new StringBuilder();
+            List<Enemy> original = i < generated.size() ? generated.get(i) : List.of();
+            for (int j = 0; j < original.size(); j++) {
+                Enemy e = original.get(j);
+                if (e.isAlive() && containsSame(room.getEnemies(), e)) {
+                    alive.append(alive.length() == 0 ? "" : ",").append(j).append(':').append(e.getHp())
+                            .append(':').append(e.getX()).append(':').append(e.getY());
+                }
+            }
+            p.setProperty(key + ".enemies", alive.toString());
+            StringBuilder chests = new StringBuilder();
+            for (Chest chest : room.getChests()) {
+                chests.append(chest.isOpened() ? '1' : '0');
+            }
+            p.setProperty(key + ".chests", chests.toString());
+            if (room.getFountain() != null) {
+                p.setProperty(key + ".fountain", room.getFountain().isUsed() ? "1" : "0");
+            }
+            StringBuilder drops = new StringBuilder();
+            for (ItemDrop drop : room.getItems()) {
+                if (!drop.isCollected()) {
+                    drops.append(drops.length() == 0 ? "" : ",").append(drop.getItem().getId()).append(':')
+                            .append(upgradeOf(drop.getItem())).append(':').append(drop.getCenterX()).append(':')
+                            .append(drop.getCenterY());
+                }
+            }
+            p.setProperty(key + ".items", drops.toString());
+            StringBuilder coins = new StringBuilder();
+            for (GoldCoin coin : room.getCoins()) {
+                if (!coin.isCollected()) {
+                    coins.append(coins.length() == 0 ? "" : ",").append(coin.getAmount()).append(':')
+                            .append(coin.getCenterX()).append(':').append(coin.getCenterY());
+                }
+            }
+            p.setProperty(key + ".coins", coins.toString());
+        }
+        for (MerchantId merchant : MerchantId.values()) {
+            ShopInventory stock = shops.peekStock(merchant, floorNumber);
+            if (stock != null) {
+                StringBuilder counts = new StringBuilder();
+                for (int k = 0; k < stock.size(); k++) {
+                    counts.append(k == 0 ? "" : ",").append(stock.get(k).getStock());
+                }
+                p.setProperty("shop." + merchant.name(), counts.toString());
+            }
+        }
+    }
+
+    /** Verdadeiro se a partida salva traz o estado do andar (formato 2); o formato 1 só tem o começo do andar. */
+    static boolean hasFloorState(Properties p) {
+        return p.getProperty("room.current") != null;
+    }
+
+    /**
+     * Aplica sobre o andar recém-gerado (igual ao original) as mudanças gravadas. Inimigos que surgiram durante a
+     * luta (cristais, invocados) não são recriados.
+     *
+     * @return a sala em que o jogador estava
+     */
+    static Room restoreFloor(Properties p, Floor floor, List<List<Enemy>> generated, ShopSystem shops,
+                             int floorNumber) {
+        List<Room> rooms = floor.getRooms();
+        if (Integer.parseInt(required(p, "rooms")) != rooms.size()) {
+            throw new IllegalArgumentException("O andar gerado não confere com o salvo");
+        }
+        for (int i = 0; i < rooms.size(); i++) {
+            Room room = rooms.get(i);
+            String key = "room." + i;
+            String[] flags = required(p, key).split(";");
+            if ("1".equals(flags[0])) {
+                room.markVisited();
+            }
+            List<Enemy> original = i < generated.size() ? generated.get(i) : List.of();
+            Map<Integer, String[]> alive = new LinkedHashMap<>();
+            for (String part : p.getProperty(key + ".enemies", "").split(",")) {
+                if (!part.isBlank()) {
+                    String[] f = part.split(":");
+                    alive.put(Integer.parseInt(f[0]), f);
+                }
+            }
+            for (int j = 0; j < original.size(); j++) {
+                Enemy e = original.get(j);
+                String[] f = alive.get(j);
+                if (f == null) {
+                    removeSame(room.getEnemies(), e);
+                } else {
+                    e.restoreHp(Integer.parseInt(f[1]));
+                    e.setPosition(Double.parseDouble(f[2]), Double.parseDouble(f[3]));
+                }
+            }
+            if ("1".equals(flags[1])) {
+                room.updateClearedState();
+            }
+            String chests = p.getProperty(key + ".chests", "");
+            for (int c = 0; c < room.getChests().size() && c < chests.length(); c++) {
+                if (chests.charAt(c) == '1') {
+                    Chest chest = room.getChests().get(c);
+                    chest.open();
+                    chest.takeGold();
+                }
+            }
+            if ("1".equals(p.getProperty(key + ".fountain")) && room.getFountain() != null) {
+                room.getFountain().markUsed();
+            }
+            room.getItems().clear();
+            for (String part : p.getProperty(key + ".items", "").split(",")) {
+                if (!part.isBlank()) {
+                    String[] f = part.split(":");
+                    Item item = withUpgrade(ItemCatalog.create(f[0]), Integer.parseInt(f[1]));
+                    room.getItems().add(new ItemDrop(Double.parseDouble(f[2]), Double.parseDouble(f[3]), item));
+                }
+            }
+            room.getCoins().clear();
+            for (String part : p.getProperty(key + ".coins", "").split(",")) {
+                if (!part.isBlank()) {
+                    String[] f = part.split(":");
+                    room.getCoins().add(new GoldCoin(Double.parseDouble(f[1]), Double.parseDouble(f[2]),
+                            Integer.parseInt(f[0])));
+                }
+            }
+        }
+        for (MerchantId merchant : MerchantId.values()) {
+            String counts = p.getProperty("shop." + merchant.name());
+            if (counts != null) {
+                ShopInventory stock = shops.stockFor(merchant, floorNumber);
+                String[] f = counts.split(",");
+                for (int k = 0; k < stock.size() && k < f.length; k++) {
+                    stock.get(k).restoreStock(Integer.parseInt(f[k]));
+                }
+            }
+        }
+        int current = Integer.parseInt(required(p, "room.current"));
+        return current >= 0 && current < rooms.size() ? rooms.get(current) : floor.getStartRoom();
+    }
+
+    private static boolean containsSame(List<Enemy> list, Enemy e) {
+        for (Enemy x : list) {
+            if (x == e) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void removeSame(List<Enemy> list, Enemy e) {
+        list.removeIf(x -> x == e);
+    }
+
     // ---------- arquivo ----------
 
     /** Grava de forma atômica (arquivo temporário e troca), para um desligamento no meio não corromper o salvo. */
@@ -209,7 +392,12 @@ final class RunSave {
         } catch (IOException | IllegalArgumentException | SecurityException e) {
             return null;
         }
-        return String.valueOf(FORMAT).equals(p.getProperty("format")) ? p : null;
+        try {
+            int format = Integer.parseInt(p.getProperty("format", "0"));
+            return format >= OLDEST_FORMAT && format <= FORMAT ? p : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     static void delete(Path file) {
