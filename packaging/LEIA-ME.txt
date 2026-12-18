@@ -17,7 +17,10 @@ PARTIDA SALVA
 -------------
 O jogo salva sozinho a cada 15 segundos, ao limpar uma sala, ao
 pausar, ao descer de andar e ao fechar. Em "Continuar", no menu,
-você volta exatamente para onde estava.
+você volta exatamente para onde estava. Ao abrir o jogo, o
+menu já vem em "Continuar" e mostra o andar salvo.
+Os arquivos ficam em %APPDATA%\DungeonZero (run.properties,
+uma cópia de reserva e o registro save.log).
 
 ATALHO NA ÁREA DE TRABALHO
 --------------------------

@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** SV01–SV10 — Partida salva: automática, ponto exato, fechar o jogo e continuar depois. */
+/** SV01–SV13 — Partida salva: automática, ponto exato, fechar o jogo e continuar depois. */
 class RunSaveTest {
 
     private Path dir;
@@ -161,7 +161,7 @@ class RunSaveTest {
     }
 
     @Test
-    @DisplayName("SV04 — Arquivo danificado: aviso no menu, arquivo descartado, nada quebra")
+    @DisplayName("SV04 — Arquivo danificado: aviso no menu, arquivo guardado de lado (não apagado), nada quebra")
     void corruptedSave() throws IOException {
         Files.writeString(saveFile(), "format=1\nseed=abc\nfloor=2\n");
         GameManager game = open();
@@ -169,6 +169,10 @@ class RunSaveTest {
         assertFalse(game.loadSavedRun());
         assertEquals(GameState.MENU, game.getState());
         assertFalse(Files.exists(saveFile()));
+        try (var files = Files.list(dir)) {
+            assertTrue(files.anyMatch(f -> f.getFileName().toString().startsWith("run.falhou-")),
+                    "o arquivo que não carregou é guardado de lado, não apagado");
+        }
     }
 
     @Test
@@ -302,5 +306,63 @@ class RunSaveTest {
         java.util.Properties saved = RunSave.read(saveFile());
         assertEquals(x, Double.parseDouble(saved.getProperty("player.x")), 1e-6);
         assertTrue(saved.getProperty("wallet").startsWith("55;"));
+    }
+
+    @Test
+    @DisplayName("SV11 — Reabrir com partida salva: o menu já vem em \"Continuar\" e mostra o andar salvo")
+    void menuDefaultsToContinue() {
+        GameManager first = open();
+        first.newGame(5);
+        first.advanceFloor();
+        first.prepareExit();
+        GameManager second = open();
+        assertEquals(dungeonzero.ui.MenuView.Screen.MAIN, second.getMenu().getScreen());
+        assertEquals(MenuController.CONTINUE, second.getMenu().getSelected(), "Enter continua, não recomeça");
+        assertTrue(second.getMenu().getSavedRunInfo().startsWith("Partida salva: Andar 2"),
+                second.getMenu().getSavedRunInfo());
+    }
+
+    @Test
+    @DisplayName("SV12 — Arquivo principal estragado: a cópia de reserva do salvamento anterior é usada")
+    void backupCopy() throws IOException {
+        GameManager first = open();
+        first.newGame(6);
+        first.flushSaves();
+        first.advanceFloor(); // segundo salvamento: o primeiro vira reserva
+        first.prepareExit();
+        assertTrue(Files.exists(RunSave.backupOf(saveFile())));
+        Files.writeString(saveFile(), "lixo sem formato");
+        GameManager second = open();
+        assertTrue(second.getMenu().isContinueAvailable());
+        assertTrue(second.loadSavedRun(), "carrega pela reserva");
+        assertTrue(Files.readString(dir.resolve("save.log")).contains("cópia de reserva"));
+    }
+
+    @Test
+    @DisplayName("SV13 — Partida jogada de verdade (bot, 3 andares, estatísticas cheias) recarrega igual")
+    void realPlaythroughReloads() throws Exception {
+        BalanceBot bot = new BalanceBot(BalanceBot.Profile.BALANCED, 1001, 0.9);
+        java.lang.reflect.Field gameField = BalanceBot.class.getDeclaredField("game");
+        java.lang.reflect.Field inputField = BalanceBot.class.getDeclaredField("input");
+        gameField.setAccessible(true);
+        inputField.setAccessible(true);
+        GameManager first = new GameManager((InputHandler) inputField.get(bot), ResonanceConfig.DEFAULT, store);
+        gameField.set(bot, first);
+        bot.play(3);
+        assertTrue(first.getPlayer().isAlive());
+        assertTrue(first.getStatistics().getEnemiesDefeated() > 5, "estatísticas preenchidas");
+        Player p = first.getPlayer();
+        String before = p.getProgress().getLevel() + "/" + p.getAttack() + "/" + p.getDefense() + "/" + p.getMaxHp()
+                + "/" + p.getGold() + "/" + p.getHp() + "/" + first.getStatistics().getEnemiesDefeated();
+        List<String> floor = layout(first);
+        first.prepareExit();
+
+        GameManager second = open();
+        assertTrue(second.loadSavedRun(), "carrega; antes falhava no filtro (Map$Entry) e o salvo era apagado");
+        Player q = second.getPlayer();
+        String after = q.getProgress().getLevel() + "/" + q.getAttack() + "/" + q.getDefense() + "/" + q.getMaxHp()
+                + "/" + q.getGold() + "/" + q.getHp() + "/" + second.getStatistics().getEnemiesDefeated();
+        assertEquals(before, after);
+        assertEquals(floor, layout(second));
     }
 }

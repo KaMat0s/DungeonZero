@@ -19,6 +19,12 @@ public final class Main {
     public static void main(String[] args) {
         double smokeSeconds = parseSmokeSeconds(args);
         Game game = new Game();
+        for (String arg : args) {
+            if (arg.startsWith("--save-check=")) {
+                game.startSaveCheck(arg.substring("--save-check=".length()));
+                return;
+            }
+        }
         if (smokeSeconds > 0) {
             game.startSmokeTest(smokeSeconds);
         } else {

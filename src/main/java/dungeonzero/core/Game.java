@@ -30,6 +30,7 @@ public final class Game {
     private GameLoop loop;
     private GamePanel panel;
     private GameManager manager;
+    private InputHandler input;
     private List<Image> icons = List.of();
     private volatile int exitCode;
     /** Modo aplicado à janela (null = ainda não exibida). */
@@ -37,9 +38,68 @@ public final class Game {
     /** Verdadeiro enquanto a janela é recriada para trocar o modo (não pausar o jogo por isso). */
     private boolean switchingDisplay;
 
+    /** Já gravou a partida ao sair (evita gravar de novo no gancho de desligamento). */
+    private volatile boolean exitHandled;
+
     /** Monta a aplicação na thread do Swing e inicia o loop. */
     public void start() {
         SwingUtilities.invokeLater(this::createAndShow);
+    }
+
+    /**
+     * Verificação do salvamento com a janela de verdade (usada no workflow do Windows):
+     * <ul>
+     *   <li>{@code write}: começa uma partida, anda alguns segundos com o personagem e fecha pela janela (mesmo
+     *       caminho do botão de fechar);</li>
+     *   <li>{@code verify}: reabre e continua a partida salva; sai com código 0 se ela voltou com o tempo de jogo e
+     *       a posição gravados, 1 se não.</li>
+     * </ul>
+     */
+    public void startSaveCheck(String mode) {
+        SwingUtilities.invokeLater(() -> {
+            createAndShow();
+            if ("write".equals(mode)) {
+                manager.requestCheckNewGame();
+                // Anda para a direita (tecla D de verdade, pelo InputHandler) e fecha pela janela.
+                Timer walk = new Timer(1500, e -> input.keyPressed(java.awt.event.KeyEvent.VK_D));
+                walk.setRepeats(false);
+                walk.start();
+                // Golpes enquanto anda: as estatísticas de combate ficam preenchidas como numa partida de verdade.
+                Timer swing = new Timer(250, e -> {
+                    input.keyPressed(java.awt.event.KeyEvent.VK_SPACE);
+                    input.keyReleased(java.awt.event.KeyEvent.VK_SPACE);
+                });
+                swing.setInitialDelay(1600);
+                swing.start();
+                Timer close = new Timer(4000, e -> {
+                    swing.stop();
+                    input.keyReleased(java.awt.event.KeyEvent.VK_D);
+                    System.out.println("SAVE CHECK WRITE: fechando a janela | " + manager.describeForCheck());
+                    frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
+                });
+                close.setRepeats(false);
+                close.start();
+            } else {
+                Timer request = new Timer(1500, e -> manager.requestCheckContinue());
+                request.setRepeats(false);
+                request.start();
+                Timer verify = new Timer(3000, e -> finishSaveCheck());
+                verify.setRepeats(false);
+                verify.start();
+            }
+        });
+    }
+
+    private void finishSaveCheck() {
+        boolean available = manager.hasSavedRun() || manager.isRunInProgress();
+        String info = manager.getMenu().getSavedRunInfo();
+        boolean loaded = manager.isCheckContinued();
+        String state = manager.describeForCheck();
+        boolean ok = loaded && manager.getPlayTimeSeconds() >= 2.0;
+        System.out.println("SAVE CHECK VERIFY: " + (ok ? "OK" : "FALHA") + " | continuar=" + available
+                + " | menu=\"" + info + "\" | " + state);
+        exitCode = ok ? 0 : 1;
+        frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
     }
 
     /** Inicia o jogo e o encerra sozinho após {@code seconds}, informando o resultado da verificação. */
@@ -54,7 +114,7 @@ public final class Game {
 
     private void createAndShow() {
         AssetManager assets = new AssetManager();
-        InputHandler input = new InputHandler();
+        input = new InputHandler();
         manager = new GameManager(input, ResonanceConfig.DEFAULT, OptionsStore.forCurrentUser());
         manager.setExitHandler(() -> SwingUtilities.invokeLater(this::shutdown));
 
@@ -99,6 +159,14 @@ public final class Game {
             }
         });
 
+        // Último recurso: se o Windows encerrar o jogo (desligar, sair da conta) sem passar pelo botão de fechar,
+        // a partida ainda é gravada antes de a JVM terminar.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (!exitHandled && loop != null && manager != null) {
+                loop.stop();
+                manager.prepareExit();
+            }
+        }, "dungeonzero-save-on-exit"));
         loop = new GameLoop(manager::update, panel::renderFrame, this::onFatalError);
         panel.setFpsSupplier(loop::getFps);
         loop.start();
@@ -171,7 +239,8 @@ public final class Game {
             loop.stop();
         }
         if (manager != null) {
-            manager.prepareExit(); // a partida fica gravada no começo do andar; "Continuar" volta a ela
+            manager.prepareExit(); // grava a partida no ponto exato; "Continuar" volta a ela
+            exitHandled = true;
         }
         if (frame != null) {
             frame.dispose();

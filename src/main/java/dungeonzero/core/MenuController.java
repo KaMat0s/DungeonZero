@@ -90,12 +90,34 @@ public final class MenuController implements MenuView {
         this.onOptionsChanged = onOptionsChanged;
         this.runInProgress = runInProgress;
         this.records = records;
+        // Ao abrir o jogo com uma partida salva, "Continuar" já vem selecionado (Enter continua, não recomeça).
+        openMain();
+    }
+
+    private Supplier<String> savedRunInfo = () -> "";
+    private String savedRunInfoCache = "";
+
+    /** De onde vem a descrição da partida salva mostrada no menu (lida ao abrir o menu, não a cada quadro). */
+    public void setSavedRunInfo(Supplier<String> source) {
+        savedRunInfo = source == null ? () -> "" : source;
+        savedRunInfoCache = savedRunInfo.get();
+        if (screen == Screen.MAIN) {
+            selected = runInProgress.getAsBoolean() ? CONTINUE : NEW_GAME;
+        }
+    }
+
+    @Override
+    public String getSavedRunInfo() {
+        return savedRunInfoCache;
     }
 
     /** Vai ao menu inicial; com partida em andamento, "Continuar" fica selecionado. */
     public void openMain() {
         screen = Screen.MAIN;
         selected = runInProgress.getAsBoolean() ? CONTINUE : NEW_GAME;
+        if (savedRunInfo != null) {
+            savedRunInfoCache = savedRunInfo.get();
+        }
     }
 
     /** Abre o menu de pausa (com "Continuar" selecionado). */

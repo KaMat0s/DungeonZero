@@ -71,7 +71,7 @@ final class RunSave {
     static final String FILE_NAME = "run.properties";
 
     private static final String FILTER = "java.util.Random;java.util.EnumMap;java.util.LinkedHashMap;"
-            + "java.util.HashMap;java.lang.Integer;java.lang.Number;java.lang.Enum;"
+            + "java.util.HashMap;java.util.Map$Entry;java.lang.Integer;java.lang.Number;java.lang.Enum;"
             + "dungeonzero.combat.CombatStatistics;dungeonzero.combat.ResonanceType;"
             + "dungeonzero.combat.ResonanceCombination;dungeonzero.combat.ResonanceModifier;"
             + "dungeonzero.shop.TradeStatistics;dungeonzero.shop.MerchantId;maxdepth=12;maxrefs=4000;!*";
@@ -89,6 +89,7 @@ final class RunSave {
         Properties p = new Properties();
         p.setProperty("format", String.valueOf(FORMAT));
         p.setProperty("version", GameConfig.VERSION);
+        p.setProperty("savedAt", String.valueOf(System.currentTimeMillis()));
         p.setProperty("seed", String.valueOf(s.seed()));
         p.setProperty("floor", String.valueOf(s.floor()));
         p.setProperty("rng.dungeon", s.dungeonRandom());
@@ -362,28 +363,67 @@ final class RunSave {
 
     // ---------- arquivo ----------
 
-    /** Grava de forma atômica (arquivo temporário e troca), para um desligamento no meio não corromper o salvo. */
+    /**
+     * Grava com segurança: arquivo temporário, cópia de reserva do salvo anterior ({@code run.properties.bak}) e
+     * troca. Se a troca atômica falhar (disco, antivírus, permissão), tenta trocar sem atomicidade e, por último,
+     * copiar. Cada gravação fica registrada em {@code save.log} (diagnóstico).
+     */
     static boolean write(Path file, Properties p) {
+        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try {
             Files.createDirectories(file.getParent());
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             try (OutputStream out = Files.newOutputStream(tmp)) {
-                p.store(out, "Dungeon Zero - partida salva (comeco do andar)");
+                p.store(out, "Dungeon Zero - partida salva");
+            }
+            if (Files.isRegularFile(file)) {
+                try {
+                    Files.copy(file, backupOf(file), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException | SecurityException ignored) {
+                    // Sem reserva desta vez; o salvo novo continua sendo gravado.
+                }
             }
             try {
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException atomicNotSupported) {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException atomicFailed) {
+                try {
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException moveFailed) {
+                    Files.copy(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+                    Files.deleteIfExists(tmp);
+                }
             }
+            log(file, "salvo: andar " + p.getProperty("floor") + ", tempo " + p.getProperty("playTime", "?")
+                    + " s, posição " + p.getProperty("player.x", "-") + "," + p.getProperty("player.y", "-"));
             return true;
-        } catch (IOException | SecurityException e) {
+        } catch (IOException | SecurityException | UnsupportedOperationException e) {
+            log(file, "FALHA ao salvar em " + file + ": " + e);
             return false;
         }
     }
 
-    /** @return as propriedades gravadas, ou null se não houver arquivo legível no formato atual */
+    /** @return as propriedades gravadas (ou as da cópia de reserva), ou null se nenhuma for legível */
     static Properties read(Path file) {
-        if (file == null || !Files.isRegularFile(file)) {
+        if (file == null) {
+            return null;
+        }
+        Properties main = readOne(file);
+        if (main != null) {
+            return main;
+        }
+        Properties backup = readOne(backupOf(file));
+        if (backup != null) {
+            log(file, "salvo principal ilegível ou ausente; usando a cópia de reserva");
+        }
+        return backup;
+    }
+
+    /** Há um salvo (principal ou reserva) no disco. */
+    static boolean exists(Path file) {
+        return file != null && (Files.isRegularFile(file) || Files.isRegularFile(backupOf(file)));
+    }
+
+    private static Properties readOne(Path file) {
+        if (!Files.isRegularFile(file)) {
             return null;
         }
         Properties p = new Properties();
@@ -400,15 +440,86 @@ final class RunSave {
         }
     }
 
-    static void delete(Path file) {
+    /** Apaga o salvo, a reserva e o temporário (partida terminada), registrando o motivo. */
+    static void delete(Path file, String reason) {
         if (file == null) {
             return;
         }
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException | SecurityException ignored) {
-            // Sem permissão: o próximo ponto de salvamento sobrescreve o arquivo.
+        for (Path f : new Path[]{file, backupOf(file), file.resolveSibling(file.getFileName() + ".tmp")}) {
+            try {
+                Files.deleteIfExists(f);
+            } catch (IOException | SecurityException ignored) {
+                // Sem permissão: o próximo salvamento sobrescreve.
+            }
         }
+        log(file, "partida salva apagada: " + reason);
+    }
+
+    /**
+     * Guarda de lado um salvo que não pôde ser carregado ({@code run.falhou-<data>.properties}), em vez de apagar:
+     * a partida pode ser recuperada por uma versão corrigida.
+     */
+    static void quarantine(Path file, String reason) {
+        if (file == null) {
+            return;
+        }
+        String stamp = java.time.LocalDateTime.now().withNano(0).toString().replace(':', '-');
+        for (Path f : new Path[]{file, backupOf(file)}) {
+            if (Files.isRegularFile(f)) {
+                try {
+                    Files.move(f, f.resolveSibling(f.getFileName().toString().replace("run.properties", "run.falhou-"
+                            + stamp) + (f.equals(file) ? ".properties" : ".bak.properties")),
+                            StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException | SecurityException ignored) {
+                    // Fica onde está; o próximo salvamento sobrescreve.
+                }
+            }
+        }
+        log(file, "salvo guardado de lado (não carregou): " + reason);
+    }
+
+    static Path backupOf(Path file) {
+        return file.resolveSibling(file.getFileName() + ".bak");
+    }
+
+    /** Registro curto das gravações ({@code save.log}, últimas ~200 linhas) para diagnosticar problemas. */
+    static synchronized void log(Path file, String message) {
+        if (file == null || file.getParent() == null) {
+            return;
+        }
+        Path logFile = file.resolveSibling("save.log");
+        String line = java.time.LocalDateTime.now().withNano(0) + "  v" + GameConfig.VERSION + "  " + message
+                + System.lineSeparator();
+        try {
+            Files.createDirectories(logFile.getParent());
+            if (Files.isRegularFile(logFile) && Files.size(logFile) > 32_000) {
+                List<String> lines = Files.readAllLines(logFile, java.nio.charset.StandardCharsets.UTF_8);
+                Files.write(logFile, lines.subList(lines.size() / 2, lines.size()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            }
+            Files.writeString(logFile, line, java.nio.charset.StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException | SecurityException | java.io.UncheckedIOException ignored) {
+            // O registro é só diagnóstico.
+        }
+    }
+
+    /** Texto do menu: "Partida salva: Andar 3 · 18/12 03:41". */
+    static String describe(Properties p) {
+        if (p == null) {
+            return "";
+        }
+        String when = "";
+        try {
+            long at = Long.parseLong(p.getProperty("savedAt", "0"));
+            if (at > 0) {
+                when = " · " + java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm")
+                        .format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()));
+            }
+        } catch (NumberFormatException ignored) {
+            // Sem data.
+        }
+        return "Partida salva: Andar " + p.getProperty("floor", "?") + when;
     }
 
     // ---------- serialização dos sorteadores e estatísticas ----------

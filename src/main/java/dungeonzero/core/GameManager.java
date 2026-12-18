@@ -209,6 +209,7 @@ public class GameManager implements GameView {
         this.menu = new MenuController(input, optionsStore.load(), optionsStore, this::applyOptions,
                 () -> isRunInProgress() || hasSavedRun(), () -> records);
         applyOptions(menu.getOptions());
+        menu.setSavedRunInfo(() -> isRunInProgress() || !hasSavedRun() ? "" : RunSave.describe(RunSave.read(savePath)));
     }
 
     /** Aplica tela cheia (true) ou janela (false); o Game troca o modo da janela. Null = sem janela (testes). */
@@ -294,7 +295,7 @@ public class GameManager implements GameView {
 
     /** Há uma partida gravada em disco que pode ser continuada. */
     public boolean hasSavedRun() {
-        return savePath != null && java.nio.file.Files.isRegularFile(savePath);
+        return RunSave.exists(savePath);
     }
 
     /**
@@ -368,7 +369,7 @@ public class GameManager implements GameView {
         flushSaves();
         java.util.Properties data = RunSave.read(savePath);
         if (data == null) {
-            RunSave.delete(savePath);
+            RunSave.quarantine(savePath, "arquivo ilegível ao continuar");
             return false;
         }
         try {
@@ -406,15 +407,17 @@ public class GameManager implements GameView {
                 player.setPosition(Double.parseDouble(data.getProperty("player.x")),
                         Double.parseDouble(data.getProperty("player.y")));
             }
+            RunSave.log(savePath, "carregado: andar " + floorNumber + ", tempo " + data.getProperty("playTime"));
             enterRoom(room);
             startTransition(FLOOR_TRANSITION_SECONDS);
             state = GameState.PLAYING;
             announceFloor();
             return true;
         } catch (RuntimeException e) {
+            RunSave.log(savePath, "FALHA ao carregar: " + e);
             discardRun();
             state = GameState.MENU;
-            RunSave.delete(savePath);
+            RunSave.quarantine(savePath, String.valueOf(e));
             return false;
         }
     }
@@ -432,6 +435,44 @@ public class GameManager implements GameView {
         if (!saved && !hasSavedRun()) {
             recordAbandonIfActive();
         }
+    }
+
+    // ---------- verificação do salvamento com a janela real (--save-check, workflow do Windows) ----------
+
+    /** Pedidos da verificação, executados pela thread do jogo no próximo quadro (1 = novo jogo, 2 = continuar). */
+    private volatile int checkRequest;
+    private volatile boolean checkContinued;
+
+    /** Pede um novo jogo (como no menu); executado na thread do jogo. */
+    void requestCheckNewGame() {
+        checkRequest = 1;
+    }
+
+    /** Pede "Continuar" (como no menu); executado na thread do jogo. */
+    void requestCheckContinue() {
+        checkRequest = 2;
+    }
+
+    boolean isCheckContinued() {
+        return checkContinued;
+    }
+
+    private void runCheckRequest() {
+        int request = checkRequest;
+        checkRequest = 0;
+        if (request == 1) {
+            startNewGameFromMenu();
+        } else if (request == 2) {
+            checkContinued = isRunInProgress() || loadSavedRun();
+        }
+    }
+
+    String describeForCheck() {
+        if (player == null) {
+            return "sem partida";
+        }
+        return String.format(java.util.Locale.ROOT, "andar %d, tempo %.1f s, posição %.0f,%.0f, arquivo %s",
+                getFloorNumber(), playTimeSeconds, player.getX(), player.getY(), savePath);
     }
 
     /** "Novo Jogo" no menu: a partida anterior (desta sessão ou gravada) conta como abandonada. */
@@ -459,12 +500,15 @@ public class GameManager implements GameView {
                 // Arquivo danificado: só é descartado.
             }
         }
-        RunSave.delete(savePath);
+        RunSave.delete(savePath, "novo jogo por cima da partida salva");
     }
 
     /** Um passo da simulação. Chamado pelo GameLoop a cada quadro. */
     public void update(double deltaSeconds) {
         input.beginFrame();
+        if (checkRequest != 0) {
+            runCheckRequest();
+        }
         if (input.wasPressed(GameAction.TOGGLE_DEBUG)) {
             debugVisible = !debugVisible;
         }
@@ -489,7 +533,7 @@ public class GameManager implements GameView {
                         if (isRunInProgress()) {
                             state = GameState.PLAYING;
                         } else if (!loadSavedRun()) {
-                            menu.showFeedback("A partida salva não pôde ser carregada (arquivo danificado).");
+                            menu.showFeedback("A partida salva não pôde ser carregada; o arquivo foi guardado em run.falhou-*.");
                         }
                     }
                     case QUIT -> {
@@ -593,7 +637,7 @@ public class GameManager implements GameView {
         if (saveWriter != null) {
             saveWriter.cancelPending();
         }
-        RunSave.delete(savePath); // partida terminada (morte, vitória ou abandono): nada para continuar
+        RunSave.delete(savePath, "partida terminada: " + outcome); // nada para continuar
         records.record(outcome, getFloorNumber(), getEnemiesDefeated(), player.getWallet().getCollected(),
                 playTimeSeconds);
         optionsStore.saveRecords(records);

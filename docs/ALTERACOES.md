@@ -1,3 +1,36 @@
+# Relatório de alterações — 1.0.5 → 1.0.6 (correção: partida salva não carregava)
+
+**Defeito:** depois de jogar de verdade, "Continuar" falhava. As estatísticas de combate guardam um `HashMap`
+(golpes por arma); ao recriá-lo, o Java consulta o filtro de desserialização para o tipo interno
+`java.util.Map$Entry[]`, que não estava na lista permitida. O carregamento era recusado e a 1.0.4/1.0.5 apagava o
+arquivo como "danificado": a partida sumia. Nos testes as estatísticas estavam quase vazias, então o mapa não era
+recriado e o defeito não aparecia.
+
+**Como foi achado:** a pasta `%APPDATA%\DungeonZero` do Kaique não tinha `run.properties`; um teste gravando num
+processo e carregando em outro, depois de partidas reais do bot, falhou em 16 de 16 casos com "filter status:
+REJECTED" para `[Ljava.util.Map$Entry;`.
+
+| Antes (1.0.5) | Agora |
+|---|---|
+| Filtro recusava `Map$Entry` | `java.util.Map$Entry` permitido; 16 de 16 casos (sementes 1001–1004, andares 2, 6, 11 e 16) carregam em outro processo |
+| Salvo que não carregava era apagado | Guardado de lado como `run.falhou-<data>.properties` (e a reserva), com o motivo no `save.log` |
+| SV01 testava estatísticas quase vazias | SV13: o bot joga 3 andares de verdade e a partida recarrega com nível, ataque, defesa, vida, ouro, inimigos derrotados e o mesmo andar (falha sem a correção) |
+| `--save-check` só andava | Também golpeia (estatísticas preenchidas), no passo D12 do Windows |
+
+---
+
+# Relatório de alterações — 1.0.4 → 1.0.5 (salvar ao fechar, com verificação no Windows)
+
+| Antes (1.0.4) | Agora | Motivo |
+|---|---|---|
+| Ao abrir o jogo, "Novo Jogo" vinha selecionado mesmo com partida salva (Enter levava a recomeçar) | Com partida salva, "Continuar" vem selecionado e o menu mostra "Partida salva: Andar N · dd/MM hh:mm" | relato do Kaique: "quando fecho o jogo eu perco todo o progresso" |
+| Só o botão de fechar e "Sair" gravavam ao sair | Também um gancho de desligamento da JVM: se o Windows encerrar o jogo (desligar, sair da conta), a partida é gravada antes | idem |
+| Um arquivo só | Cópia de reserva do salvo anterior (`run.properties.bak`), usada se o principal estiver ilegível; troca de arquivo com três tentativas (atômica, comum, cópia) | disco/antivírus no Windows |
+| Sem registro | `save.log` na pasta do jogo: cada gravação, carregamento e exclusão, com versão, andar, tempo e posição | diagnosticar o que acontece no PC do jogador |
+| Salvamento verificado só no Linux | Modo `--save-check=write/verify` e passo D12 no workflow do Windows: o EXE real começa uma partida, anda, fecha pela janela, reabre e continua; falha se a partida não voltar | prova no Windows |
+
+---
+
 # Relatório de alterações — 1.0.3 → 1.0.4 (salvamento automático no ponto exato)
 
 | Antes (1.0.3) | Agora | Motivo |

@@ -96,6 +96,23 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Jogo aberto pelo atalho falhou (código $($p.ExitCode))" }
           Remove-Item $lnk
 
+      - name: D12 - fechar o jogo pela janela salva e Continuar volta à partida (EXE real)
+        run: |
+          $exe = Resolve-Path 'target\dist\DungeonZero\DungeonZero.exe'
+          $dir = Join-Path $env:APPDATA 'DungeonZero'
+          Remove-Item (Join-Path $dir 'run.properties*') -ErrorAction SilentlyContinue
+          foreach ($mode in 'write', 'verify') {
+            $out = Join-Path $env:RUNNER_TEMP "save-$mode.txt"
+            $p = Start-Process -FilePath $exe -ArgumentList "--save-check=$mode" -Wait -PassThru `
+                 -RedirectStandardOutput $out
+            Get-Content $out
+            if ($p.ExitCode -ne 0) { throw "Verificação do salvamento ($mode) falhou (código $($p.ExitCode))" }
+          }
+          # O EXE é de janela (sem console): o resultado vem pelo código de saída e pelo save.log.
+          'Arquivos em ' + $dir
+          Get-ChildItem $dir | Format-Table Name, Length, LastWriteTime
+          Get-Content (Join-Path $dir 'save.log')
+
       # Publicados antes do instalador: o package-installer.bat roda "mvn clean", que apaga target\.
       - name: Publicar JAR
         uses: actions/upload-artifact@v4

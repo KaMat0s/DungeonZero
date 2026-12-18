@@ -29,6 +29,11 @@ public interface MenuView {
     /** Falso desabilita "Continuar" (não há partida em andamento). */
     boolean isContinueAvailable();
 
+    /** Descrição da partida salva ao lado de "Continuar" (ex.: "Andar 3 · salvo 18/12 03:41"), ou vazio. */
+    default String getSavedRunInfo() {
+        return "";
+    }
+
     int getMusicVolume();
 
     int getEffectsVolume();

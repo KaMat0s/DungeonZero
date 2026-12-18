@@ -1,4 +1,4 @@
-# Relatório de testes — Dungeon Zero 1.0.4 (expansão para 20 andares, tela cheia e partida salva)
+# Relatório de testes — Dungeon Zero 1.0.6 (expansão para 20 andares, tela cheia e partida salva)
 
 Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--release 17`, tela virtual Xvfb.
 
@@ -11,7 +11,7 @@ Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--relea
 Legenda: **✅ A** automatizado aprovado · **✅ M** verificação manual/assistida aprovada ·
 **◐** parcial · **⏳** não executado (limitação de ambiente ou marco futuro) · **❌** falha
 
-Resultado final da 1.0.4: **456 testes automatizados, 456 aprovados, 0 falhas** (+ SV08–SV10); (442 da 1.0.0 + M17–M18, tela
+Resultado final da 1.0.6: **459 testes automatizados, 459 aprovados, 0 falhas** (+ SV08–SV13); (442 da 1.0.0 + M17–M18, tela
 cheia, + SV01–SV07, partida salva, + H03–H04, HUD) (detalhes da expansão no fim do
 documento). Resultado da 0.7.0, mantido como histórico: 343 testes, 343 aprovados.
 - 15 novos do M5 (M01–M15), abaixo; os 328 anteriores continuam aprovados sem ajustes.
@@ -587,3 +587,25 @@ abandonada registrada. D11 só roda no GitHub Actions (Windows).
 SV01–SV07 continuam valendo (agora esperam a gravação em segundo plano com `flushSaves`). Verificação com o JAR
 (Xvfb 1920×1080, Robot): novo jogo, andar com o teclado, esperar 17 s, matar o processo sem fechar a janela,
 reabrir e "Continuar": mesmo andar e mesma posição do último salvamento automático.
+
+## SV11–SV12, D12 — Salvar ao fechar (1.0.5)
+
+| Teste | Onde | O que cobre |
+|---|---|---|
+| SV11 | `core/RunSaveTest` | reabrir com partida salva: menu em "Continuar" e "Partida salva: Andar 2 …" |
+| SV12 | `core/RunSaveTest` | arquivo principal estragado: carrega pela cópia de reserva e registra no `save.log` |
+| D12 | workflow do Windows | EXE real: `--save-check=write` (novo jogo, anda com a tecla D, fecha pela janela) e `--save-check=verify` (reabre, Continuar; código 0 só se a partida voltar com o tempo de jogo gravado) |
+
+Verificação local com o JAR (Xvfb 1920×1080): write → fechou pela janela em 3,8 s de jogo, posição 63,313; verify →
+"Continuar" disponível, menu "Partida salva: Andar 1 · 18/12 03:51", partida carregada na posição 63,313.
+
+## SV13 — Partida jogada de verdade recarrega (1.0.6)
+
+| Teste | Arquivo | O que cobre |
+|---|---|---|
+| SV13 | `core/RunSaveTest` | o bot joga 3 andares (estatísticas de combate preenchidas), fecha, e a partida recarrega igual; **falha sem a correção** do filtro (verificado revertendo a correção) |
+
+Teste entre processos (fora da suíte, `devtools/hsv/CrossProcess`): gravar num processo Java e carregar em outro, com
+partidas reais do bot: antes da correção 0 de 9 carregavam; depois, 16 de 16 (sementes 1001–1004, andares 2, 6, 11,
+16). Verificação com o JAR em janela real (`--save-check`, agora golpeando): write → fechou com 3,9 s de jogo na posição
+908,329; verify → "Continuar" carregou na mesma posição.

@@ -20,6 +20,7 @@ import java.awt.image.BufferedImage;
 public class TitleScreen {
 
     private static final Font VERSION = new Font(Font.MONOSPACED, Font.PLAIN, 11);
+    private static final Font SAVED_INFO = new Font(Font.SERIF, Font.BOLD, 14);
     private static final float DISABLED_ALPHA = 0.38f;
 
     private final AssetManager assets;
@@ -59,6 +60,12 @@ public class TitleScreen {
             }
             draw(g, "title_label_" + TitleLayout.KEYS[i], TitleLayout.label(i));
             g.setComposite(old);
+        }
+        String saved = menu.getSavedRunInfo();
+        if (saved != null && !saved.isEmpty()) {
+            g.setFont(SAVED_INFO);
+            Rectangle label = TitleLayout.label(1);
+            HUD.shadowText(g, saved, label.x, TitleLayout.OFFSET_Y + 506, Palette.UI_TEXT_GOLD);
         }
         g.setFont(VERSION);
         // Dentro da arte (16:9): em tela cheia as faixas de cima e de baixo ficam fora do monitor.
