@@ -233,10 +233,11 @@ jobs:
         run: |
           set -e
           ls -R dist
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Dungeon Zero ${GITHUB_REF_NAME#v}" \
-            --notes-file docs/NOTAS-DA-VERSAO.md \
-            dist/DungeonZero-Setup/DungeonZero-Setup.exe \
-            dist/DungeonZero-Windows-x64-Portable/DungeonZero-Windows-x64-Portable.zip \
-            dist/DungeonZero-jar/DungeonZero.jar
+          files="dist/DungeonZero-Setup/DungeonZero-Setup.exe dist/DungeonZero-Windows-x64-Portable/DungeonZero-Windows-x64-Portable.zip dist/DungeonZero-jar/DungeonZero.jar"
+          # A Release pode já ter sido criada pelo site (que é o que cria a tag): então só anexa os pacotes.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" $files --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "Dungeon Zero ${GITHUB_REF_NAME#v}" --notes-file docs/NOTAS-DA-VERSAO.md $files
+          fi
