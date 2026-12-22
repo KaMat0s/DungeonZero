@@ -56,6 +56,7 @@ public class WorldRenderer {
     private static final Color COMMAND_MARK = new Color(255, 212, 92);
     private final java.util.Map<OutlineKey, BufferedImage> outlines = new java.util.HashMap<>();
     private boolean cavernTiles;
+    private Biome cachedBiome = Biome.CRYPTS;
 
     private static final int T = GameConfig.TILE_SIZE;
     private static final double TORCH_FPS = 6.0;
@@ -65,6 +66,8 @@ public class WorldRenderer {
 
     private final AssetManager assets;
     private final EffectRenderer effectRenderer;
+    /** Mecanismos e perigos da Fundição (relés, prensas, metal fundido, calor, correntes, ecos). */
+    private final FoundryRenderer foundry;
     private final AIIndicatorRenderer aiIndicators;
     private final LightingRenderer lighting = new LightingRenderer();
     private final List<LightSource> lights = new ArrayList<>();
@@ -78,6 +81,7 @@ public class WorldRenderer {
     public WorldRenderer(AssetManager assets) {
         this.assets = assets;
         this.effectRenderer = new EffectRenderer(assets);
+        this.foundry = new FoundryRenderer(assets);
         this.aiIndicators = new AIIndicatorRenderer(assets);
     }
 
@@ -85,9 +89,11 @@ public class WorldRenderer {
         Room room = view.getCurrentRoom();
         Player player = view.getPlayer();
         double time = view.getPlayTimeSeconds();
-        boolean caverns = Biome.of(view.getFloorNumber()) == Biome.CAVERNS;
-        if (room != cachedRoom || caverns != cavernTiles) {
+        Biome biome = Biome.of(view.getFloorNumber());
+        boolean caverns = biome != Biome.CRYPTS; // luz dos perigos e dos inimigos (Cavernas e Fundição)
+        if (room != cachedRoom || biome != cachedBiome) {
             cavernTiles = caverns;
+            cachedBiome = biome;
             roomImage = buildRoomImage(room);
             cachedRoom = room;
         }
@@ -104,6 +110,7 @@ public class WorldRenderer {
         drawDecorations(g, room, Decoration.Layer.FLOOR);
         drawDecorations(g, room, Decoration.Layer.WALL);
         drawHazards(g, room, time);
+        foundry.drawMechanisms(g, room, time);
         effectRenderer.renderGround(g, view, time);
         aiIndicators.drawTelegraphs(g, room.getEnemies(), view.getAI());
         drawEntities(g, room, player, view, time);
@@ -126,8 +133,9 @@ public class WorldRenderer {
             return;
         }
         Room room = view.getCurrentRoom();
-        boolean caverns = Biome.of(view.getFloorNumber()) == Biome.CAVERNS;
-        BufferedImage rock = assets.get((caverns ? "cave_" : "") + "wall_top");
+        Biome biome = Biome.of(view.getFloorNumber());
+        boolean caverns = biome != Biome.CRYPTS;
+        BufferedImage rock = assets.get(biome.getTilePrefix() + "wall_top");
         int roomW = room.getWidthPx();
         int roomH = room.getHeightPx();
         int shakeX = view.getEffects().getShakeOffsetX();
@@ -264,7 +272,7 @@ public class WorldRenderer {
                         g.fill(new java.awt.geom.Ellipse2D.Double(h.getX() - r * p, h.getY() - ry * p, r * 2 * p,
                                 ry * 2 * p));
                         g.setStroke(new BasicStroke(2f));
-                        g.setColor(new Color(230, 90, 255, (int) (120 + 120 * Math.abs(Math.sin(time * 12)))));
+                        g.setColor(new Color(230, 90, 255, (int) (120 + 120 * VisualComfort.blink(time, 12))));
                         g.draw(shape);
                     } else {
                         g.setColor(VOID_ACTIVE);
@@ -276,8 +284,15 @@ public class WorldRenderer {
                     }
                     g.setStroke(old);
                 }
+                case HEAT, SNARE, PRESS, ECHO -> foundry.drawHazard(g, h, shape, time);
                 case SPIKE -> drawSpike(g, h, shape);
-                case BLAST -> drawBlast(g, h, shape, time);
+                case BLAST -> {
+                    if (h.isSlag()) {
+                        foundry.drawSlagBlast(g, h, shape, time);
+                    } else {
+                        drawBlast(g, h, shape, time);
+                    }
+                }
                 case SHOCKWAVE -> {
                     g.setStroke(new BasicStroke((float) Hazard.WAVE_THICKNESS * 0.6f));
                     g.setColor(new Color(230, 110, 255, (int) (200 * h.getLifeFraction() + 40)));
@@ -612,7 +627,8 @@ public class WorldRenderer {
             // Quadro da folha de animação: os pés ficam na âncora; as marcas (barras, alerta) usam a caixa do corpo.
             AnimationSet set = anim.getSet();
             boolean left = enemy.isFacingLeft();
-            boolean flash = enemy.isHurtFlashing() && anim.getState() != AnimationState.HURT; // o dano já tem clarão
+            boolean flash = enemy.isHurtFlashing() && anim.getState() != AnimationState.HURT // o dano já tem clarão
+                    && !VisualComfort.isReduceFlashes();
             sprite = assets.animationFrame(set, anim.getClip().row(), anim.getFrame(), left, flash);
             int footX = (int) Math.round(enemy.getCenterX());
             int footY = ey + enemy.getHeight() + 1;
@@ -622,7 +638,8 @@ public class WorldRenderer {
             sx = footX - size / 2;
             sy = footY - set.getSourceHeight();
         } else {
-            sprite = assets.enemy(enemy.getSpriteKey(), enemy.isFacingLeft(), enemy.isHurtFlashing());
+            sprite = assets.enemy(enemy.getSpriteKey(), enemy.isFacingLeft(),
+                    enemy.isHurtFlashing() && !VisualComfort.isReduceFlashes());
             size = sprite.getWidth(); // 32 px nos inimigos comuns, 48 px no Guardião
             sx = ex + (enemy.getWidth() - size) / 2;
             sy = ey + enemy.getHeight() - sprite.getHeight() + 1;
@@ -753,6 +770,10 @@ public class WorldRenderer {
     }
 
     private void drawProjectile(Graphics2D g, Projectile projectile) {
+        if (projectile.isHarpoon() || projectile.isChain()) {
+            foundry.drawProjectile(g, projectile);
+            return;
+        }
         if (AIIndicatorRenderer.isArcane(projectile)) {
             aiIndicators.drawArcaneBolt(g, projectile);
             return;
@@ -905,6 +926,7 @@ public class WorldRenderer {
         }
         lighting.render(g, lights, room.getWidthPx(), room.getHeightPx(),
                 room.isSafeZone() ? Palette.SANCTUARY_DARKNESS
+                        : cachedBiome == Biome.FOUNDRY ? Palette.FOUNDRY_DARKNESS
                         : cavernTiles ? Palette.CAVERN_DARKNESS : Palette.AMBIENT_DARKNESS);
         for (Decoration decoration : room.getDecorations()) {
             Decoration.Light light = decoration.getLight();
@@ -981,7 +1003,7 @@ public class WorldRenderer {
 
     /** Prefixo das texturas do bioma da sala em cache ("" nas Criptas, "cave_" nas Cavernas). */
     private String tilePrefix() {
-        return cavernTiles ? "cave_" : "";
+        return cachedBiome.getTilePrefix();
     }
 
     private void drawTile(Graphics2D g, Room room, int col, int row) {
@@ -990,7 +1012,9 @@ public class WorldRenderer {
         int y = row * T;
         if (!tile.isWall()) {
             g.drawImage(assets.get(tilePrefix() + "floor_" + floorVariant(col, row)), x, y, null);
-            if (tile == Tile.PILLAR) {
+            if (tile == Tile.MOLTEN) {
+                g.drawImage(assets.get("foundry_molten_" + ((col + row) % 2)), x, y, null);
+            } else if (tile == Tile.PILLAR) {
                 g.drawImage(assets.get("pillar"), x, y, null);
             } else if (tile == Tile.STAIRS) {
                 g.drawImage(assets.get("stairs"), x, y, null);

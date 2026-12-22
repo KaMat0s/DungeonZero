@@ -50,10 +50,24 @@ public enum ResonanceModifier {
             1, 1, 1, 0,
             "Duas ondas no mesmo local: 60% do dano e, 0,6 s depois, 40%.",
             List.of("Segunda onda no mesmo ponto", "Cada onda acerta cada inimigo uma vez"),
-            List.of("Dano dividido: 60% + 40%", "Segunda onda é cancelada ao sair da sala"));
+            List.of("Dano dividido: 60% + 40%", "Segunda onda é cancelada ao sair da sala")),
+    // ---------- Fundição (andar 21+): interações com relés e máquinas ----------
+    RUPTURE_CONDUCTIVE("Ruptura Condutora", ResonanceCombination.CRIMSON_RUPTURE, 210, 21, Behavior.RELAY_CHARGE,
+            0.90, 1, 1, 0,
+            "Corte cor de cobre que corre pelo metal até os relés.",
+            List.of("Cada inimigo metálico atingido adianta 2 s a recarga dos relés da sala"), List.of("-10% de dano")),
+    COLLAPSE_STABILIZING("Colapso Estabilizador", ResonanceCombination.TITANIC_COLLAPSE, 220, 21, Behavior.STABILIZE,
+            0.80, 1, 1, 0,
+            "Onda cinzenta que trava engrenagens e apaga brasas.",
+            List.of("Prensas e dutos da sala parados por 5 s", "Apaga calor e correntes dentro do raio"),
+            List.of("-20% de dano"));
 
     /** Comportamento especial além dos multiplicadores. */
-    public enum Behavior { NONE, LIFESTEAL, TWIN_AREAS, PULL, ECHO }
+    public enum Behavior { NONE, LIFESTEAL, TWIN_AREAS, PULL, ECHO, RELAY_CHARGE, STABILIZE }
+
+    /** Ruptura Condutora: recarga adiantada por inimigo metálico atingido. Colapso Estabilizador: segundos parados. */
+    public static final double CONDUCTIVE_SECONDS = 2.0;
+    public static final double STABILIZE_SECONDS = 5.0;
 
     /** Ruptura Vital: fração do dano causado convertida em vida. */
     public static final double LIFESTEAL_FRACTION = 0.10;

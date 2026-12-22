@@ -65,6 +65,7 @@ public final class OptionsStore {
         }
         options.setUiScale(readInt(props, UI_SCALE, 100));
         options.setReduceShake(Boolean.parseBoolean(props.getProperty(REDUCE_SHAKE, "false")));
+        options.setReduceFlashes(Boolean.parseBoolean(props.getProperty("reduceFlashes", "false")));
         options.setHudCompact(Boolean.parseBoolean(props.getProperty(HUD_COMPACT, "false")));
         options.setFullscreen(!"false".equalsIgnoreCase(props.getProperty(FULLSCREEN, "true")));
         return options;
@@ -78,6 +79,7 @@ public final class OptionsStore {
         props.setProperty(TUTORIAL, String.valueOf(options.isTutorialEnabled()));
         props.setProperty(UI_SCALE, String.valueOf(options.getUiScale()));
         props.setProperty(REDUCE_SHAKE, String.valueOf(options.isReduceShake()));
+        props.setProperty("reduceFlashes", String.valueOf(options.isReduceFlashes()));
         props.setProperty(HUD_COMPACT, String.valueOf(options.isHudCompact()));
         props.setProperty(FULLSCREEN, String.valueOf(options.isFullscreen()));
         return write(file, props, "Dungeon Zero - opcoes");
@@ -87,28 +89,47 @@ public final class OptionsStore {
         return recordsFile;
     }
 
-    /** Lê as estatísticas acumuladas; arquivo ausente ou inválido começa do zero. */
+    /** Lê as estatísticas acumuladas da Expedição; arquivo ausente ou inválido começa do zero. */
     public RunRecords loadRecords() {
+        return loadRecords("");
+    }
+
+    /** Lê as estatísticas de um modo ({@code prefix} "" = Expedição, "classic." = Clássica). */
+    public RunRecords loadRecords(String prefix) {
         RunRecords records = new RunRecords();
         Properties props = read(recordsFile);
         if (props == null) {
             return records;
         }
-        records.restore(readInt(props, "runs", 0), readInt(props, "victories", 0), readInt(props, "deaths", 0),
-                readInt(props, "abandoned", 0), readInt(props, "deepest.floor", 0), readLong(props, "enemies"),
-                readLong(props, "gold"), readDouble(props, "play.seconds"),
-                readDouble(props, "fastest.victory.seconds"));
+        records.restore(readInt(props, prefix + "runs", 0), readInt(props, prefix + "victories", 0),
+                readInt(props, prefix + "deaths", 0), readInt(props, prefix + "abandoned", 0),
+                readInt(props, prefix + "deepest.floor", 0), readLong(props, prefix + "enemies"),
+                readLong(props, prefix + "gold"), readDouble(props, prefix + "play.seconds"),
+                readDouble(props, prefix + "fastest.victory.seconds"));
+        records.restoreCheckpointStats(readInt(props, prefix + "victories.clean", 0),
+                readInt(props, prefix + "victories.checkpoint", 0), readInt(props, prefix + "checkpoint.resumes", 0));
         return records;
     }
 
-    /** Grava as estatísticas. @return falso se não foi possível gravar */
+    /** Grava as estatísticas da Expedição. @return falso se não foi possível gravar */
     public boolean saveRecords(RunRecords r) {
+        return saveRecords(r, "");
+    }
+
+    /** Grava as estatísticas de um modo sem apagar as do outro. */
+    public boolean saveRecords(RunRecords r, String prefix) {
         Object[] values = {r.getRuns(), r.getVictories(), r.getDeaths(), r.getAbandoned(), r.getDeepestFloor(),
                 r.getEnemiesDefeated(), r.getGoldCollected(), r.getPlaySeconds(), r.getFastestVictorySeconds()};
-        Properties props = new Properties();
-        for (int i = 0; i < RECORD_KEYS.length; i++) {
-            props.setProperty(RECORD_KEYS[i], String.valueOf(values[i]));
+        Properties props = read(recordsFile);
+        if (props == null) {
+            props = new Properties();
         }
+        for (int i = 0; i < RECORD_KEYS.length; i++) {
+            props.setProperty(prefix + RECORD_KEYS[i], String.valueOf(values[i]));
+        }
+        props.setProperty(prefix + "victories.clean", String.valueOf(r.getCleanVictories()));
+        props.setProperty(prefix + "victories.checkpoint", String.valueOf(r.getCheckpointVictories()));
+        props.setProperty(prefix + "checkpoint.resumes", String.valueOf(r.getCheckpointResumes()));
         return write(recordsFile, props, "Dungeon Zero - estatisticas");
     }
 

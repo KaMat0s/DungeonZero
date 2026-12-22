@@ -204,7 +204,7 @@ class VerticalSliceTest {
     }
 
     @Test
-    @DisplayName("Andar 5 não tem escadaria: a descida termina no andar final")
+    @DisplayName("O andar final (30) não tem escadaria: a descida termina nele")
     void finalFloorHasNoExit() {
         game.newGame(3);
         for (int n = 1; n < GameConfig.FINAL_FLOOR; n++) {

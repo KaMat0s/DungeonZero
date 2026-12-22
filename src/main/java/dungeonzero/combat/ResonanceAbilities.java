@@ -123,6 +123,16 @@ public class ResonanceAbilities {
                 }
             }
         }
+        if (modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.RELAY_CHARGE
+                && room.getCircuit() != null) {
+            int metal = 0;
+            for (Hit h : hit) {
+                metal += h.enemy().isMetallic() ? 1 : 0;
+            }
+            for (dungeonzero.dungeon.ResonanceRelay relay : room.getCircuit().getRelays()) {
+                relay.reduceCooldown(metal * ResonanceModifier.CONDUCTIVE_SECONDS);
+            }
+        }
         int healed = 0;
         if (modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.LIFESTEAL && total > 0) {
             int cap = (int) Math.floor(player.getMaxHp() * ResonanceModifier.LIFESTEAL_CAP);
@@ -153,6 +163,20 @@ public class ResonanceAbilities {
         int power = echo ? (int) Math.round(fullPower * ResonanceModifier.ECHO_FIRST) : fullPower;
         boolean pull = modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.PULL;
         Result result = collapseWave(room, cx, cy, radius, power, pull);
+        if (modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.STABILIZE) {
+            if (room.getCircuit() != null) {
+                room.getCircuit().setStabilizedTimer(Math.max(room.getCircuit().getStabilizedTimer(),
+                        ResonanceModifier.STABILIZE_SECONDS));
+            }
+            for (dungeonzero.dungeon.Hazard h : room.getHazards()) {
+                if ((h.getKind() == dungeonzero.dungeon.Hazard.Kind.HEAT
+                        || h.getKind() == dungeonzero.dungeon.Hazard.Kind.SNARE
+                        || h.getKind() == dungeonzero.dungeon.Hazard.Kind.PRESS)
+                        && Math.hypot(h.getX() - cx, h.getY() - cy) <= radius + h.getRadius()) {
+                    h.extinguish();
+                }
+            }
+        }
         if (echo) {
             pendingWaves.add(new PendingWave(room, cx, cy, radius,
                     (int) Math.round(fullPower * ResonanceModifier.ECHO_SECOND), ResonanceModifier.ECHO_DELAY));
@@ -316,7 +340,11 @@ public class ResonanceAbilities {
         double bonus = player.getInventory().getResonanceBonus().abilityDamageBonus();
         double abilityMult = WeavingLimits.abilityDamage((1 + bonus) * (modifier == null ? 1
                 : modifier.getDamageMultiplier()));
-        return (int) Math.round(player.getAttack() * multiplier * abilityMult);
+        // 1.2: a eficiência de ressonância acima da base (Harmonia, Elixir de Ressonância) também soma ao dano das
+        // habilidades, na mesma proporção — quem investe em ressonância ganha força, não só duração.
+        double harmony = 1 + Math.max(0, player.getAttributes().value(dungeonzero.items.Attribute.RESONANCE_EFFICIENCY)
+                - 1);
+        return (int) Math.round(player.getAttack() * multiplier * abilityMult * harmony);
     }
 
     /** Distância percorrida a partir do ponto, na direção indicada, até a primeira parede (limitada ao alcance). */

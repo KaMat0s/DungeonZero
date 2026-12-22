@@ -104,4 +104,34 @@ public interface GameView {
     default double getSaveIndicator() {
         return 0;
     }
+
+    /** Checkpoint para retomar depois da derrota: "andar N" e o que é restaurado; null sem checkpoint. */
+    default String[] getCheckpointLines() {
+        return null;
+    }
+
+    /** Nome do modo da expedição. */
+    default String getExpeditionModeName() {
+        return "Expedição";
+    }
+
+    /** Derrotas desta expedição (retomadas). */
+    default int getExpeditionDeaths() {
+        return 0;
+    }
+
+    /** Tela de derrota mostrando as estatísticas detalhadas (em vez do resumo com o checkpoint). */
+    default boolean isGameOverDetail() {
+        return false;
+    }
+
+    /** Efeito de evento de decisão em andamento (prova, risco ou próxima sala), ou null. */
+    default String getEventStatus() {
+        return null;
+    }
+
+    /** Estado do circuito da sala (só em salas com circuito e quando algo está ativo), ou null. */
+    default String getCircuitStatus() {
+        return null;
+    }
 }

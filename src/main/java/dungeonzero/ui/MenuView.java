@@ -16,7 +16,9 @@ public interface MenuView {
         STATISTICS,
         CREDITS,
         /** "Novo Jogo" com uma partida em andamento: confirmar o abandono. */
-        CONFIRM_NEW_GAME
+        CONFIRM_NEW_GAME,
+        /** Escolha do modo da nova expedição. */
+        SELECT_MODE
     }
 
     Screen getScreen();
@@ -46,10 +48,25 @@ public interface MenuView {
     /** Tremor de tela reduzido. */
     boolean isReduceShake();
 
+    /** Clarões e piscadas rápidas reduzidos (acessibilidade). */
+    default boolean isReduceFlashes() {
+        return false;
+    }
+
     /** Tela cheia ligada. */
     boolean isFullscreen();
 
     RunRecords getRecords();
+
+    /** Estatísticas da Expedição Clássica (separadas). */
+    default RunRecords getClassicRecords() {
+        return new RunRecords();
+    }
+
+    /** Linha do Legado do Zero (conquistas permanentes), ou vazio. */
+    default String getLegacyLine() {
+        return "";
+    }
 
     /** Aviso curto (ex.: opções não puderam ser gravadas), ou vazio. */
     String getFeedback();

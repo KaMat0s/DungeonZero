@@ -165,7 +165,8 @@ public abstract class Enemy extends Entity {
                 ? Math.hypot(getX() - lastX, getY() - lastY) / deltaSeconds : 0;
         lastX = getX();
         lastY = getY();
-        attackCooldown = Math.max(0, attackCooldown - deltaSeconds);
+        attackCooldown = Math.max(0, attackCooldown - deltaSeconds * (empowerTimer > 0 ? EMPOWER_RATE : 1));
+        empowerTimer = Math.max(0, empowerTimer - deltaSeconds);
         hurtTimer = Math.max(0, hurtTimer - deltaSeconds);
         guardCooldown = Math.max(0, guardCooldown - deltaSeconds);
         stunTimer = Math.max(0, stunTimer - deltaSeconds);
@@ -206,6 +207,13 @@ public abstract class Enemy extends Entity {
     public void playSpecialAnimation() {
         if (animation != null && isAlive()) {
             animation.playSpecial();
+        }
+    }
+
+    /** Toca uma vez um clipe nomeado (entrada, fase, vulnerabilidade); sem folha de animação não faz nada. */
+    public void playClipAnimation(String clipName) {
+        if (animation != null && isAlive()) {
+            animation.playClip(clipName);
         }
     }
 
@@ -519,12 +527,69 @@ public abstract class Enemy extends Entity {
 
     /** Multiplicador de dano da aura de comando. */
     private double commandFactor() {
-        return commanded ? EliteModifier.COMMAND_DAMAGE : 1.0;
+        return (commanded ? EliteModifier.COMMAND_DAMAGE : 1.0) * (empowerTimer > 0 ? EMPOWER_DAMAGE : 1.0)
+                * outgoingMultiplier;
+    }
+
+    private double outgoingMultiplier = 1.0;
+
+    /** Multiplicador fixo do dano causado (risco do Tesouro de sobrecarga); 1 = normal. */
+    public void setOutgoingMultiplier(double multiplier) {
+        outgoingMultiplier = Math.max(0.1, multiplier);
+    }
+
+    public double getOutgoingMultiplier() {
+        return outgoingMultiplier;
+    }
+
+    // ---------- Reforço de ressonância (Sino Rachado) ----------
+
+    /** Dano extra e ritmo de ataque sob o reforço do Sino Rachado. Não acumula: vários sinos só renovam o tempo. */
+    public static final double EMPOWER_DAMAGE = 1.2;
+    public static final double EMPOWER_RATE = 1.2;
+    /** Duração máxima do reforço (renovar nunca passa disso). */
+    public static final double EMPOWER_MAX_SECONDS = 5.0;
+    private double empowerTimer;
+
+    /** Reforça o inimigo por alguns segundos (limitado a {@link #EMPOWER_MAX_SECONDS}; não acumula). */
+    public void empower(double seconds) {
+        empowerTimer = Math.min(EMPOWER_MAX_SECONDS, Math.max(empowerTimer, seconds));
+    }
+
+    public boolean isEmpowered() {
+        return empowerTimer > 0;
+    }
+
+    public double getEmpowerTimer() {
+        return empowerTimer;
+    }
+
+    /** Fração da eficiência do bloqueio do jogador que o golpe anula (Prensador de Ferro). Padrão 0. */
+    public double guardBreak() {
+        return 0;
+    }
+
+    /** Prefere o papel de protetor de aliados frágeis (Vigia de Bronze). */
+    public boolean isGuardian() {
+        return false;
+    }
+
+    /**
+     * Resultado de um projétil deste inimigo (Arpoador de Cobre: errar o arpão abre uma janela de vulnerabilidade).
+     *
+     * @param hit verdadeiro se acertou o jogador (sem esquiva nem bloqueio)
+     */
+    public void onProjectileResolved(boolean hit) {
     }
 
     /** Defesa total contra golpes do jogador: a da espécie mais a do elite. */
     public final int getTotalDefense() {
         return getDefense() + (elite == null ? 0 : elite.defenseBonus());
+    }
+
+    /** Corpo de metal (inimigos da Fundição): o relé ofensivo enfraquece mais as proteções metálicas. */
+    public boolean isMetallic() {
+        return false;
     }
 
     /** Fração do dano de habilidades de Ressonância que o inimigo recebe. */
@@ -788,6 +853,9 @@ public abstract class Enemy extends Entity {
     }
 
     public void setAggro(boolean aggro) {
+        if (aggro && !this.aggro && !isStructure()) {
+            playSpecialAnimation(); // reação ao avistar o jogador: o clipe característico da espécie
+        }
         this.aggro = aggro;
     }
 

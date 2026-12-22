@@ -86,13 +86,23 @@ public final class GameConfig {
             "Ruínas Submersas",
             "Catedral de Cristal",
             "Limiar do Núcleo",
-            "Coração Corrompido"
+            "Coração Corrompido",
+            "Portões de Bronze",
+            "Salão das Fornalhas",
+            "Galerias de Engrenagens",
+            "Câmara dos Relés",
+            "Pátio das Prensas",
+            "Dutos de Escória",
+            "Forja Silenciosa",
+            "Corredores de Correntes",
+            "Antecâmara dos Ecos",
+            "Motor de Mil Ecos"
     };
 
     private GameConfig() {
     }
 
-    /** Nome temático do andar (1 a 20). */
+    /** Nome temático do andar (1 a 30). */
     public static String floorName(int floorNumber) {
         if (floorNumber < 1 || floorNumber > FLOOR_NAMES.length) {
             throw new IllegalArgumentException("Andar inválido: " + floorNumber);

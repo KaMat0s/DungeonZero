@@ -62,6 +62,7 @@ public final class CorruptionSystem {
         double px = player.getCenterX();
         double py = player.getY() + player.getHeight() - 2; // os pés
         int single = 0;
+        boolean snared = false;
         for (Hazard h : room.getHazards()) {
             if (!h.isActive() || !h.contains(px, py)) {
                 continue;
@@ -82,10 +83,18 @@ public final class CorruptionSystem {
                     inVoid = true;
                     voidDamage = Math.max(voidDamage, h.getDamage());
                 }
+                case HEAT -> { // calor da Fundição: dano por pulso, sem corrupção (metade com a Armadura de Escória)
+                    inVoid = true;
+                    int heat = player.wears(dungeonzero.items.ItemCatalog.SLAG_ARMOR)
+                            ? Math.max(1, h.getDamage() / 2) : h.getDamage();
+                    voidDamage = Math.max(voidDamage, heat);
+                }
+                case SNARE -> snared = true; // correntes: só lentidão, com limite de tempo seguido
                 default -> {
                 }
             }
         }
+        player.updateSnare(dt, snared);
         boolean corruptedNow = gain > 0 && corruption.gain(gain * (1 - resist) * dt);
         int dealt = 0;
         if (inVoid) {

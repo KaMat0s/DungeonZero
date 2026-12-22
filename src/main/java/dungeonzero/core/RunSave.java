@@ -232,6 +232,9 @@ final class RunSave {
             if (room.getFountain() != null) {
                 p.setProperty(key + ".fountain", room.getFountain().isUsed() ? "1" : "0");
             }
+            if (room.getEvent() != null) {
+                p.setProperty(key + ".event", String.valueOf(room.getEvent().getChosen()));
+            }
             StringBuilder drops = new StringBuilder();
             for (ItemDrop drop : room.getItems()) {
                 if (!drop.isCollected()) {
@@ -317,6 +320,9 @@ final class RunSave {
             }
             if ("1".equals(p.getProperty(key + ".fountain")) && room.getFountain() != null) {
                 room.getFountain().markUsed();
+            }
+            if (room.getEvent() != null) {
+                room.getEvent().choose(Integer.parseInt(p.getProperty(key + ".event", "-1")));
             }
             room.getItems().clear();
             for (String part : p.getProperty(key + ".items", "").split(",")) {

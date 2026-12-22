@@ -96,6 +96,23 @@ public final class AnimationController {
         enter(AnimationState.SPECIAL, "");
     }
 
+    /**
+     * Toca uma vez um clipe nomeado da folha (entrada, transição de fase, vulnerabilidade dos chefes) no lugar do
+     * clipe especial; sem esse clipe na folha, toca o especial.
+     */
+    public void playClip(String name) {
+        if (!set.has(name)) {
+            playSpecial();
+            return;
+        }
+        state = AnimationState.SPECIAL;
+        direction = "";
+        clip = set.clip(name);
+        time = 0;
+        frame = -1;
+        setFrame(0);
+    }
+
     private void advanceOrEnter(AnimationState target, String dir, double dt) {
         if (state == target) {
             advance(dt);

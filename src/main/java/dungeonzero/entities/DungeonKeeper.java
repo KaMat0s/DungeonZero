@@ -19,8 +19,8 @@ import java.util.Random;
  */
 public class DungeonKeeper extends Enemy {
 
-    public static final int BASE_HP = 480;
-    public static final int BASE_ATTACK = 15;
+    public static final int BASE_HP = 520;
+    public static final int BASE_ATTACK = 17;
     /** Abaixo desta fração de vida começa a fase 2 ("A Fúria do Guardião"). */
     public static final double PHASE_TWO_THRESHOLD = 0.50;
     public static final double MAX_SLOW = 0.20;

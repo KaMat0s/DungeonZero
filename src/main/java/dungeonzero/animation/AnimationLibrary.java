@@ -21,6 +21,14 @@ public final class AnimationLibrary {
     /** Espécies das Cavernas (andares 6 a 20) com folha de animação. */
     public static final List<String> CAVERN_SETS = List.of("slime", "bug", "skeleton", "goblin", "golem",
             "crawler", "knight", "caster", "stalker", "sentinel");
+    /** Pasta das folhas da Fundição (andares 21 a 30). */
+    public static final String FOUNDRY_FOLDER = "/assets/enemies/foundry/anim/";
+    /** Espécies da Fundição com folha de animação (prefixo {@code fdy_}). */
+    public static final List<String> FOUNDRY_SETS = List.of("fdy_warden", "fdy_riveter", "fdy_harpooner",
+            "fdy_bellows", "fdy_bell", "fdy_presser", "fdy_weaver", "fdy_mirror", "fdy_varkos", "fdy_axioma");
+    /** Todas as folhas empacotadas. */
+    public static final List<String> ALL_SETS = java.util.stream.Stream.concat(CAVERN_SETS.stream(),
+            FOUNDRY_SETS.stream()).toList();
 
     private static final Map<String, AnimationSet> CACHE = new HashMap<>();
 
@@ -29,7 +37,11 @@ public final class AnimationLibrary {
 
     /** Caminho da imagem da folha no classpath. */
     public static String sheetPath(String name) {
-        return FOLDER + name + ".png";
+        return folderOf(name) + name + ".png";
+    }
+
+    private static String folderOf(String name) {
+        return name.startsWith("fdy_") ? FOUNDRY_FOLDER : FOLDER;
     }
 
     /**
@@ -47,7 +59,7 @@ public final class AnimationLibrary {
     }
 
     private static AnimationSet load(String name) {
-        String path = FOLDER + name + ".properties";
+        String path = folderOf(name) + name + ".properties";
         try (InputStream in = AnimationLibrary.class.getResourceAsStream(path)) {
             if (in == null) {
                 throw new IllegalStateException("Folha de animação ausente: " + path);

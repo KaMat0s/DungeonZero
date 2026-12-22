@@ -120,6 +120,7 @@ public final class CrawlerAI extends BaseBehavior {
         castTimer = CHARGE_WINDUP;
         dashTimer = 0;
         crawler.faceToward(tx, ty);
+        crawler.playSpecialAnimation(); // agacha antes da investida
         crawler.resetAttackCooldown();
         chargeCooldown = CHARGE_COOLDOWN;
         ctl.setState(AIState.WINDUP);

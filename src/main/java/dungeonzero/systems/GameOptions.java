@@ -19,6 +19,7 @@ public final class GameOptions {
     public static final int[] UI_SCALES = {90, 100, 115, 130};
     private int uiScale = 100;
     private boolean reduceShake;
+    private boolean reduceFlashes;
     /** HUD compacta: minimapa e efeitos temporários recolhidos (tecla H). */
     private boolean hudCompact;
     /** Tela cheia sem bordas (padrão); desligada = janela de 960×640. */
@@ -77,6 +78,14 @@ public final class GameOptions {
         return reduceShake;
     }
 
+    public boolean isReduceFlashes() {
+        return reduceFlashes;
+    }
+
+    public void setReduceFlashes(boolean reduce) {
+        reduceFlashes = reduce;
+    }
+
     public void setReduceShake(boolean reduce) {
         reduceShake = reduce;
     }
@@ -104,6 +113,7 @@ public final class GameOptions {
         tutorialEnabled = other.tutorialEnabled;
         uiScale = other.uiScale;
         reduceShake = other.reduceShake;
+        reduceFlashes = other.reduceFlashes;
         fullscreen = other.fullscreen;
         hudCompact = other.hudCompact;
     }

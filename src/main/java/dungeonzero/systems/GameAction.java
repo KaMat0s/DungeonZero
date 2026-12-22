@@ -27,5 +27,7 @@ public enum GameAction {
     /** X: descartar o item selecionado no inventário. */
     DISCARD,
     /** H: HUD compacta (recolhe minimapa e efeitos temporários). */
-    TOGGLE_HUD
+    TOGGLE_HUD,
+    /** N: nova expedição (tela de derrota). */
+    NEW_RUN
 }

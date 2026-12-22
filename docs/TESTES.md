@@ -1,3 +1,43 @@
+# Relatório de testes — Dungeon Zero 1.2.0 "A Fundição das Frequências"
+
+Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`). Maven Central
+bloqueado aqui: os testes rodam num executor compatível com JUnit 5 (mesmo código de teste); o `mvn verify` roda no
+workflow do GitHub Actions (Windows). **Nada foi executado no Windows nem numa tela real neste ambiente.**
+
+**Resultado: 561 testes automatizados, 561 aprovados, 0 falhas** (491 da 1.1.0 + 70 novos).
+Verificação de dependências entre pacotes (`cycles.py`): nenhum ciclo.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Checkpoints e modos | CP01–CP10 | `CheckpointTest` | checkpoints no início e em 6/11/16/21/26; transição 20→21; retomada restaura andar, ouro e itens e conta a derrota; sem duplicação (só depois de derrota, ouro não multiplica); checkpoint de outra expedição recusado; Clássica sem checkpoint; estatísticas separadas; ENTER/N no Game Over; arquivo adulterado → reserva verificada (as duas cópias adulteradas → retomada bloqueada); saves da 1.1.0 |
+| Eventos de decisão | DE01–DE07 | `DecisionEventTest` | três opções com condições por extenso e viés limitado; Câmara de troca (sem ouro não consome); Relé instável só na próxima sala; Prova cumprida dá a recompensa, falhar não custa; Tesouro com risco por duas salas; estado atravessa o salvamento; partida real regenera a escolha igual |
+| Legado do Zero | LG01–LG04 | `LegacyTest` | desbloqueio sim/não persistido, repetir não dá nada; itens bloqueados fora das recompensas e lojas; expedição em andamento mantém o conjunto inicial; retomar checkpoint não multiplica desbloqueios |
+| Inimigos e chefes da Fundição | FE01–FE15 | `FoundryEnemyTest` | elenco progressivo; arpão sem atravessar paredes (inclui a regressão do laço infinito); correntes só lentidão; Sino sem acúmulo e interrompível; cone do Fole; Prensador; ecos (0,8 s, aviso, limite); Espelho; Tecelão e Vigia; Varkos (padrões sempre com caminho, relé defensivo trava); Axioma (anéis, exposição do núcleo por 4 caminhos, ecos, troca de frequência); elites |
+| Geração da Fundição | FG01–FG06 | `FoundryGenerationTest` | layouts com portas ligadas a todos os mecanismos e relés sólidos; andares 21–30 alcançáveis e só com o elenco da Fundição; Varkos no 25 (com escada) e Axioma no 30 (sem escada); mesma seed, mesma Fundição; prensas sincronizadas no 26+; diretor de encontros limitado e anunciado |
+| Circuito de ressonância | CI01–CI06 | `FoundryCircuitTest` | relé ofensivo pede a frequência certa, gasta só ela, onda no raio, metal cede ×1,30 e o resto ×1,15, recarga; esquiva: meia cadência, calor e correntes apagados; defensivo: prensas paradas e guarda aberta só perto; **sobrecarga**: efeito dobrado, consequência anunciada que chega no prazo (onda de calor; circuito instável 12 s, 6 s com Armadura de Escória, sem gastar frequência); placa de pressão; Amuleto do Relé (qualquer frequência, recarga ×0,7); Sino abafa o relé |
+| Camada de luz | LC01–LC02 | `LightingCacheTest` | ondas que crescem a cada quadro não passam do teto de memória (regressão: falta de memória medida na Fundição); a luz escrita direto nos pixels fica igual à composição anterior do Java2D (≥ 95% dos pixels a ±1/255 do alfa, máximo 8/255, em 12 cenas sorteadas) |
+| Equipamentos | FI01–FI05 | `FoundryItemsTest` | Lança de Cobre (+25% contra metal); Lâminas de Relé adiantam a recarga; Armadura de Escória; Ruptura Condutora e Colapso Estabilizador; lojas 21–30 da Chloe, do Luke e da Chrys |
+| Ímpeto de esquiva | MO01–MO02 | `MomentumTest` | bônus só dentro da janela, escala com velocidade, teto |
+| Música | MU01–MU09 | `MusicTest`, `MusicIntegrationTest` | composições longas com seções variadas; síntese determinística; sem NaN nem saturação; camadas seguem o estado (medido por RMS) e volume 0 é silêncio; crossfade sem estalos; fase do chefe; identidades distintas; custo de síntese abaixo do tempo real; integração com o jogo |
+| Animações | AF01–AF04 | `FoundryAnimationTest` | todas as folhas com os estados em cima/baixo/lado (oeste espelhado = 4 direções); quadros com arte, cache e espelho; preparação pelo progresso real e ataque no quadro do dano; clipes de entrada e de exposição dos chefes |
+
+Ajustes intencionais em testes antigos (sem esconder falhas — cada um muda porque o comportamento esperado mudou):
+`FoundationTest` F05 (chefes 25 e 30), `AIIntegrationTest` AI50 (vitória agora é no 30, contra Axioma),
+`EliteRollTest` (Temperado), `MenuTest` M06 (opção "Reduzir clarões" acrescenta uma linha),
+`ForgeTest` L08 (forja passou a dar no mínimo +3), `EnemyAdaptationTest` (novo argumento de ecos).
+Uma tentativa de mudar os multiplicadores de ressonância quebrou 10 testes de especificação: **a mudança foi
+desfeita**, os testes não.
+
+Verificações por captura sem tela (inspecionadas, não automatizadas): `docs/fundicao-21.png`, `fundicao-27.png`,
+`fundicao-evento.png`, `varkos.png`, `axioma.png`, `modo-expedicao.png`, `derrota-checkpoint.png`, `vitoria-1.2.png`,
+`estatisticas-1.2.png`, `opcoes-1.2.png`; animações em `docs/animacoes-fundicao.gif` e
+`docs/animacoes-chefes-fundicao.gif`. A inspeção achou e corrigiu: painéis sobrepostos na derrota, nome longo de
+andar encostando em "SALAS x/y", espada do Vigia invertida, braços do Axioma fora do quadro, cone do Fole
+desenhado com cogumelos das Cavernas (FE06 agora confere).
+A medição de desempenho achou o cache de luz sem teto de memória (ver `docs/DESEMPENHO.md`); corrigido e coberto por LC01; a camada de luz, que era a maior parte do custo do quadro, passou a ser escrita direto nos pixels (LC02).
+
+---
+
 # Relatório de testes — Dungeon Zero 1.1.0 (estabilidade, balanceamento e refinamento)
 
 Ambiente: Linux x86-64, OpenJDK 21.0.13, `javac --release 17`, **sem tela** (`java.awt.headless=true`). O Maven Central

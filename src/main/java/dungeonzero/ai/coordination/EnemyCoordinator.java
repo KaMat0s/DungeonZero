@@ -121,6 +121,9 @@ public class EnemyCoordinator {
             }
             double d = Math.hypot(p.enemy().getCenterX() - ward.getCenterX(),
                     p.enemy().getCenterY() - ward.getCenterY());
+            if (p.enemy().isGuardian()) {
+                d -= 10_000; // Vigia de Bronze: protetor preferido sempre que estiver na sala
+            }
             if (d < bestDistance) {
                 bestDistance = d;
                 best = p.enemy();

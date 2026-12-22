@@ -1,13 +1,25 @@
 # Dungeon Zero
 
 RPG roguelike 2D de fantasia sombria, top-down, em **Java 17+, Java Swing e pixel art**.
-Desça pelos **20 andares** de uma masmorra gerada a cada partida: as Criptas (1–5) e as **Cavernas da Corrupção**
-(6–20), com chefes nos andares 5, 10, 15 e 20, até derrotar **Malakar, o Coração Corrompido**.
+Desça pelos **30 andares** de uma masmorra gerada a cada partida: as Criptas (1–5), as **Cavernas da Corrupção**
+(6–20) e a **Fundição das Frequências** (21–30), com chefes nos andares 5, 10, 15, 20, 25 e 30, até silenciar
+**Axioma, o Motor de Mil Ecos**.
 A identidade do jogo é o **Sistema de Ressonância de Combate**: lutar bem (golpes em sequência,
 esquivas perfeitas e bloqueios) gera energia que se combina em habilidades especiais.
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
+> **1.2.0 — A Fundição das Frequências:** 10 andares novos (21–30) com circuitos de relés que gastam a frequência
+> ativa, sobrecarga com consequência anunciada, prensas e metal fundido; 8 inimigos novos (Vigia de Bronze,
+> Rastejante de Rebites, Arpoador de Cobre, Fole de Escória, Sino Rachado, Prensador de Ferro, Tecelão de Correntes,
+> Espelho de Mercúrio); **Varkos, Mestre das Prensas** (25) e **Axioma, o Motor de Mil Ecos** (30); ecos de combate;
+> eventos de decisão; diretor de encontros; **modos Expedição (checkpoints nos andares 6, 11, 16, 21 e 26) e
+> Expedição Clássica** (morte permanente), com estatísticas separadas; **Legado do Zero**; 6 equipamentos da Fundição;
+> música original sintetizada pelo próprio jogo, adaptativa, com temas de Varkos e Axioma; opção "Reduzir clarões".
+> ![Fundição](docs/fundicao-27.png)
+> Detalhes em `docs/ALTERACOES.md`, `docs/TESTES.md`, `docs/BALANCEAMENTO.md`, `docs/MUSICA.md` e
+> `docs/RELATORIO-1.2.0.md`.
+>
 > **1.1.0:** salvamento completo (IA, chefes, cristais, invocações, recargas, ressonâncias; soma de verificação e
 > retomada em pausa); os 10 inimigos das Cavernas ganharam animações de repouso, caminhada, preparação, ataque,
 > recuperação, dano, desequilíbrio, morte e habilidade, geradas a partir da arte oficial
@@ -434,6 +446,7 @@ src/main/java/dungeonzero/
 │              PlayerProgress, PlayerCorruption
 │   ├── caverns/ os 10 inimigos das Cavernas, CavernBoss, DesecratedKnight, FungalKeeper, Malakar,
 │   │            CorruptionCrystal, CavernSprites
+│   ├── foundry/ os 8 inimigos da Fundição, Varkos, Axioma, FoundrySprites (1.2.0)
 │   ├── npc/   Merchant, MerchantProfile (Chloe, Luke, Chrys)
 │   └── pets/  KomodoDragon, PetState, PetInteraction
 ├── items/     Item, Equipment, Weapon, WeaponCategory, HitboxShape, WeaponEffect, Armor, Accessory, Consumable,
@@ -441,7 +454,8 @@ src/main/java/dungeonzero/
 ├── shop/      ShopSystem, ShopInventory, ShopItem, ShopTransaction, StockGenerator, StockRule, FloorStock,
 │              PriceCalculator, ShopConfig, MerchantId, TradeStatistics, ForgeSystem
 ├── dungeon/   Dungeon, Floor, Room, Door, Tile, RoomType, RoomLayouts, DungeonGenerator, Fountain,
-│              SafeZoneGenerator, SanctuaryLayout, Decoration, Biome, BossSchedule, CavernRoster, Hazard
+│              SafeZoneGenerator, SanctuaryLayout, Decoration, Biome, BossSchedule, CavernRoster, Hazard,
+│              BiomeRoster, FoundryRoster, ResonanceCircuit, ResonanceRelay, DecisionEvent, EncounterDirector (1.2.0)
 ├── combat/    CombatSystem, Attack (hitbox), DamageCalculator, IncomingAttack, AttackOutcome,
 │              DodgeSystem, BlockSystem, CombatAction, CombatActionTracker,
 │              ResonanceType, ResonanceCombination, ResonanceConfig, ResonanceState, ResonanceSystem,
@@ -467,8 +481,9 @@ src/main/java/dungeonzero/
 │              TutorialOverlay, PauseScreen, GameOverScreen, VictoryScreen, DebugOverlay, AIDebugOverlay,
 │              AIIndicatorRenderer, AIReportPanel, HUDColors, ShopPanel, ShopLayout, ShopScreen,
 │              MerchantSessionView, CommerceReportPanel, HudFrame, Minimap, LevelUpScreen
+├── audio/     MusicManager, MusicTrack (síntese), BiomeMusicProfile, AudioMixer, MusicState, SoundEffectManager (1.2.0)
 └── utils/     GameConfig, Palette, PixelArt, SpriteData, TileTextures, AssetManager, Balance
-src/main/resources/balance.properties   balanceamento central (20 andares)
+src/main/resources/balance.properties   balanceamento central (30 andares)
 src/main/resources/icons/     ícone da janela (16, 32, 64, 256 px)
 src/main/resources/assets/    PNGs da expansão (npcs, pets, items, environment) + index.txt
 tools/art/                    gerador Python (Pillow, NumPy, OpenCV) dos PNGs: build_assets.py (inclui os recortes
@@ -587,9 +602,17 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
 | **Santuário** | **Santuário dos Três Mercadores: Chloe, Luke, Chrys, economia, Tecelagem, komodo (0.6.0; arte fiel às imagens oficiais na 0.6.1)** | ✅ |
 | **M5** | **Menu inicial da arte oficial (Novo Jogo, Continuar, Opções, Estatísticas, Créditos, Sair), menu de pausa, opções salvas, estatísticas acumuladas, "Como jogar" (0.7.0)** | ✅ |
 | **Expansão** | **20 andares, Cavernas da Corrupção, 10 inimigos, elites, corrupção, 3 chefes novos, XP e níveis, postura, forja, raridade Épica, HUD novo, balanceamento por simulação (1.0.0)** | ✅ |
+| **1.2.0** | **Fundição das Frequências (21–30), 8 inimigos, Varkos e Axioma, circuitos, ecos, eventos, checkpoints e modos, Legado do Zero, música adaptativa** | ✅ (validação sem tela; ver `docs/RELATORIO-1.2.0.md`) |
 | M6 | Validação final em jogo real, desempenho no Windows | parcial (ver limitações) |
 
 ## Limitações conhecidas
+- **1.2.0:**
+  - a música foi composta e sintetizada pelo jogo e medida por testes (níveis, camadas, transições), mas **não foi
+    ouvida** neste ambiente;
+  - a Fundição, os chefes e as telas novas foram conferidos por capturas renderizadas sem janela e pelo bot, não numa
+    sessão jogada com teclado; desempenho medido só no Linux sem tela;
+  - balanceamento: ressonâncias intencionais e partidas com pouca sorte continuam fracas no bot, e o Keeper continua
+    vencido em todas as lutas simuladas (ver `docs/BALANCEAMENTO.md`).
 - **Expansão 1.0.0:**
   - o balanceamento foi medido com um bot (40 partidas simuladas), **não com pessoas jogando**; ver
     [`docs/BALANCEAMENTO.md`](docs/BALANCEAMENTO.md);

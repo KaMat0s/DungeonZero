@@ -23,6 +23,10 @@ public final class RunRecords {
     private double playSeconds;
     /** Tempo da vitória mais rápida, ou 0 se nunca venceu. */
     private double fastestVictorySeconds;
+    /** Vitórias sem nenhuma derrota × vitórias depois de retomar checkpoints (não se confundem). */
+    private int cleanVictories;
+    private int checkpointVictories;
+    private int checkpointResumes;
 
     /** Registra uma partida encerrada. */
     public void record(Outcome outcome, int floor, int enemies, int gold, double seconds) {
@@ -41,6 +45,37 @@ public final class RunRecords {
         enemiesDefeated += Math.max(0, enemies);
         goldCollected += Math.max(0, gold);
         playSeconds += Math.max(0, seconds);
+    }
+
+    /** Classifica a vitória: sem derrotas na expedição ou depois de retomar checkpoint. */
+    public void recordVictoryKind(boolean withoutDeaths) {
+        if (withoutDeaths) {
+            cleanVictories++;
+        } else {
+            checkpointVictories++;
+        }
+    }
+
+    public void recordCheckpointResume() {
+        checkpointResumes++;
+    }
+
+    public int getCleanVictories() {
+        return cleanVictories;
+    }
+
+    public int getCheckpointVictories() {
+        return checkpointVictories;
+    }
+
+    public int getCheckpointResumes() {
+        return checkpointResumes;
+    }
+
+    void restoreCheckpointStats(int clean, int afterCheckpoint, int resumes) {
+        cleanVictories = Math.max(0, clean);
+        checkpointVictories = Math.max(0, afterCheckpoint);
+        checkpointResumes = Math.max(0, resumes);
     }
 
     public int getRuns() {
@@ -86,7 +121,7 @@ public final class RunRecords {
         this.victories = Math.max(0, victories);
         this.deaths = Math.max(0, deaths);
         this.abandoned = Math.max(0, abandoned);
-        this.deepestFloor = Math.max(0, Math.min(5, deepestFloor));
+        this.deepestFloor = Math.max(0, Math.min(dungeonzero.utils.GameConfig.FINAL_FLOOR, deepestFloor));
         this.enemiesDefeated = Math.max(0, enemies);
         this.goldCollected = Math.max(0, gold);
         this.playSeconds = Math.max(0, playSeconds);

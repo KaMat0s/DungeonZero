@@ -87,6 +87,8 @@ public class HUD {
             drawBossBar(g, view.getCurrentRoom());
             g.setComposite(old);
         }
+        drawEventStatus(g, view.getEventStatus(), 62);
+        drawEventStatus(g, view.getCircuitStatus(), view.getEventStatus() == null ? 62 : 86);
         drawSaveIndicator(g, view.getSaveIndicator());
         drawInteractionHint(g, view.getPlayer(), view.getInteractionHint());
         drawMessage(g, view.getMessages());
@@ -307,6 +309,23 @@ public class HUD {
             dungeonzero.items.BuffType.PURITY, dungeonzero.items.ItemCatalog.POTION_PURITY);
 
     /** "Jogo salvo" discreto acima do painel de poções, sumindo aos poucos depois de cada gravação. */
+    /** Prova, risco ou efeito de evento em andamento (Fundição): só aparece quando existe. */
+    private void drawEventStatus(Graphics2D g, String status, int fromBottom) {
+        if (status == null) {
+            return;
+        }
+        g.setFont(FONT_SMALL);
+        int w = g.getFontMetrics().stringWidth(status) + 16;
+        int y = HudFrame.height() - MARGIN - fromBottom;
+        if (HudFrame.hidesTelegraph(MARGIN, y, w, 20)) {
+            return;
+        }
+        Composite old = HudFrame.fade(g, MARGIN, y, w, 20);
+        drawPanel(g, MARGIN, y, w, 20);
+        shadowText(g, status, MARGIN + 8, y + 14, Palette.UI_TEXT_GOLD);
+        g.setComposite(old);
+    }
+
     private void drawSaveIndicator(Graphics2D g, double seconds) {
         if (seconds <= 0) {
             return;
@@ -356,9 +375,18 @@ public class HUD {
         shadowText(g, time, x + RIGHT_PANEL_WIDTH - 12 - fm.stringWidth(time), y + 19, Palette.UI_TEXT);
 
         g.setFont(FONT_SMALL);
-        shadowText(g, GameConfig.floorName(floor.getNumber()).toUpperCase(), x + 12, y + 36, Palette.UI_TEXT_MUTED);
         String rooms = "SALAS " + floor.getClearedCombatRoomCount() + "/" + floor.getCombatRoomCount();
         FontMetrics small = g.getFontMetrics(FONT_SMALL);
+        // Nomes longos (ex.: "Galerias de Engrenagens") encolhem para não encostar em "SALAS x/y".
+        String name = GameConfig.floorName(floor.getNumber()).toUpperCase();
+        int room = RIGHT_PANEL_WIDTH - 24 - small.stringWidth(rooms) - 10;
+        Font nameFont = FONT_SMALL;
+        while (g.getFontMetrics(nameFont).stringWidth(name) > room && nameFont.getSize2D() > 9f) {
+            nameFont = nameFont.deriveFont(nameFont.getSize2D() - 0.5f);
+        }
+        g.setFont(nameFont);
+        shadowText(g, name, x + 12, y + 36, Palette.UI_TEXT_MUTED);
+        g.setFont(FONT_SMALL);
         Color roomsColor = floor.isCleared() ? Palette.UI_TEXT_GOLD : Palette.UI_TEXT_MUTED;
         shadowText(g, rooms, x + RIGHT_PANEL_WIDTH - 12 - small.stringWidth(rooms), y + 36, roomsColor);
     }

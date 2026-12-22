@@ -9,6 +9,7 @@ package dungeonzero.entities;
  *   <li><b>Corrompido</b>: bate mais forte e, ao morrer, explode em estilhaços de cristal que voam em leque.</li>
  *   <li><b>Ressonante</b>: metade do dano das habilidades de Ressonância e quase imune a lentidão.</li>
  *   <li><b>Comandante</b>: fortalece os aliados próximos (dano e ritmo); quando cai, os aliados vacilam.</li>
+ *   <li><b>Temperado</b> (Fundição): postura e defesa altas; ao cair, deixa calor no chão por pouco tempo.</li>
  * </ul>
  * O pacote de entidades não lê o balanceamento por elite: os números de cada modificador ficam aqui, juntos.
  */
@@ -17,7 +18,14 @@ public enum EliteModifier {
     FRENZIED("Frenético", 0.90, 1.00, 1.30, 0.70, 0.85, 0, 1.00, 0xFFFF6A3A),
     CORRUPTED("Corrompido", 1.15, 1.25, 1.00, 1.00, 1.00, 0, 1.00, 0xFFB45CFF),
     RESONANT("Ressonante", 1.25, 1.00, 1.00, 1.00, 1.00, 1, 1.20, 0xFF6AE0E0),
-    COMMANDER("Comandante", 1.40, 1.10, 1.00, 1.00, 1.00, 2, 1.40, 0xFFFFD45C);
+    COMMANDER("Comandante", 1.40, 1.10, 1.00, 1.00, 1.00, 2, 1.40, 0xFFFFD45C),
+    /** Fundição (21+): metal temperado — postura e defesa altas; ao cair, deixa uma poça de calor anunciada. */
+    TEMPERED("Temperado", 1.30, 1.10, 0.95, 1.00, 1.00, 2, 1.50, 0xFFFF9A3C);
+
+    /** Calor deixado pelo Temperado ao cair (aviso, duração, fração do ataque por pulso). */
+    public static final double TEMPERED_HEAT_WARNING = 0.6;
+    public static final double TEMPERED_HEAT_SECONDS = 3.0;
+    public static final double TEMPERED_HEAT_DAMAGE = 0.25;
 
     /** Fração do dano recebido de habilidades de Ressonância pelo elite Ressonante. */
     public static final double RESONANT_ABILITY_DAMAGE = 0.5;

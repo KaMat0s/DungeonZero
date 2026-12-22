@@ -16,7 +16,11 @@ package dungeonzero.dungeon;
 public final class Hazard {
 
     /** Tipo de perigo. */
-    public enum Kind { CRYSTAL_PATCH, POOL, VOID_ZONE, SPIKE, BLAST, SHOCKWAVE }
+    /**
+     * Tipos. Fundição: HEAT (área de calor temporária com dano por pulso, some sozinha), SNARE (corrente no chão: só
+     * reduz a velocidade e se solta sozinha), PRESS (golpe de prensa: aviso e um único impacto).
+     */
+    public enum Kind { CRYSTAL_PATCH, POOL, VOID_ZONE, SPIKE, BLAST, SHOCKWAVE, HEAT, SNARE, PRESS, ECHO }
 
     /** Espessura do anel da onda de choque. */
     public static final double WAVE_THICKNESS = 16;
@@ -55,6 +59,17 @@ public final class Hazard {
     }
 
     private final double totalWarning;
+    private boolean slag;
+
+    /** Explosão de escória (cone do Fole de Escória): mesma regra do BLAST, desenho da Fundição. */
+    public Hazard markSlag() {
+        slag = true;
+        return this;
+    }
+
+    public boolean isSlag() {
+        return slag;
+    }
 
     /** Cristais que brotam: aviso curto e um golpe. */
     public static Hazard spike(double x, double y, double radius, double warning, int damage) {
@@ -73,7 +88,7 @@ public final class Hazard {
 
     /** Perigo que fere uma só vez (cristal, explosão, onda) e ainda não feriu. */
     public boolean canHitOnce() {
-        return (kind == Kind.SPIKE || kind == Kind.BLAST || kind == Kind.SHOCKWAVE) && !hitDone;
+        return isSingleHit() && !hitDone;
     }
 
     public void markHit() {
@@ -81,7 +96,34 @@ public final class Hazard {
     }
 
     public boolean isSingleHit() {
-        return kind == Kind.SPIKE || kind == Kind.BLAST || kind == Kind.SHOCKWAVE;
+        return kind == Kind.SPIKE || kind == Kind.BLAST || kind == Kind.SHOCKWAVE || kind == Kind.PRESS
+                || kind == Kind.ECHO;
+    }
+
+    /** Área de calor: aviso, depois dano por pulso enquanto durar (some ao fim de {@code seconds}). */
+    public static Hazard heat(double x, double y, double radius, double warning, double seconds, int damage) {
+        return new Hazard(Kind.HEAT, x, y, radius, warning, seconds, damage);
+    }
+
+    /** Corrente no chão: reduz a velocidade enquanto o jogador está dentro (nunca imobiliza). */
+    public static Hazard snare(double x, double y, double radius, double warning, double seconds) {
+        return new Hazard(Kind.SNARE, x, y, radius, warning, seconds, 0);
+    }
+
+    /** Golpe de prensa: aviso visível e um único impacto. */
+    /** Eco de combate (Espelho de Mercúrio, Axioma): golpe único anunciado onde o jogador agiu antes. */
+    public static Hazard echo(double x, double y, double radius, double warning, int damage) {
+        return new Hazard(Kind.ECHO, x, y, radius, warning, 0.3, damage);
+    }
+
+    public static Hazard press(double x, double y, double radius, double warning, int damage) {
+        return new Hazard(Kind.PRESS, x, y, radius, warning, 0.25, damage);
+    }
+
+    /** Encerra a área agora (relé de esquiva redireciona o calor; relé defensivo estabiliza). */
+    public void extinguish() {
+        warning = 0;
+        remaining = 0;
     }
 
     /** Duração total do aviso (para o desenho). */

@@ -166,13 +166,14 @@ def tint(a, f, to=(255, 255, 255)):
 
 
 class Rig:
-    def __init__(self, name):
-        img = np.array(Image.open(f'{SRC}/cav_{name}_0.png').convert('RGBA'))
+    def __init__(self, name, path=None, rigs=None, glow=GLOW):
+        img = np.array(Image.open(path or f'{SRC}/cav_{name}_0.png').convert('RGBA'))
         self.name = name
+        self.glow_color = glow
         self.h, self.w = img.shape[:2]
         self.cell_w, self.cell_h = self.w + PAD * 2, self.h + PAD * 2
         opaque = img[..., 3] > 0
-        spec = RIGS[name]['parts']
+        spec = (rigs or RIGS)[name]['parts']
         claimed = np.zeros_like(opaque)
         self.parts = {}
         order = sorted(spec.items(), key=lambda kv: -kv[1]['z'])  # parte mais à frente fica com o pixel
@@ -207,7 +208,7 @@ class Rig:
             layers.append((p['z'], pname, p['layer'], P, glow))
         out = np.zeros((self.cell_h, self.cell_w, 4), np.uint8)
         for z, pname, layer, P, glow in sorted(layers, key=lambda l: l[0]):
-            lay = layer if glow == 0 else tint(layer, min(glow, 0.32), GLOW)
+            lay = layer if glow == 0 else tint(layer, min(glow, 0.32), self.glow_color)
             key = (pname, round(glow, 3))
             out = over(out, render_layer(self.up(key, lay), G @ P, self.cell_w, self.cell_h))
         if g.get('flash'):
@@ -254,8 +255,12 @@ def walk_pose(rig, phase, stride=1.0, run=False):
     return pose
 
 
-def clips_for(name, rig):
-    """Lista de (estado, [poses], segundos por quadro, repete, eventos {quadro: evento})."""
+def clips_for(name, rig, directions=None):
+    """Lista de (estado, [poses], segundos por quadro, repete, eventos {quadro: evento}).
+
+    name escolhe o estilo de movimento (as espécies da Fundição reutilizam os estilos das Cavernas);
+    directions força as direções do ataque (padrão: três direções só para os humanoides).
+    """
     C = []
     # ---- repouso: respiração, cristais pulsando
     idle = []
@@ -296,7 +301,9 @@ def clips_for(name, rig):
 
     # ---- ataque em 3 direções: preparação, impacto (quadro 0 do ataque) e recuperação
     weapon = next((w for w in ('weapon', 'bow', 'staff', 'claw_front', 'arm_front') if w in rig.parts), None)
-    directions = ('side', 'up', 'down') if name in ('skeleton', 'knight', 'stalker', 'goblin', 'caster') else ('side',)
+    if directions is None:
+        directions = ('side', 'up', 'down') if name in ('skeleton', 'knight', 'stalker', 'goblin', 'caster') \
+            else ('side',)
     for d in directions:
         lift = {'side': 0, 'up': -1, 'down': 1}[d]
         wind, att = [], []

@@ -21,6 +21,13 @@ public class CrystalCrawler extends Enemy {
         useAnimation("crawler");
     }
 
+    /** Variantes (Fundição) com tamanho e atributos próprios e o mesmo comportamento. */
+    protected CrystalCrawler(double x, double y, Difficulty difficulty, int width, int height, int baseHp,
+                             int baseAttack, double speed) {
+        super(x, y, width, height, difficulty.scaleHp(baseHp), difficulty.scaleDamage(baseAttack), speed, 360, 1.5,
+                0.4, 18);
+    }
+
     @Override
     public String getName() {
         return "Crystal Crawler";

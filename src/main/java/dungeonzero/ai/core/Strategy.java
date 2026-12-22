@@ -22,7 +22,10 @@ public enum Strategy {
     SLAM("Impacto", true),
     BOLTS("Rajada", true),
     CHARGE("Investida", true),
-    VOID_ZONE("Zona do vazio", true);
+    VOID_ZONE("Zona do vazio", true),
+    CONE("Sopro em cone", true),
+    RING("Ondas de ressonância", true),
+    ECHO("Eco de combate", true);
 
     private final String displayName;
     private final boolean offensive;

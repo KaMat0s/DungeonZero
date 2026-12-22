@@ -63,7 +63,7 @@ class CavernBossTest {
     }
 
     @Test
-    @DisplayName("B01 — Andares 5/10/15/20 têm Keeper, Cavaleiro, Mantenedor e Malakar; só o 20 encerra (sem escada)")
+    @DisplayName("B01 — Andares 5/10/15/20 têm Keeper, Cavaleiro, Mantenedor e Malakar; todos com escada (a campanha segue até o 30)")
     void schedule() {
         DungeonGenerator gen = new DungeonGenerator();
         LevelSystem levels = new LevelSystem();
@@ -79,7 +79,7 @@ class CavernBossTest {
                     stairs |= f.getBossRoom().getTile(c, r) == Tile.STAIRS;
                 }
             }
-            assertEquals(n < 20, stairs, "escadaria na arena do andar " + n);
+            assertTrue(stairs, "escadaria na arena do andar " + n);
         }
         assertTrue(((CavernBoss) BossSchedule.create(10, 0, 0).orElseThrow()).isMainBoss());
         assertFalse(((CavernBoss) BossSchedule.create(15, 0, 0).orElseThrow()).isMainBoss());

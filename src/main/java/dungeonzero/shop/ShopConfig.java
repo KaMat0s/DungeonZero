@@ -18,8 +18,10 @@ public final class ShopConfig {
     public static final int MAX_PURCHASE_QUANTITY = 5;
     /** Andares das Criptas (tabelas detalhadas por andar). */
     public static final int FLOORS = 5;
-    /** Último andar com estoque próprio (Cavernas: faixas de andares). */
-    public static final int MAX_FLOOR = 20;
+    /** Último andar com estoque próprio (Cavernas e Fundição: faixas de andares). */
+    public static final int MAX_FLOOR = 30;
+    /** Primeiro andar da Fundição (estoque próprio, faixas 21–25 e 26–30). */
+    public static final int FOUNDRY_FLOOR = 21;
 
     private static final StockRule SMALL_HEAL = new StockRule(POTION_SMALL, 4, 6);
 
@@ -94,6 +96,33 @@ public final class ShopConfig {
                     1)
     };
 
+    /**
+     * Fundição (21–30), por faixa: 21–25 e 26–30. A Chloe garante uma arma da Fundição por faixa (malho, lâminas ou
+     * lança); o Luke vende curas grandes, purificação e elixires em quantidade; a Chrys garante o acessório da
+     * Fundição da faixa (Grevas de Pistão, depois o Amuleto do Relé) e a Armadura de Escória entra no sorteio.
+     */
+    private static final FloorStock[] CHLOE_FOUNDRY = {
+            new FloorStock(singles(COPPER_LANCE),
+                    singles(PRESS_MAUL, RELAY_BLADES, CORE_HAMMER, DESECRATED_GREATSWORD, VOID_FANGS), 2),
+            new FloorStock(singles(PRESS_MAUL, RELAY_BLADES),
+                    singles(COPPER_LANCE, CORE_HAMMER, RESONANCE_SWORD, ABYSS_BLADE), 2)
+    };
+    private static final FloorStock[] LUKE_FOUNDRY = {
+            new FloorStock(List.of(new StockRule(POTION_GREATER, 4, 5), new StockRule(POTION_LARGE, 3, 5),
+                    new StockRule(ELIXIR_VITAL, 2, 3), new StockRule(ELIXIR_RESONANCE, 2, 3),
+                    new StockRule(POTION_PURITY, 1, 2)),
+                    ranged(2, 4, POTION_FURY, POTION_FORTITUDE, POTION_AGILITY, POTION_REFLEX, POTION_REGENERATION,
+                            ELIXIR_ABYSS), 4),
+            new FloorStock(List.of(new StockRule(POTION_GREATER, 4, 5), new StockRule(POTION_LARGE, 4, 5),
+                    new StockRule(ELIXIR_VITAL, 2, 4), new StockRule(ELIXIR_RESONANCE, 2, 3),
+                    new StockRule(ELIXIR_ABYSS, 1, 2), new StockRule(POTION_PURITY, 1, 2)),
+                    ranged(2, 4, POTION_FURY, POTION_FORTITUDE, POTION_AGILITY, POTION_REFLEX, POTION_REGENERATION), 4)
+    };
+    private static final FloorStock[] CHRYS_FOUNDRY = {
+            new FloorStock(singles(PISTON_GREAVES), singles(SLAG_ARMOR, CRYSTAL_HEART, ABYSS_HEART, PURITY_RING), 2),
+            new FloorStock(singles(RELAY_AMULET, PISTON_GREAVES), singles(SLAG_ARMOR, CRYSTAL_HEART, ABYSS_HEART), 2)
+    };
+
     /** Andares 1 a 5: cura e atributos básicos → atributos → avançadas → elixires especiais → preparação para o chefe. */
     private static final FloorStock[] LUKE = {
             FloorStock.of(List.of(SMALL_HEAL, new StockRule(POTION_FURY, 2, 3),
@@ -116,7 +145,7 @@ public final class ShopConfig {
     }
 
     /**
-     * Regras de estoque do mercador no andar (1 a 20; fora do intervalo vale o mais próximo).
+     * Regras de estoque do mercador no andar (1 a 30; fora do intervalo vale o mais próximo).
      * A Chrys vende acessórios (as modificações de Ressonância ficam na configuração da Tecelagem).
      */
     public static FloorStock stockFor(MerchantId merchant, int floor) {
@@ -126,6 +155,14 @@ public final class ShopConfig {
                 case CHLOE -> CHLOE[f - 1];
                 case LUKE -> LUKE[f - 1];
                 case CHRYS -> CHRYS[f - 1];
+            };
+        }
+        if (f >= FOUNDRY_FLOOR) {
+            int band = f <= 25 ? 0 : 1;
+            return switch (merchant) {
+                case CHLOE -> CHLOE_FOUNDRY[band];
+                case LUKE -> LUKE_FOUNDRY[band];
+                case CHRYS -> CHRYS_FOUNDRY[band];
             };
         }
         int band = cavernBand(f);

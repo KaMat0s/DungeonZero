@@ -41,10 +41,10 @@ public class MenuScreen {
             "",
             "Arte:",
             "Menu, Santuário, mercadores e dragão: imagens oficiais do projeto",
-            "Herói, inimigos, itens e masmorras: pixel art feita em código",
+            "Herói, itens e masmorras: pixel art feita em código; Fundição: imagens oficiais do projeto",
             "",
-            "Sons:",
-            "Sintetizados pelo próprio jogo (sem arquivos de áudio)",
+            "Sons e música:",
+            "Compostos e sintetizados pelo próprio jogo (sem arquivos de áudio)",
             "",
             "Tecnologia:",
             "Java 17 · Swing · Graphics2D · Maven",
@@ -99,10 +99,21 @@ public class MenuScreen {
                 centered(g, "A partida em andamento será perdida.", 286, Palette.UI_TEXT_MUTED);
                 renderList(g, menu);
             }
+            case SELECT_MODE -> {
+                overlay(g);
+                g.setFont(HEADER);
+                centered(g, "Escolha o modo da expedição", 214, Palette.UI_TEXT_GOLD);
+                g.setFont(SMALL);
+                centered(g, "Expedição: checkpoints nos andares 1, 6, 11, 16, 21 e 26 — retome depois de uma derrota.",
+                        246, Palette.UI_TEXT_MUTED);
+                centered(g, "Clássica: morte permanente. As duas salvam ao fechar o jogo; estatísticas separadas.",
+                        266, Palette.UI_TEXT_MUTED);
+                renderList(g, menu);
+            }
             case HOW_TO_PLAY -> howToPlay.render(g, config);
             case STATISTICS -> {
                 overlay(g);
-                renderStatistics(g, menu.getRecords());
+                renderStatistics(g, menu.getRecords(), menu.getClassicRecords(), menu.getLegacyLine());
             }
             case CREDITS -> {
                 overlay(g);
@@ -115,35 +126,49 @@ public class MenuScreen {
         }
     }
 
-    private void renderStatistics(Graphics2D g, RunRecords r) {
+    private static String[] column(RunRecords r) {
+        String fastest = r.getFastestVictorySeconds() > 0 ? RunRecords.formatDuration(r.getFastestVictorySeconds())
+                : "—";
+        String deepest = r.getDeepestFloor() > 0 ? r.getDeepestFloor() + "/" + GameConfig.FINAL_FLOOR : "—";
+        return new String[]{String.valueOf(r.getRuns()), String.valueOf(r.getVictories()),
+                r.getCleanVictories() + " / " + r.getCheckpointVictories(), String.valueOf(r.getCheckpointResumes()),
+                String.valueOf(r.getDeaths()), String.valueOf(r.getAbandoned()), deepest,
+                String.valueOf(r.getEnemiesDefeated()), String.valueOf(r.getGoldCollected()),
+                RunRecords.formatDuration(r.getPlaySeconds()), fastest};
+    }
+
+    /** Expedição e Expedição Clássica lado a lado (estatísticas separadas por modo) e o Legado do Zero. */
+    private void renderStatistics(Graphics2D g, RunRecords r, RunRecords classic, String legacy) {
         Rectangle p = MenuLayout.INFO_PANEL;
         HUD.drawPanel(g, p.x, p.y, p.width, p.height);
         g.setFont(HEADER);
-        centered(g, "ESTATÍSTICAS", p.y + 50, Palette.UI_TEXT_GOLD);
-        String fastest = r.getFastestVictorySeconds() > 0 ? RunRecords.formatDuration(r.getFastestVictorySeconds())
-                : "—";
-        String deepest = r.getDeepestFloor() > 0 ? r.getDeepestFloor() + " de " + GameConfig.FINAL_FLOOR : "—";
-        String[][] rows = {
-                {"Partidas", String.valueOf(r.getRuns())},
-                {"Vitórias", String.valueOf(r.getVictories())},
-                {"Derrotas", String.valueOf(r.getDeaths())},
-                {"Abandonadas", String.valueOf(r.getAbandoned())},
-                {"Andar mais profundo", deepest},
-                {"Inimigos derrotados", String.valueOf(r.getEnemiesDefeated())},
-                {"Ouro coletado", String.valueOf(r.getGoldCollected())},
-                {"Tempo de jogo", RunRecords.formatDuration(r.getPlaySeconds())},
-                {"Vitória mais rápida", fastest},
-        };
-        int y = p.y + 104;
-        for (String[] row : rows) {
-            g.setFont(ITEM);
-            HUD.shadowText(g, row[0], p.x + 50, y, Palette.UI_TEXT);
+        centered(g, "ESTATÍSTICAS", p.y + 46, Palette.UI_TEXT_GOLD);
+        String[] labels = {"Partidas", "Vitórias", "Limpas / com retomada", "Retomadas de checkpoint", "Derrotas",
+                "Abandonadas", "Andar mais profundo", "Inimigos derrotados", "Ouro coletado", "Tempo de jogo",
+                "Vitória mais rápida"};
+        String[] a = column(r);
+        String[] b = column(classic);
+        int colA = p.x + p.width - 200;
+        int colB = p.x + p.width - 60;
+        g.setFont(SMALL);
+        FontMetrics hm = g.getFontMetrics();
+        HUD.shadowText(g, "Expedição", colA - hm.stringWidth("Expedição"), p.y + 80, Palette.UI_TEXT_MUTED);
+        HUD.shadowText(g, "Clássica", colB - hm.stringWidth("Clássica"), p.y + 80, Palette.UI_TEXT_MUTED);
+        int y = p.y + 108;
+        for (int i = 0; i < labels.length; i++) {
+            g.setFont(SMALL);
+            HUD.shadowText(g, labels[i], p.x + 40, y, Palette.UI_TEXT);
             FontMetrics fm = g.getFontMetrics();
-            HUD.shadowText(g, row[1], p.x + p.width - 50 - fm.stringWidth(row[1]), y, Palette.UI_TEXT_GOLD);
-            y += 36;
+            HUD.shadowText(g, a[i], colA - fm.stringWidth(a[i]), y, Palette.UI_TEXT_GOLD);
+            String cb = i == 3 ? "—" : b[i];
+            HUD.shadowText(g, cb, colB - fm.stringWidth(cb), y, Palette.UI_TEXT_GOLD);
+            y += 26;
         }
         g.setFont(SMALL);
-        String note = r.getRuns() == 0 ? "Nenhuma partida terminada ainda."
+        if (legacy != null && !legacy.isEmpty()) {
+            centered(g, legacy, p.y + p.height - 62, Palette.AI_EYE);
+        }
+        String note = r.getRuns() + classic.getRuns() == 0 ? "Nenhuma partida terminada ainda."
                 : "Contam partidas vencidas, perdidas ou abandonadas.";
         centered(g, note, p.y + p.height - 40, Palette.UI_TEXT_MUTED);
         centered(g, "[ESC] / [ENTER]  Voltar", p.y + p.height - 18, Palette.UI_TEXT_MUTED);
@@ -205,6 +230,7 @@ public class MenuScreen {
                 case 3 -> value(g, i, menu.getUiScale() + "%", selected);
                 case 4 -> value(g, i, menu.isReduceShake() ? "Reduzido" : "Normal", selected);
                 case 5 -> value(g, i, menu.isFullscreen() ? "Ligada" : "Janela", selected);
+                case 6 -> value(g, i, menu.isReduceFlashes() ? "Reduzidos" : "Normais", selected);
                 default -> {
                     // "Como jogar" e "Voltar": só o rótulo.
                 }

@@ -242,7 +242,7 @@ class AIIntegrationTest {
         assertTrue(manager.getSound().getRequested() >= 1, "Mudança de fase com retorno sonoro");
         keeper.takeDamage(keeper.getMaxHp() * 2);
         manager.update(DT);
-        assertTrue(manager.getState() != GameState.VICTORY, "o Guardião abre o caminho; a campanha segue até o 20");
+        assertTrue(manager.getState() != GameState.VICTORY, "o Guardião abre o caminho; a campanha segue até o 30");
         assertFalse(boss.getItems().isEmpty(), "recompensa garantida do chefe");
         for (int i = 5; i < 20; i++) {
             manager.advanceFloor();
@@ -259,7 +259,27 @@ class AIIntegrationTest {
         for (int i = 0; i < 120 && manager.getState() != GameState.VICTORY; i++) {
             manager.update(DT);
         }
-        assertEquals(GameState.VICTORY, manager.getState());
+        assertTrue(manager.getState() != GameState.VICTORY, "Malakar não encerra mais a campanha");
+        assertTrue(manager.getFloor().hasExit(), "depois de Malakar, a escada leva ao andar 21");
+        // 1.2: a vitória final vem de Axioma, no andar 30.
+        for (int i = 20; i < 30; i++) {
+            manager.advanceFloor();
+        }
+        manager.forceState(GameState.PLAYING);
+        assertEquals(30, manager.getFloorNumber());
+        assertFalse(manager.getFloor().hasExit(), "o andar 30 não tem escada: termina em Axioma");
+        Room core = manager.getFloor().getBossRoom();
+        dungeonzero.entities.Enemy axioma = core.getEnemies().get(0);
+        assertTrue(axioma instanceof dungeonzero.entities.foundry.Axioma);
+        Point s3 = core.getSpawnTile();
+        Player at3 = Player.atTile(s3.x, s3.y);
+        manager.placePlayer(core, at3.getX(), at3.getY());
+        run(1);
+        axioma.takeDamage(axioma.getMaxHp() * 2);
+        for (int i = 0; i < 120 && manager.getState() != GameState.VICTORY; i++) {
+            manager.update(DT);
+        }
+        assertEquals(GameState.VICTORY, manager.getState(), "derrotar Axioma encerra a campanha com vitória");
         assertFalse(manager.getAI().buildReport().isEmpty());
         input.keyPressed(KeyEvent.VK_ENTER);
         manager.update(DT);

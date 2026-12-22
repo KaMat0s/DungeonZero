@@ -1,3 +1,68 @@
+# Desempenho — 1.2.0 (Fundição das Frequências)
+
+**Medido, não estimado.** Ambiente: contêiner Linux x86-64, 2 vCPUs, OpenJDK 21, renderização por software numa
+imagem fora da tela (sem janela). **O Windows não foi medido**, nem FPS numa janela real: os números dizem quanto
+dos 16,7 ms de um quadro a 60 FPS o jogo usa aqui, **não garantem 60 FPS**.
+
+**Método:** `BalanceBot` (perfil "raridade elevada", reação de 90%) joga a campanha inteira; nos andares indicados
+cada quadro é desenhado (`GamePanel.renderFrame`) e cronometrado junto com a lógica (`update` + bot; o bot não
+existe no jogo real). Início de cada andar descartado (aquecimento). Um processo por vez.
+
+### Problemas que a medição encontrou (e foram corrigidos)
+
+1. **Falta de memória** com `-Xmx512m` na luta do Axioma: o cache de luz guardava uma imagem nova a cada quadro para
+   ondas de choque que crescem (raio em passos de 2 px, até 512 imagens grandes). Agora o cache tem teto de 24 MB
+   e raios em passos de 8 px acima de 64 px (teste LC01).
+2. **A camada de luz era ~75% do custo de desenhar a sala** (medido por etapa: 6,3–6,9 ms de 8,3–8,5 ms). Os
+   "furos" de luz passavam pela composição genérica do Java2D (`DstOut`). Agora o alfa da escuridão é calculado
+   direto nos pixels; o resultado é o mesmo (LC02: ≥ 95% dos pixels a ±1/255, máximo 8/255). Custo da luz na sala de
+   entrada: 6,3 → 4,4 ms (andar 14) e 6,9 → 4,7 ms (andar 28).
+
+### Custo por quadro depois das correções
+
+Semente 1003 (o bot morreu no 30):
+
+| Andar | Quadros | Média | p95 | p99 | Máximo | Inimigos vivos (máx.) |
+|---|---|---|---|---|---|---|
+| 9 (Cavernas) | 2 888 | 6,77 ms | 8,73 | 9,61 | 55,3 ms | 6 |
+| 14 (Cavernas) | 3 045 | 6,71 ms | 8,71 | 9,63 | 68,1 ms | 5 |
+| 22 | 3 974 | 7,66 ms | 10,51 | 11,93 | 54,8 ms | 10 |
+| 25 (Varkos) | 4 549 | 7,32 ms | 9,93 | 10,90 | 52,6 ms | 11 |
+| 28 | 7 958 | 7,28 ms | 10,33 | 12,08 | 64,1 ms | 14 |
+| 30 (Axioma) | 10 261 | 8,03 ms | 11,18 | 15,00 | 86,2 ms | 9 |
+
+Semente 1005 (vitória):
+
+| Andar | Quadros | Média | p95 | p99 | Máximo | Inimigos vivos (máx.) |
+|---|---|---|---|---|---|---|
+| 22 | 4 002 | 7,16 ms | 10,35 | 11,64 | 65,6 ms | 10 |
+| 25 (Varkos) | 5 544 | 8,72 ms | 10,90 | 12,27 | 75,8 ms | 7 |
+| 28 | 17 831 | 8,15 ms | 11,17 | 12,95 | 84,4 ms | 9 |
+| 30 (Axioma) | 10 286 | 8,78 ms | 12,39 | 16,12 | 85,6 ms | 11 |
+
+Antes das correções (semente 1003, mesmo ambiente): andar 22 média 12,37 ms / p99 21,08; andar 30 média 13,72 ms /
+p99 37,27 ms.
+
+**Leitura:** a Fundição custa ~1 ms a mais por quadro que as Cavernas (mais inimigos e luzes). No Axioma, 99% dos
+quadros ficam abaixo de 15–16 ms; há picos isolados de 50–86 ms (menos de 1% dos quadros: coleta de lixo, JIT ou o
+contêiner; causa não isolada).
+
+### Memória
+
+- Imagens carregadas na abertura: ~168 MB de heap (medido; a 1.1.0 tinha 64 MB de PNGs decodificados, a 1.2.0 tem
+  136 MB — as folhas de animação de Varkos e Axioma somam 51 MB).
+- Durante as partidas acima (heap padrão): pico de 463–485 MB ocupados antes da coleta; 278–285 MB depois da coleta
+  no fim. O jogo não define `-Xmx`; a JVM usa por padrão 1/4 da memória do computador.
+- Com `-Xmx512m`, depois da correção do cache, o bot chegou ao andar 30 sem falta de memória, mas com o heap no
+  limite (pico de 511 MB) e quadros mais lentos; computadores com 2 GB de RAM ou menos não foram testados.
+
+### Outros números
+
+- Síntese da música: 0,5–1% do tempo real (teste MU08), numa única thread de áudio.
+- Teste de fumaça do JAR numa tela virtual (Xvfb, 1920×1080): `SMOKE TEST: OK`, laço a 60 FPS no menu (437 quadros).
+
+---
+
 # Relatório de desempenho — IA adaptativa (0.4.0), Santuário (0.6.0/0.6.1) e Cavernas (1.0.0)
 
 Os números abaixo foram **medidos**, não estimados.

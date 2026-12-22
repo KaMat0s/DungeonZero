@@ -58,6 +58,16 @@ public class GoblinArcher extends Enemy {
     }
 
     /** Troca de posição logo depois de cada disparo (Corrupted Goblin, Void Caster). */
+    /** Dispara um arpão preso por corrente (Arpoador de Cobre). */
+    public boolean firesHarpoon() {
+        return false;
+    }
+
+    /** Dispara elos de corrente (Tecelão de Correntes; só aparência). */
+    public boolean firesChain() {
+        return false;
+    }
+
     public boolean repositionsAfterShot() {
         return false;
     }

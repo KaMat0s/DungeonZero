@@ -35,6 +35,16 @@ public final class ItemCatalog {
     public static final String VOID_FANGS = "void_fangs";
     public static final String DESECRATED_GREATSWORD = "desecrated_greatsword";
     public static final String CORE_HAMMER = "core_hammer";
+    // ---------- Fundição das Frequências (andar 21+) ----------
+    public static final String PRESS_MAUL = "press_maul";
+    public static final String RELAY_BLADES = "relay_blades";
+    public static final String COPPER_LANCE = "copper_lance";
+    public static final String SLAG_ARMOR = "slag_armor";
+    public static final String RELAY_AMULET = "relay_amulet";
+    public static final String PISTON_GREAVES = "piston_greaves";
+    /** Equipamentos da Fundição (21+), em ordem. */
+    public static final List<String> FOUNDRY_EQUIPMENT = List.of(PRESS_MAUL, RELAY_BLADES, COPPER_LANCE, SLAG_ARMOR,
+            RELAY_AMULET, PISTON_GREAVES);
     // ---------- Armaduras ----------
     public static final String ADVENTURER_CLOTHES = "adventurer_clothes";
     public static final String LEATHER_ARMOR = "leather_armor";
@@ -76,6 +86,8 @@ public final class ItemCatalog {
     private static final Set<String> SHOP_EXCLUSIVE = Set.of(RESONANCE_SWORD);
 
     private static final Map<String, Supplier<Item>> FACTORIES = new LinkedHashMap<>();
+    /** Itens bloqueados pelo Legado do Zero na expedição atual (fora das recompensas e das lojas). */
+    private static volatile Set<String> legacyLocked = Set.of();
     /** Andar mínimo para o item aparecer em baús, inimigos e lojas (padrão 1). */
     private static final Map<String, Integer> MIN_FLOOR = new LinkedHashMap<>();
 
@@ -119,6 +131,25 @@ public final class ItemCatalog {
                 Rarity.EPIC, 340, 32, WeaponCategory.GREATSWORD, 0.74, 58, 11);
         cavernWeapon(CORE_HAMMER, "Martelo do Núcleo", "Um bloco de cristal violeta que pulsa a cada impacto.",
                 Rarity.LEGENDARY, 420, 40, WeaponCategory.HAMMER, 1.05, 46, 14);
+
+        foundryWeapon(PRESS_MAUL, "Malho de Prensa", "Cabeça de pistão em cabo de ferro. A postura cede e o chão treme.",
+                Rarity.EPIC, 400, 44, WeaponCategory.HAMMER, 1.05, 46, WeaponEffect.AFTERSHOCK);
+        foundryWeapon(RELAY_BLADES, "Lâminas de Relé", "Duas lâminas de bronze que zumbem perto dos relés.",
+                Rarity.EPIC, 380, 27, WeaponCategory.DUAL_BLADES, 0.19, 34, WeaponEffect.RELAY_CHARGE);
+        foundryWeapon(COPPER_LANCE, "Lança de Cobre", "Ponta de cobre enrolada em fio. Conduz através do metal.",
+                Rarity.EPIC, 390, 34, WeaponCategory.SPEAR, 0.62, 92, WeaponEffect.CONDUCTOR);
+        FACTORIES.put(SLAG_ARMOR, () -> new Armor(SLAG_ARMOR, "Armadura de Escória",
+                "Escória fundida sobre couro. Metade do dano de calor; correntes soltam mais cedo; sobrecargas "
+                        + "instáveis duram metade.", Rarity.LEGENDARY, 420, 24, ArmorClass.MEDIUM));
+        MIN_FLOOR.put(SLAG_ARMOR, 21);
+        FACTORIES.put(RELAY_AMULET, () -> new Accessory(RELAY_AMULET, "Amuleto do Relé",
+                "Uma bobina de cobre ao pescoço. Os relés aceitam qualquer frequência ativa e recarregam 30% mais rápido.",
+                Rarity.EPIC, 340, 0, 2, 10, ResonanceBonus.NONE));
+        MIN_FLOOR.put(RELAY_AMULET, 21);
+        FACTORIES.put(PISTON_GREAVES, () -> new Accessory(PISTON_GREAVES, "Grevas de Pistão",
+                "Molas de bronze nos tornozelos: passos largos e esquivas mais curtas de recarga.", Rarity.EPIC, 330,
+                0, 1, 0, ResonanceBonus.NONE, Map.of(Attribute.MOVE_SPEED, 14.0, Attribute.DODGE_RECOVERY, -0.15)));
+        MIN_FLOOR.put(PISTON_GREAVES, 21);
 
         FACTORIES.put(ADVENTURER_CLOTHES, () -> new Armor(ADVENTURER_CLOTHES, "Roupa de aventureiro",
                 "Tecido grosso e uma capa vermelha. Nada além disso.", Rarity.COMMON, 10, 0, ArmorClass.LIGHT));
@@ -186,6 +217,13 @@ public final class ItemCatalog {
         buff(POTION_PURITY, "Poção de Purificação", "Clara como água de nascente. Os cristais recuam do seu sangue.",
                 Rarity.UNCOMMON, 60, 0xBFF4FF, BuffType.PURITY, 20);
         MIN_FLOOR.put(POTION_PURITY, 6);
+    }
+
+    private static void foundryWeapon(String id, String name, String description, Rarity rarity, int price,
+                                      int attack, WeaponCategory category, double cooldown, int reach,
+                                      WeaponEffect effect) {
+        weapon(id, name, description, rarity, price, attack, category, cooldown, reach, effect);
+        MIN_FLOOR.put(id, 21);
     }
 
     private static void cavernWeapon(String id, String name, String description, Rarity rarity, int price,
@@ -266,11 +304,24 @@ public final class ItemCatalog {
         for (String id : FACTORIES.keySet()) {
             Item item = create(id);
             if (item instanceof Equipment && item.getRarity() == rarity && !SHOP_EXCLUSIVE.contains(id)
-                    && minFloor(id) <= floor) {
+                    && minFloor(id) <= floor && !legacyLocked.contains(id)) {
                 out.add(id);
             }
         }
         return out;
+    }
+
+    /** Define os itens bloqueados pelo Legado do Zero para a expedição que começa ou é carregada. */
+    public static void setLegacyLocked(Set<String> ids) {
+        legacyLocked = ids == null ? Set.of() : Set.copyOf(ids);
+    }
+
+    public static boolean isLegacyLocked(String id) {
+        return legacyLocked.contains(id);
+    }
+
+    public static Set<String> getLegacyLocked() {
+        return legacyLocked;
     }
 
     /** Andar mínimo em que o item aparece (1 para os itens das Criptas). */

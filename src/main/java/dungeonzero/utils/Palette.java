@@ -50,6 +50,10 @@ public final class Palette {
     public static final Color SANCTUARY_DARKNESS = new Color(8, 5, 14, 60);
     /** Cavernas: escuridão violeta um pouco mais aberta (o cristal ilumina). */
     public static final Color CAVERN_DARKNESS = new Color(14, 6, 22, 158);
+    /** Fundição: escuro quente (basalto e ferro), as fornalhas e o metal fundido iluminam. */
+    public static final Color FOUNDRY_DARKNESS = new Color(16, 9, 6, 150);
+    public static final Color FOUNDRY_GOLD = new Color(255, 176, 70);
+    public static final Color FOUNDRY_TEAL = new Color(90, 220, 205);
     public static final Color TORCH_GLOW = new Color(255, 140, 50, 40);
     public static final Color ENTITY_SHADOW = new Color(0, 0, 0, 90);
     public static final Color ENEMY_HP_FILL = new Color(200, 48, 60);

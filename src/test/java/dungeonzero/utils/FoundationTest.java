@@ -28,14 +28,14 @@ class FoundationTest {
     private static final double[] DOC_POWER = {1.00, 1.20, 1.45, 1.75, 1.75, 2.10, 2.45, 2.85, 3.30};
 
     @Test
-    @DisplayName("F01 — balance.properties carrega 20 andares e a campanha vai até o andar 20")
+    @DisplayName("F01 — balance.properties carrega 30 andares e a campanha vai até o andar 30")
     void loads() {
         Balance b = Balance.get();
-        assertEquals(20, b.getMaxFloors());
-        assertEquals(20, b.getFloors().size());
-        assertEquals(20, b.getCampaignFloors());
+        assertEquals(30, b.getMaxFloors());
+        assertEquals(30, b.getFloors().size());
+        assertEquals(30, b.getCampaignFloors());
         assertEquals(b.getCampaignFloors(), GameConfig.FINAL_FLOOR);
-        assertEquals(20, GameConfig.FLOOR_NAMES.length);
+        assertEquals(30, GameConfig.FLOOR_NAMES.length);
     }
 
     @Test
@@ -45,7 +45,7 @@ class FoundationTest {
         for (int f = 1; f <= DOC_POWER.length; f++) {
             assertEquals(DOC_POWER[f - 1], scaler.expectedPower(f), 1e-9, "andar " + f);
         }
-        for (int f = 2; f <= 20; f++) {
+        for (int f = 2; f <= 30; f++) {
             assertTrue(scaler.expectedPower(f) >= scaler.expectedPower(f - 1), "poder caiu no andar " + f);
             Difficulty prev = scaler.difficultyFor(f - 1);
             Difficulty cur = scaler.difficultyFor(f);
@@ -73,11 +73,11 @@ class FoundationTest {
             assertEquals(row.enemiesMin() + 1, row.enemiesMax());
             assertEquals(0, row.eliteChance(), 1e-9);
         }
-        assertThrows(IllegalArgumentException.class, () -> levels.difficultyFor(21)); // além do último andar previsto
+        assertThrows(IllegalArgumentException.class, () -> levels.difficultyFor(31)); // além do último andar previsto
     }
 
     @Test
-    @DisplayName("F04 — Biomas: 1–5 Criptas do Esquecimento, 6–20 Cavernas da Corrupção")
+    @DisplayName("F04 — Biomas: 1–5 Criptas, 6–20 Cavernas, 21–30 Fundição das Frequências")
     void biomes() {
         for (int f = 1; f <= 5; f++) {
             assertEquals(Biome.CRYPTS, Biome.of(f));
@@ -86,12 +86,15 @@ class FoundationTest {
             assertEquals(Biome.CAVERNS, Biome.of(f));
         }
         assertThrows(IllegalArgumentException.class, () -> Biome.of(0));
-        assertThrows(IllegalArgumentException.class, () -> Biome.of(21));
+        for (int f = 21; f <= 30; f++) {
+            assertEquals(Biome.FOUNDRY, Biome.of(f));
+        }
+        assertThrows(IllegalArgumentException.class, () -> Biome.of(31));
         assertEquals("Cavernas da Corrupção", Biome.CAVERNS.getDisplayName());
     }
 
     @Test
-    @DisplayName("F05 — Chefes: minibosses em 5/15/25, principais nas dezenas; designação dos andares 5–20")
+    @DisplayName("F05 — Chefes: minibosses em 5/15/25, principais nas dezenas; designação dos andares 5–30")
     void bosses() {
         assertEquals(BossSchedule.Rank.MINIBOSS, BossSchedule.rankOf(5).orElseThrow());
         assertEquals(BossSchedule.Rank.MAIN, BossSchedule.rankOf(10).orElseThrow());
@@ -109,10 +112,15 @@ class FoundationTest {
         assertTrue(BossSchedule.Boss.DUNGEON_KEEPER.isImplemented());
         assertTrue(BossSchedule.Boss.MALAKAR.isImplemented());
         assertFalse(BossSchedule.Boss.RUNE_DEVOURER.isImplemented(), "chefes de biomas futuros não aparecem prontos");
-        assertTrue(BossSchedule.bossFor(25).isEmpty());
+        // 1.2: Varkos (25, miniboss) e Axioma (30, principal) fecham a Fundição.
+        assertEquals(BossSchedule.Boss.VARKOS, BossSchedule.bossFor(25).orElseThrow());
+        assertEquals(BossSchedule.Rank.MINIBOSS, BossSchedule.Boss.VARKOS.getRank());
+        assertTrue(BossSchedule.Boss.VARKOS.isImplemented());
         assertEquals(BossSchedule.Rank.MAIN, BossSchedule.Boss.MALAKAR.getRank());
         assertEquals(BossSchedule.Rank.MINIBOSS, BossSchedule.Boss.FUNGAL_KEEPER.getRank());
-        assertTrue(BossSchedule.bossFor(30).isEmpty(), "Tecelão e Devorador estão reservados, sem andar");
+        assertEquals(BossSchedule.Boss.AXIOMA, BossSchedule.bossFor(30).orElseThrow());
+        assertEquals(BossSchedule.Rank.MAIN, BossSchedule.Boss.AXIOMA.getRank());
+        assertEquals(0, BossSchedule.Boss.CORRUPTION_WEAVER.getFloor(), "Tecelão e Devorador seguem reservados, sem andar");
     }
 
     @Test
@@ -177,7 +185,7 @@ class FoundationTest {
         badRange.setProperty("floor.2", "1.2;1.2;1.1;0;1.0;1;0.0;5;3");
         assertThrows(IllegalStateException.class, () -> new Balance(badRange));
         Properties badCampaign = (Properties) ok.clone();
-        badCampaign.setProperty("campaign.floors", "21");
+        badCampaign.setProperty("campaign.floors", "31");
         assertThrows(IllegalStateException.class, () -> new Balance(badCampaign));
         Properties badAttr = (Properties) ok.clone();
         badAttr.setProperty("attr.attack", "200;1;120");

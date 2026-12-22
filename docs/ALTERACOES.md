@@ -1,3 +1,115 @@
+# Relatório de alterações — 1.1.0 → 1.2.0 "A Fundição das Frequências"
+
+Resumo por marco. Testes em `docs/TESTES.md`; números do bot em `docs/BALANCEAMENTO.md`; música em
+`docs/MUSICA.md`; guia visual em `docs/GUIA-DE-ARTE.md`; relatório de aceite em `docs/RELATORIO-1.2.0.md`.
+
+## Marco 1 — Fundação
+
+- **30 andares:** Criptas 1–5, Cavernas 6–20, **Fundição das Frequências 21–30**. `Biome` (andares, prefixo de
+  tiles, índice) e `BiomeRoster` (elenco, cenário e companheiros por bioma) deixam um bioma novo de 10 andares
+  entrar sem mexer no gerador. Malakar (20) não encerra mais a campanha: abre a escada para o 21.
+- **Chefes:** Keeper 5, Cavaleiro 10, Mantenedor 15, Malakar 20, **Varkos 25** (miniboss), **Axioma 30** (vitória final).
+- **Checkpoints** (`CheckpointManager`): gravados automaticamente no começo e nos andares 6, 11, 16, 21 e 26, na
+  sala de entrada, antes de qualquer luta, compra ou coleta do andar (depois das recompensas do chefe anterior).
+  Arquivo próprio (`checkpoint.properties`), escrita atômica com soma SHA-256 e cópia de reserva; checkpoint de outra
+  expedição é recusado (id de expedição); arquivo adulterado nunca é carregado (vale a reserva verificada).
+- **Modos:** *Expedição* (com checkpoints) e *Expedição Clássica* (morte permanente). Os dois salvam ao fechar;
+  estatísticas separadas por modo (vitórias limpas, vitórias com retomada e retomadas contadas à parte).
+- **Derrota:** retomar o checkpoint (ENTER), nova expedição (N), estatísticas (S) ou menu (ESC). A retomada restaura
+  exatamente o estado do checkpoint (vida, atributos, nível, XP, inventário, ouro, equipamentos e aprimoramentos,
+  consumíveis, ressonâncias e modificações, mercadores, seed e memória da masmorra); o que foi ganho depois se perde.
+- **Compatibilidade:** salvos da 1.1.0 carregam como Expedição (id `legado-<seed>`).
+
+## Marco 2 — Cenário
+
+- Tileset da Fundição a partir da arte oficial (piso, placas, faixas, grade, runas), parede e topo na paleta da
+  referência, metal fundido contínuo animado; props: fornalhas (2 quadros), engrenagens (4), canos, estandartes,
+  bigorna, carrinho de minério, relés.
+- Salas: fornalhas, prensas, relés, corredor industrial, salão de engrenagens, sala de evento, arena das prensas
+  (Varkos) e arena do núcleo (Axioma). Conectividade verificada com relés e metal fundido sólidos (FG01).
+- **Circuito de Ressonância** (`ResonanceCircuit`, `ResonanceRelay`, `FoundrySystem`): relés com símbolo e cor
+  (triângulo ofensivo, círculo de esquiva, quadrado defensivo) que gastam a frequência ativa:
+  ofensivo → onda e metal enfraquecido; esquiva → máquinas lentas e calor/correntes apagados; defensivo → prensas
+  paradas e guarda dos inimigos próximos aberta. Alternativa sem frequência: **placa de pressão** (1,5 s em cima).
+- **Sobrecarga:** com uma habilidade preparada, o relé dá o dobro do efeito e agenda uma consequência anunciada
+  (calor, máquinas aceleradas ou relés sem resposta).
+- Prensas com aviso de 0,9 s (também esmagam inimigos), dutos de calor, cadência por andar (sincronizadas a partir
+  do 26).
+
+## Marco 3 — Oito inimigos
+
+| Espécie | Função | Mecânica |
+|---|---|---|
+| Vigia de Bronze | defensor | escudo frontal (60% do dano passa), guarda e contra-ataque, protetor preferido de aliados frágeis, aberto depois do golpe pesado |
+| Rastejante de Rebites | perseguidor | trios, investida curta anunciada, recuo e flanco; a reserva de ataques limita quantos golpeiam juntos |
+| Arpoador de Cobre | posicionamento | mira longa (0,8 s); arpão puxa até 72 px **sem atravessar paredes**; errar expõe a postura |
+| Fole de Escória | território | cone anunciado durante toda a preparação, poças de calor que somem em 3,5 s; lados vulneráveis |
+| Sino Rachado | suporte | badalada interrompível (dano extra durante a emissão), reforço que **não acumula**, onda, interferência curta no relé |
+| Prensador de Ferro | pesado | impacto em área que fura metade do bloqueio, janela depois do esmagamento, proteção temporária com recarga longa |
+| Tecelão de Correntes | controle | correntes anunciadas (fecha passagens perto do jogador); só lentidão, solta sozinho em 1,2 s e dá imunidade |
+| Espelho de Mercúrio | adaptativo | observa, reproduz ecos das ações passadas do jogador e fica exposto |
+
+Introdução progressiva (21: Vigia, Rastejantes, Arpoador e Fole; Espelho só depois do 25), combinações por função
+a partir do 26 (Vigia protegendo Sino, Arpoador + Fole, Rastejantes + Prensador). **Elite Temperado** (21+) e
+combinações recusadas (Sino não comanda nem ressoa, Rastejante não comanda, Espelho não fica Frenético).
+Animações das 8 espécies em 3 direções; os 7 clipes especiais das Cavernas que faltavam foram ligados (alerta ao
+avistar, agachar antes da investida, pisão do golem, recuo do goblin, postura de caça do perseguidor).
+
+## Marco 4 — Chefes
+
+- **Varkos, Mestre das Prensas (25):** *Pressão mecânica* (pistão, investida, ondas curtas com janela de
+  recuperação, prensas alternadas) e *Sobrecarga* (sequências, prensas em padrões que nunca cobrem todas, calor,
+  falhas temporárias na armadura). Com o relé defensivo ativo, os padrões não disparam.
+- **Axioma, o Motor de Mil Ecos (30):** *Calibração* (braços em linhas direcionais, ondas, anéis alternando,
+  registro das ações), *Reprodução* (ecos, sequências sinalizadas, prensas combinadas, relés trocando de frequência)
+  e *Colapso das frequências* (anéis danificados, modo ofensivo/defensivo, quadrante aquecido, ondas duplas,
+  exposição final do núcleo). Núcleo exposto por relé usado, placa de pressão, quebra de postura e depois de cada
+  eco — não depende de uma combinação de ressonâncias.
+- Animações de entrada, fase e vulnerabilidade; faixa de apresentação; tela de vitória nova (modo e vitória limpa ou
+  com retomadas).
+
+## Marco 5 — Sistemas exclusivos
+
+- **Ecos de Combate** (`CombatEchoSystem`, compartilhado pelo Espelho e por Axioma): só ações concluídas há ≥ 0,8 s,
+  aviso ≥ 0,7 s, um eco a cada 2,5 s na sala, até 5 áreas, dano de quem reproduz.
+- **Memória da masmorra:** registra uso de relés, sobrecargas e preferência de arma; alimenta o **diretor de
+  encontros** (`EncounterDirector`: uma contrajogada ×1,3 e uma espécie favorável ×1,25, anunciados, gravados com o
+  andar) e o peso dos eventos (0,75–1,5).
+- **Eventos de decisão** (Relé instável, Câmara de troca, Prova de domínio, Tesouro de sobrecarga): um pedestal por
+  opção, condições por extenso, uma escolha por sala, gravados no salvamento.
+- **Legado do Zero:** Malho de Prensa (derrotar Varkos), Amuleto do Relé (derrotar Axioma) e Lâminas de Relé (15
+  relés numa expedição) passam a existir nas recompensas e lojas **das expedições seguintes**; sim/não, sem
+  repetição, à prova de checkpoint.
+- **Equipamentos:** Malho de Prensa (impacto ao quebrar postura), Lâminas de Relé (recarregam relés), Lança de Cobre
+  (+25% contra metal), Armadura de Escória (calor e correntes reduzidos, instabilidade menor), Amuleto do Relé (relé
+  aceita qualquer frequência, recarga −30%), Grevas de Pistão (velocidade e esquiva). Modificações da Chrys:
+  Ruptura Condutora e Colapso Estabilizador.
+- **Mercadores 21–30:** estoque próprio da Chloe, do Luke e da Chrys (faixas 21–25 e 26–30); o dragão-de-komodo
+  continua igual.
+
+## Marco 6 — Audiovisual
+
+- **Música original sintetizada** (`audio/`): trilhas por região (4–6 min, seções variadas), Santuário, menu, chefes
+  (Varkos e Axioma próprios), vitória e derrota; estados adaptativos por camadas e transições suaves. Ver
+  `docs/MUSICA.md`.
+- HUD: estado do circuito, prova/risco de evento e checkpoint só quando há algo; avisos por forma e cor.
+- Opção **Reduzir clarões** (sem clarão branco de dano, piscadas lentas); tela de estatísticas com os dois modos e o
+  Legado do Zero; derrota com painel do checkpoint.
+
+## Marco 7 — Validação
+
+- 561 testes (ver `docs/TESTES.md`), bot em 30 andares com e sem checkpoints, medições de desempenho, versão 1.2.0.
+- **Correções achadas pela validação:** laço infinito no puxão do arpão quando o jogador não avançava (o bot travou;
+  agora há limite de passos), cache de luz sem teto de memória (ondas de choque crescendo criavam uma imagem grande
+  por quadro: falta de memória com 512 MB na luta do Axioma; agora o cache tem teto de 24 MB e raios em passos de
+  8 px acima de 64), Sino que não badalava a mais de 300 px, painéis sobrepostos na tela de derrota, nome longo do
+  andar encostando em "SALAS x/y", cone do Fole de Escória desenhado com os cogumelos das Cavernas (agora escória).
+- **Desempenho:** a camada de luz era ~75% do custo de desenhar a sala; agora é escrita direto nos pixels em vez da
+  composição genérica do Java2D (mesmo resultado visual, LC02) — cerca de 2 ms a menos por quadro (medido; ver
+  `docs/DESEMPENHO.md`).
+
+---
+
 # Relatório de alterações — 1.0.7 → 1.1.0 (estabilidade, balanceamento e refinamento)
 
 Resumo por etapa do documento. Detalhes de testes em `docs/TESTES.md`; números do bot em `docs/BALANCEAMENTO.md`;

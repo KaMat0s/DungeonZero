@@ -85,6 +85,10 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onEnemyDamaged(Enemy enemy, int damage) {
+        Player hitter = player.get();
+        if (ai != null && hitter.getWeapon() != null) {
+            ai.recordWeaponHit(hitter.getWeapon().getWeaponCategory().name()); // preferência de arma (memória)
+        }
         ai.onPlayerAttackLanded(enemy);
         ai.onEnemyDamaged(enemy, damage);
         effects.hitstop(0.03); // peso do impacto (críticos, quebras e chefes pedem mais)
@@ -126,9 +130,12 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
             String title = switch (boss.getName()) {
                 case "Malakar" -> "O Coração Corrompido desperta";
                 case "Cavaleiro Profanado" -> "O juramento foi quebrado";
+                case "Varkos" -> "As prensas despertam";
+                case "Axioma" -> "O Motor de Mil Ecos calibra";
                 default -> "Os esporos se agitam";
             };
             messages.showBanner(boss.getName().toUpperCase(), title, MessageSystem.Tone.AI, 3.6);
+            boss.playClipAnimation("entry"); // chefes com folha própria (Fundição) tocam a entrada
             if (cb.isMainBoss()) {
                 effects.shake(5, 0.6);
                 sound.play(SoundSystem.Sound.KEEPER_PHASE);

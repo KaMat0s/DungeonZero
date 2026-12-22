@@ -11,7 +11,8 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 
 /**
- * Tela de vitória (Guardião derrotado): resumo da partida, Ressonância e o relatório de aprendizado da IA.
+ * Tela de vitória (Axioma derrotado no 30º andar): modo da expedição, vitória limpa ou com retomadas de checkpoint,
+ * resumo da partida, Ressonância e o relatório de aprendizado da IA.
  */
 public class VictoryScreen {
 
@@ -28,11 +29,16 @@ public class VictoryScreen {
         g.setFont(TITLE);
         centered(g, "VITÓRIA", 96, Palette.UI_TEXT_GOLD);
         g.setFont(SUBTITLE);
-        centered(g, "O Guardião da Masmorra caiu. A Ressonância é sua.", 128, Palette.AI_EYE);
+        centered(g, "Axioma silenciou. A Fundição das Frequências se cala.", 128, Palette.AI_EYE);
+        int deaths = view.getExpeditionDeaths();
+        String kind = view.getExpeditionModeName() + " · " + (deaths == 0 ? "vitória limpa (sem retomadas)"
+                : "vitória com " + deaths + (deaths == 1 ? " retomada" : " retomadas") + " de checkpoint");
+        g.setFont(HEADER);
+        centered(g, kind, 146, deaths == 0 ? Palette.UI_TEXT_GOLD : Palette.UI_TEXT_MUTED);
 
         CombatStatistics stats = view.getStatistics();
         int lx = 60;
-        int top = 152;
+        int top = 160;
         HUD.drawPanel(g, lx, top, 360, 210);
         g.setFont(HEADER);
         HUD.shadowText(g, "PARTIDA", lx + 20, top + 28, Palette.UI_TEXT_GOLD);

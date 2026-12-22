@@ -95,6 +95,7 @@ public class Room {
         List<Point> enemySpawns = new ArrayList<>();
         List<Point> chestTiles = new ArrayList<>();
         Point fountainTile = null;
+        java.util.Map<Character, List<Point>> markers = new java.util.TreeMap<>();
         for (int r = 0; r < layout.length; r++) {
             if (layout[r].length() != width) {
                 throw new IllegalArgumentException(
@@ -117,13 +118,56 @@ public class Room {
                     }
                     fountainTile = new Point(c, r);
                 }
+                if (Tile.isMarker(symbol)) {
+                    markers.computeIfAbsent(symbol, k -> new ArrayList<>()).add(new Point(c, r));
+                }
                 grid[r][c] = Tile.fromSymbol(symbol);
             }
         }
         if (spawn == null) {
             spawn = new Point(width / 2, layout.length / 2);
         }
-        return new Room(type, grid, spawn, enemySpawns, chestTiles, fountainTile);
+        Room room = new Room(type, grid, spawn, enemySpawns, chestTiles, fountainTile);
+        room.markers = markers;
+        return room;
+    }
+
+    private java.util.Map<Character, List<Point>> markers = java.util.Map.of();
+    private ResonanceCircuit circuit;
+    private String layoutName = "";
+
+    /** Tiles marcados no layout com o símbolo (mecanismos da Fundição); lista vazia se não houver. */
+    public List<Point> getMarkers(char symbol) {
+        return markers.getOrDefault(symbol, List.of());
+    }
+
+    /** Circuito de ressonância da sala (Fundição), ou null. */
+    private DecisionEvent event;
+
+    /** Evento de decisão da sala (Fundição), ou null. */
+    public DecisionEvent getEvent() {
+        return event;
+    }
+
+    public void setEvent(DecisionEvent event) {
+        this.event = event;
+    }
+
+    public ResonanceCircuit getCircuit() {
+        return circuit;
+    }
+
+    public void setCircuit(ResonanceCircuit circuit) {
+        this.circuit = circuit;
+    }
+
+    /** Nome do layout (para relatórios e testes da geração). */
+    public String getLayoutName() {
+        return layoutName;
+    }
+
+    public void setLayoutName(String name) {
+        this.layoutName = name == null ? "" : name;
     }
 
     /**
@@ -173,6 +217,12 @@ public class Room {
             if (chest.getCol() == col && chest.getRow() == row) {
                 return true;
             }
+        }
+        if (circuit != null && circuit.hasRelayAt(col, row)) {
+            return true;
+        }
+        if (event != null && event.optionAt(col, row) >= 0) {
+            return true; // pedestal do evento de decisão
         }
         return fountain != null && fountain.getCol() == col && fountain.getRow() == row;
     }

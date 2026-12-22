@@ -24,6 +24,11 @@ public class DungeonMemory {
     private int rupturesObserved;
     private int collapsesObserved;
     private int veilsObserved;
+    /** Fundição: relés usados e sobrecargas observados. */
+    private int circuitUses;
+    private int overloadsObserved;
+    /** Golpes que acertaram por categoria de arma (preferência de arma do jogador). */
+    private final java.util.Map<String, Integer> weaponHits = new java.util.TreeMap<>();
 
     /**
      * Registra o fim de um combate.
@@ -51,6 +56,69 @@ public class DungeonMemory {
     }
 
     /** Conhecimento acumulado (0 a 1). */
+    public void recordCircuitUse(boolean overload) {
+        circuitUses++;
+        if (overload) {
+            overloadsObserved++;
+        }
+    }
+
+    /** Um golpe do jogador acertou com uma arma da categoria (nome da categoria). */
+    public void recordWeaponHit(String category) {
+        weaponHits.merge(category, 1, Integer::sum);
+    }
+
+    /** Categoria de arma preferida (mais da metade dos acertos, com pelo menos 20 acertos), ou null. */
+    public String weaponPreference() {
+        int total = 0;
+        String best = null;
+        int bestN = 0;
+        for (java.util.Map.Entry<String, Integer> e : weaponHits.entrySet()) {
+            total += e.getValue();
+            if (e.getValue() > bestN) {
+                bestN = e.getValue();
+                best = e.getKey();
+            }
+        }
+        return total >= 20 && bestN * 2 > total ? best : null;
+    }
+
+    /** Habilidades de Ressonância observadas no total. */
+    /**
+     * Pesos dos tipos de evento de decisão (Relé instável, Câmara de troca, Prova de domínio, Tesouro de sobrecarga),
+     * entre 0,75 e 1,5: favorecem o que combina com o estilo observado (quem usa ressonâncias e relés vê mais relés;
+     * quem defende ou esquiva vê mais provas que premiam isso; quem ataca vê mais tesouros). Nunca garante nem
+     * proíbe um tipo; sem observações suficientes, todos valem 1.
+     */
+    public double[] eventBias() {
+        double[] w = {1, 1, 1, 1};
+        PlayerBehaviorProfile p = getProfile();
+        if (getCombatsObserved() < 3 || p == null) {
+            return w;
+        }
+        double conf = Math.min(1, p.confidence());
+        w[0] += Math.min(0.5, (resonanceUses() + circuitUses * 2) / 60.0);
+        w[2] += 0.5 * conf * Math.max(p.defense(), p.evasion());
+        w[3] += 0.4 * conf * p.aggression();
+        w[1] += 0.2 * conf * p.caution();
+        for (int i = 0; i < w.length; i++) {
+            w[i] = Math.max(0.75, Math.min(1.5, w[i]));
+        }
+        return w;
+    }
+
+    public int resonanceUses() {
+        return rupturesObserved + collapsesObserved + veilsObserved;
+    }
+
+    public int getCircuitUses() {
+        return circuitUses;
+    }
+
+    public int getOverloadsObserved() {
+        return overloadsObserved;
+    }
+
     public double knowledge() {
         return Math.min(1.0, combatsObserved / (double) COMBATS_FOR_FULL_KNOWLEDGE);
     }

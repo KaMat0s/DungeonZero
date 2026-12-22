@@ -26,6 +26,17 @@ public class CorruptedGolem extends Enemy {
         useAnimation("golem");
     }
 
+    /** Variantes (Fundição) com tamanho e atributos próprios e o mesmo comportamento. */
+    protected CorruptedGolem(double x, double y, int width, int height, int maxHp, int attack, double speed,
+                             double attackInterval, double windup, double reach) {
+        super(x, y, width, height, maxHp, attack, speed, 300, attackInterval, windup, reach);
+    }
+
+    /** Raio do impacto em área (o Prensador de Ferro alcança mais). */
+    public double slamRadius() {
+        return SLAM_RADIUS;
+    }
+
     public void setPackMates(int mates) {
         packMates = Math.max(0, Math.min(PACK_MAX, mates));
     }

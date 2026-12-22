@@ -36,6 +36,8 @@ public final class AssetManager {
     public static final String SCREEN_RESOLUTION_FOLDER = "ui/screen/";
     /** Inimigos recortados da arte oficial: já na resolução da tela, com variantes espelhada e de dano. */
     public static final String NATIVE_ENEMY_FOLDER = "enemies/";
+    /** Cenário da Fundição: tiles de 32 px e objetos já na resolução da tela (recortados da referência). */
+    public static final String NATIVE_ENVIRONMENT_FOLDER = "environment/foundry/";
 
     private final Map<String, BufferedImage> sprites = new HashMap<>();
     private final Map<String, BufferedImage> unscaled = new HashMap<>();
@@ -94,7 +96,7 @@ public final class AssetManager {
      * @throws IllegalStateException se faltar uma folha ou ela for menor que os clipes declarados
      */
     private void loadAnimationSheets() {
-        for (String name : dungeonzero.animation.AnimationLibrary.CAVERN_SETS) {
+        for (String name : dungeonzero.animation.AnimationLibrary.ALL_SETS) {
             dungeonzero.animation.AnimationSet set = dungeonzero.animation.AnimationLibrary.get(name);
             try {
                 BufferedImage sheet = readPng(dungeonzero.animation.AnimationLibrary.sheetPath(name));
@@ -179,7 +181,7 @@ public final class AssetManager {
                 String path = line.substring(eq + 1);
                 BufferedImage image = readPng("/assets/" + path);
                 unscaled.put(key, image);
-                if (path.startsWith(SCREEN_RESOLUTION_FOLDER)) {
+                if (path.startsWith(SCREEN_RESOLUTION_FOLDER) || path.startsWith(NATIVE_ENVIRONMENT_FOLDER)) {
                     sprites.put(key, image); // arte já na resolução da tela (ex.: menu inicial)
                 } else if (path.startsWith(NATIVE_ENEMY_FOLDER)) {
                     registerEnemyImage(key, image);

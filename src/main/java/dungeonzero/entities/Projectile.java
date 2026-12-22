@@ -18,6 +18,8 @@ public class Projectile extends Entity {
     private boolean alive = true;
     private boolean resolved;
     private boolean crystal;
+    private boolean harpoon;
+    private boolean chain;
 
     /**
      * @param centerX centro inicial
@@ -115,5 +117,25 @@ public class Projectile extends Entity {
 
     public boolean isCrystal() {
         return crystal;
+    }
+
+    /** Arpão do Arpoador de Cobre: preso por corrente ao dono; ao acertar, puxa o jogador (sem atravessar paredes). */
+    public Projectile markHarpoon() {
+        harpoon = true;
+        return this;
+    }
+
+    public boolean isHarpoon() {
+        return harpoon;
+    }
+
+    /** Elo de corrente do Tecelão de Correntes (só aparência). */
+    public Projectile markChain() {
+        chain = true;
+        return this;
+    }
+
+    public boolean isChain() {
+        return chain;
     }
 }

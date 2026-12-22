@@ -26,6 +26,29 @@ public class VoidCaster extends GoblinArcher {
         useAnimation("caster");
     }
 
+    /** Variantes (Fundição) com tamanho e atributos próprios e o mesmo comportamento. */
+    protected VoidCaster(double x, double y, int width, int height, int maxHp, int attack, double speed,
+                         double attackInterval) {
+        super(x, y, width, height, maxHp, attack, speed, 380, attackInterval, 0, 0);
+    }
+
+    /** Raio, aviso, duração e recarga da área conjurada (as variantes mudam). */
+    public double zoneRadius() {
+        return ZONE_RADIUS;
+    }
+
+    public double zoneWarning() {
+        return ZONE_WARNING;
+    }
+
+    public double zoneSeconds() {
+        return ZONE_SECONDS;
+    }
+
+    public double zoneCooldown() {
+        return ZONE_COOLDOWN;
+    }
+
     /** Conjurador frágil: protegido pelos aliados corpo a corpo. */
     @Override
     public boolean isFragileSupport() {

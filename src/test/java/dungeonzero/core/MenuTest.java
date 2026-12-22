@@ -86,6 +86,7 @@ class MenuTest {
     @DisplayName("M02 — \"Novo Jogo\" (ENTER) inicia a partida no andar 1")
     void playStartsGame() {
         tap(KeyEvent.VK_ENTER);
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         assertEquals(GameState.PLAYING, game.getState());
         assertEquals(1, game.getFloorNumber());
         assertTrue(game.getPlayer() != null);
@@ -171,6 +172,7 @@ class MenuTest {
         tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_DOWN);
+        tap(KeyEvent.VK_DOWN); // 1.2: "Reduzir clarões" antes de "Como jogar"
         tap(KeyEvent.VK_ENTER);
         assertEquals(MenuView.Screen.HOW_TO_PLAY, menu().getScreen());
         tap(KeyEvent.VK_ESCAPE);
@@ -178,6 +180,7 @@ class MenuTest {
         tap(KeyEvent.VK_ESCAPE);
         assertEquals(MenuView.Screen.MAIN, menu().getScreen());
         click(TitleLayout.row(0));
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         assertEquals(GameState.PLAYING, game.getState());
         for (int i = 0; i < 30; i++) {
             game.update(1 / 60.0);
@@ -233,7 +236,7 @@ class MenuTest {
         RunRecords r = new OptionsStore(dir.resolve("x.properties")).loadRecords();
         assertEquals(0, r.getRuns());
         assertEquals(0, r.getVictories());
-        assertEquals(5, r.getDeepestFloor());
+        assertEquals(dungeonzero.utils.GameConfig.FINAL_FLOOR, r.getDeepestFloor(), "limitado ao último andar");
         assertEquals(0, r.getPlaySeconds(), 1e-12);
         assertEquals(12, r.getGoldCollected());
     }
@@ -257,6 +260,7 @@ class MenuTest {
     @DisplayName("M10 — Pausa: ESC abre e fecha; Opções e Como jogar voltam à pausa; o mundo fica congelado")
     void pauseMenu() {
         tap(KeyEvent.VK_ENTER);
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         tap(KeyEvent.VK_ESCAPE);
         assertEquals(GameState.PAUSED, game.getState());
         assertEquals(MenuView.Screen.PAUSE, menu().getScreen());
@@ -284,6 +288,7 @@ class MenuTest {
     @DisplayName("M11 — \"Menu principal\" guarda a partida: \"Continuar\" volta; \"Novo Jogo\" pede confirmação")
     void continueAndConfirm() {
         tap(KeyEvent.VK_ENTER);
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         for (int i = 0; i < 30; i++) {
             game.update(1 / 60.0);
         }
@@ -310,15 +315,18 @@ class MenuTest {
         click(TitleLayout.row(0));
         tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_ENTER);
+        assertEquals(MenuView.Screen.SELECT_MODE, menu().getScreen());
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         assertEquals(GameState.PLAYING, game.getState());
         assertNotSame(player, game.getPlayer(), "nova partida");
         assertEquals(1, game.getRecords().getAbandoned(), "a anterior conta como abandonada");
     }
 
     @Test
-    @DisplayName("M12 — Fim de partida: ENTER recomeça, ESC volta ao menu sem \"Continuar\"")
+    @DisplayName("M12 — Fim de partida: ENTER retoma o checkpoint (Expedição), ESC volta ao menu sem \"Continuar\"")
     void endOfRun() {
         tap(KeyEvent.VK_ENTER);
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         game.getPlayer().takeDamage(10_000);
         game.update(1 / 60.0);
         assertEquals(GameState.GAME_OVER, game.getState());
@@ -327,6 +335,7 @@ class MenuTest {
         assertEquals(GameState.MENU, game.getState());
         assertFalse(menu().isContinueAvailable());
         tap(KeyEvent.VK_ENTER);
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         assertEquals(GameState.PLAYING, game.getState());
         game.getPlayer().takeDamage(10_000);
         game.update(1 / 60.0);
@@ -339,6 +348,7 @@ class MenuTest {
     @DisplayName("M15 — Estatísticas acumulam e são gravadas; fechar no meio conta como abandono")
     void recordsPersist() {
         tap(KeyEvent.VK_ENTER);
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         game.getPlayer().takeDamage(10_000);
         game.update(1 / 60.0);
         tap(KeyEvent.VK_ENTER);
@@ -402,6 +412,9 @@ class MenuTest {
             tap(KeyEvent.VK_ESCAPE);
         }
         click(TitleLayout.row(0));
+        assertEquals(MenuView.Screen.SELECT_MODE, menu().getScreen());
+        assertDoesNotThrow(panel::renderFrame);
+        tap(KeyEvent.VK_ENTER); // modo: Expedição
         assertEquals(GameState.PLAYING, game.getState());
         tap(KeyEvent.VK_ESCAPE);
         assertDoesNotThrow(panel::renderFrame);

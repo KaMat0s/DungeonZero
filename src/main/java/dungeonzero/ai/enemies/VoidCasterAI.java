@@ -10,13 +10,15 @@ import dungeonzero.dungeon.Hazard;
 import dungeonzero.entities.Player;
 import dungeonzero.entities.caverns.VoidCaster;
 
+import java.awt.geom.Point2D;
+
 /**
  * Void Caster — controle de espaço. Mantém distância e dispara estilhaços de cristal como o arqueiro (mesma mira
  * com previsão limitada) e, a cada {@link VoidCaster#ZONE_COOLDOWN} s, conjura uma área do vazio onde o jogador
  * está: o círculo aparece no chão {@link VoidCaster#ZONE_WARNING} s antes de ferir. Contra quem fica parado ou
  * bloqueando, a área é mais provável; depois de conjurar, troca de posição.
  */
-public final class VoidCasterAI extends GoblinArcherAI {
+public class VoidCasterAI extends GoblinArcherAI {
 
     public static final double CAST_SECONDS = 0.55;
     /** Recarga da área quando o jogador permanece numa mesma região (40% mais rápida). */
@@ -78,7 +80,7 @@ public final class VoidCasterAI extends GoblinArcherAI {
         caster.faceToward(w.player().getCenterX(), w.player().getCenterY());
         caster.resetAttackCooldown();
         caster.playSpecialAnimation();
-        zoneCooldown = VoidCaster.ZONE_COOLDOWN;
+        zoneCooldown = caster.zoneCooldown();
         ctl.setState(AIState.WINDUP);
         ctl.setStrikeStrategy(s);
         return true;
@@ -113,8 +115,8 @@ public final class VoidCasterAI extends GoblinArcherAI {
             zy = campY;
             campDenials++;
         }
-        w.room().getHazards().add(Hazard.voidZone(zx, zy, VoidCaster.ZONE_RADIUS,
-                VoidCaster.ZONE_WARNING, VoidCaster.ZONE_SECONDS, damage));
+        Point2D.Double spot = zoneTarget(w, zx, zy);
+        w.room().getHazards().add(zoneHazard(caster, spot.x, spot.y, damage));
         zones++;
         casting = false;
         ctl.enterRecovery(Strategy.VOID_ZONE, w);
@@ -132,5 +134,15 @@ public final class VoidCasterAI extends GoblinArcherAI {
 
     public int getZones() {
         return zones;
+    }
+
+    /** Área conjurada (Tecelão de Correntes troca por correntes). */
+    protected Hazard zoneHazard(VoidCaster caster, double x, double y, int damage) {
+        return Hazard.voidZone(x, y, caster.zoneRadius(), caster.zoneWarning(), caster.zoneSeconds(), damage);
+    }
+
+    /** Ponto da área (padrão: onde o jogador está ou a região onde vinha permanecendo). */
+    protected Point2D.Double zoneTarget(AIWorld w, double x, double y) {
+        return new Point2D.Double(x, y);
     }
 }

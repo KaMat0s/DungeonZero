@@ -68,6 +68,13 @@ def mods():
     out['mod_collapse_gravitational'] = c
     c = base(); rings(c, RED, 6.5); rings(c, GRAY_L, 4); c.px(8, 8, RED_L)
     out['mod_collapse_echoing'] = c
+    # Fundição: Ruptura Condutora (corte de cobre que leva carga ao relé) e Colapso Estabilizador (trava engrenagens)
+    copper, copper_l = (196, 118, 64), (255, 190, 120)
+    c = base(); slash(c, copper, copper_l, 0.9, 2); c.rect(11, 10, 3, 3, BLUE); c.px(12, 11, BLUE_L)
+    out['mod_rupture_conductive'] = c
+    c = base(); rings(c, GRAY, 6.5); c.rect(6, 6, 5, 5, GRAY_L); c.rect(7, 7, 3, 3, GRAY); c.px(2, 8, copper)
+    c.px(13, 8, copper)
+    out['mod_collapse_stabilizing'] = c
     return out
 
 

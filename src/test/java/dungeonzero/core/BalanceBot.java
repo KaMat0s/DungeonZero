@@ -127,7 +127,17 @@ public final class BalanceBot {
         boolean victory;
         int deathFloor;
         String note = "";
+        /** Expedição com checkpoints (retomadas) ou clássica (morte permanente). */
+        boolean checkpoints;
+        /** Retomadas de checkpoint usadas (0 = vitória limpa). */
+        int resumes;
+        int relaysUsed;
+        int eventsChosen;
+        int trialsWon;
     }
+
+    /** Retomadas máximas por expedição no modo com checkpoints (a simulação desiste depois disso). */
+    static final int MAX_RESUMES = 4;
 
     private final Profile profile;
     private final double skill;
@@ -156,10 +166,28 @@ public final class BalanceBot {
     }
 
     BalanceBot(Profile profile, long seed, double skill) {
+        this(profile, seed, skill, false);
+    }
+
+    private final boolean checkpoints;
+
+    /**
+     * @param checkpoints expedição com checkpoints (precisa de disco: usa uma pasta temporária) ou clássica
+     */
+    BalanceBot(Profile profile, long seed, double skill, boolean checkpoints) {
         this.skill = skill;
         this.profile = profile;
         this.seed = seed;
-        this.game = new GameManager(input);
+        this.checkpoints = checkpoints;
+        dungeonzero.systems.OptionsStore store;
+        try {
+            store = checkpoints ? new dungeonzero.systems.OptionsStore(java.nio.file.Files
+                    .createTempDirectory("dz-bot").resolve("options.properties"))
+                    : new dungeonzero.systems.OptionsStore(null);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        this.game = new GameManager(input, dungeonzero.combat.ResonanceConfig.DEFAULT, store);
         this.rnd = new Random(seed * 31 + profile.ordinal());
     }
 
@@ -207,11 +235,40 @@ public final class BalanceBot {
         RunResult result = new RunResult();
         result.profile = profile;
         result.seed = seed;
+        result.checkpoints = checkpoints;
+        if (checkpoints) {
+            game.newGame(ExpeditionMode.EXPEDITION);
+        }
         game.newGame(seed);
         game.forceState(GameState.PLAYING);
-        for (int floor = 1; floor <= lastFloor; floor++) {
+        try {
+            return playFloors(result, lastFloor);
+        } finally {
+            result.relaysUsed = game.getFoundryActivations();
+            result.eventsChosen = game.getEventsChosen();
+            result.trialsWon = game.getTrialsWon();
+        }
+    }
+
+    private RunResult playFloors(RunResult result, int lastFloor) {
+        while (true) {
+            int floor = game.getFloorNumber();
+            useEvents();
             FloorStats fs = playFloor();
             result.floors.add(fs);
+            if (fs.died && checkpoints && result.resumes < MAX_RESUMES && game.hasCheckpoint()) {
+                // Retoma do checkpoint: a linha do tempo volta ao andar do checkpoint (os andares refeitos substituem
+                // os da tentativa perdida, para cada andar ter uma linha só).
+                releaseAll();
+                if (game.resumeFromCheckpoint()) {
+                    result.resumes++;
+                    game.forceState(GameState.PLAYING);
+                    while (result.floors.size() >= game.getFloorNumber()) {
+                        result.floors.remove(result.floors.size() - 1);
+                    }
+                    continue;
+                }
+            }
             if (fs.died) {
                 result.deathFloor = floor;
                 return result;
@@ -237,9 +294,72 @@ public final class BalanceBot {
                 if (profile == Profile.HIGH_RARITY) {
                     equipBestOfRarity(game.getFloorNumber());
                 }
+            } else {
+                break;
             }
         }
         return result;
+    }
+
+    /**
+     * Eventos de decisão (Fundição): o bot vai ao pedestal da opção do seu perfil e aperta [E]. Escolhas fixas por
+     * perfil (a simulação mede o efeito de cada estilo, não o melhor palpite).
+     */
+    private void useEvents() {
+        for (Room room : game.getFloor().getRooms()) {
+            dungeonzero.dungeon.DecisionEvent ev = room.getEvent();
+            if (ev == null || ev.isChosen()) {
+                continue;
+            }
+            int pick = switch (ev.getType()) {
+                case UNSTABLE_RELAY -> profile == Profile.OFFENSIVE ? 0 : profile == Profile.MOBILITY ? 1 : 2;
+                case EXCHANGE -> profile == Profile.POOR || profile == Profile.STARTER_RAW ? 2 : 1;
+                case TRIAL -> 0;
+                case OVERLOAD_TREASURE -> profile == Profile.OFFENSIVE || profile == Profile.HIGH_RARITY ? 0
+                        : profile == Profile.DEFENSIVE ? 2 : 1;
+            };
+            java.awt.Point ped = ev.getOptions().get(pick).pedestal();
+            Player at = Player.atTile(ped.x, ped.y + 1);
+            game.placePlayer(room, at.getX(), at.getY());
+            game.forceState(GameState.PLAYING);
+            tap(KeyEvent.VK_E);
+            game.update(DT);
+            settle();
+        }
+    }
+
+    /**
+     * Relé ao alcance de uso: pronto, circuito estável, e o jogador tem a frequência dele ativa (ou, no perfil de
+     * ressonâncias, uma habilidade preparada para a sobrecarga). Null se não vale a pena agora.
+     */
+    private dungeonzero.dungeon.ResonanceRelay usefulRelay(Room room) {
+        dungeonzero.dungeon.ResonanceCircuit c = room.getCircuit();
+        if (c == null || c.isLocked()) {
+            return null;
+        }
+        boolean overload = profile == Profile.RESONANT && game.getResonanceState().getPrepared() != null;
+        dungeonzero.dungeon.ResonanceRelay best = null;
+        double bestD = 260;
+        Player p = game.getPlayer();
+        for (dungeonzero.dungeon.ResonanceRelay r : c.getRelays()) {
+            if (!r.isReady() || r.isJammed()) {
+                continue;
+            }
+            boolean freq = game.getResonanceState().isActive(switch (r.getFrequency()) {
+                case OFFENSIVE -> dungeonzero.combat.ResonanceType.RED;
+                case DODGE -> dungeonzero.combat.ResonanceType.BLUE;
+                case DEFENSIVE -> dungeonzero.combat.ResonanceType.GRAY;
+            });
+            if (!freq && !overload) {
+                continue;
+            }
+            double d = Math.hypot(r.getCenterX() - p.getCenterX(), r.getCenterY() - p.getCenterY());
+            if (d < bestD) {
+                bestD = d;
+                best = r;
+            }
+        }
+        return best;
     }
 
     private FloorStats playFloor() {
@@ -565,6 +685,27 @@ public final class BalanceBot {
             mx = patchX;
             my = patchY;
         }
+        // 4) Relés da Fundição: sem ameaça imediata, vai até um relé útil e o aciona.
+        boolean useRelay = false;
+        if (!dodge && !inDanger && threat == null) {
+            dungeonzero.dungeon.ResonanceRelay relay = usefulRelay(room);
+            boolean close = target != null && Math.hypot(target.getCenterX() - px, target.getCenterY() - py) < 70;
+            if (relay != null && !close) {
+                double rx = relay.getCenterX() - px;
+                double ry = relay.getCenterY() + 20 - py;
+                if (Math.hypot(relay.getCenterX() - px, relay.getCenterY() - py)
+                        < dungeonzero.combat.FoundrySystem.RELAY_REACH - 6) {
+                    useRelay = true;
+                    mx = 0;
+                    my = 0;
+                    attack = false;
+                } else {
+                    mx = rx;
+                    my = ry;
+                    attack = false;
+                }
+            }
+        }
         // Desencalhar: se não sai do lugar tentando andar, anda de lado um pouco.
         if (unstuckTimer > 0) {
             unstuckTimer -= DT;
@@ -599,6 +740,9 @@ public final class BalanceBot {
         }
         if (attack) {
             tap(KeyEvent.VK_SPACE);
+        }
+        if (useRelay) {
+            tap(KeyEvent.VK_E);
         }
         if (p.getHp() < p.getMaxHp() * 0.35 && p.getInventory().countPotions() > 0
                 && game.getItems().getPotionCooldown() <= 0) {
@@ -908,11 +1052,12 @@ public final class BalanceBot {
         } else {
             profiles.addAll(List.of(Profile.values()));
         }
+        boolean withCheckpoints = args.length > 4 && args[4].equals("--checkpoints");
         long t0 = System.nanoTime();
         List<RunResult> results = new ArrayList<>();
         for (Profile profile : profiles) {
             for (int s = 1; s <= seeds; s++) {
-                results.add(new BalanceBot(profile, 1000L + s).play(last));
+                results.add(new BalanceBot(profile, 1000L + s, profile.skill, withCheckpoints).play(last));
             }
             System.out.printf(Locale.ROOT, "%s: %d partidas (%.0f s acumulados)%n", profile.label, seeds,
                     (System.nanoTime() - t0) / 1e9);
@@ -976,6 +1121,13 @@ public final class BalanceBot {
             f.goldCollected = Integer.parseInt(c.get(22));
             f.goldSpent = Integer.parseInt(c.get(23));
             f.forgeSpent = Integer.parseInt(c.get(24));
+            if (c.size() > 29) {
+                current.checkpoints = "checkpoints".equals(c.get(25));
+                current.resumes = Integer.parseInt(c.get(26));
+                current.relaysUsed = Integer.parseInt(c.get(27));
+                current.eventsChosen = Integer.parseInt(c.get(28));
+                current.trialsWon = Integer.parseInt(c.get(29));
+            }
             current.floors.add(f);
             if (f.died || f.timeout) {
                 current.deathFloor = f.floor;
@@ -987,14 +1139,16 @@ public final class BalanceBot {
     static String csv(List<RunResult> results) {
         StringBuilder sb = new StringBuilder("profile,seed,victory,floor,died,timeout,death_room,level,attack,defense,"
                 + "max_hp,weapon,category,combat_s,rooms,kills,damage,potions,boss_s,boss_damage,posture_breaks,"
-                + "abilities,gold_in,gold_spent,forge_spent\n");
+                + "abilities,gold_in,gold_spent,forge_spent,mode,resumes,relays,events,trials\n");
         for (RunResult r : results) {
             for (FloorStats f : r.floors) {
-                sb.append(String.format(Locale.ROOT, "%s,%d,%b,%d,%b,%b,\"%s\",%d,%d,%d,%d,\"%s\",%s,%.1f,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d%n",
+                sb.append(String.format(Locale.ROOT, "%s,%d,%b,%d,%b,%b,\"%s\",%d,%d,%d,%d,\"%s\",%s,%.1f,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d%n",
                         r.profile.name(), r.seed, r.victory, f.floor, f.died, f.timeout, f.deathRoom.replace('"', '\''),
                         f.level, f.attack, f.defense, f.maxHp, f.weapon, f.weaponCategory, f.combatSeconds, f.rooms,
                         f.enemiesKilled, f.damageTaken, f.potionsUsed, f.bossSeconds, f.bossDamage, f.postureBreaks,
-                        f.abilities, f.goldCollected, f.goldSpent, f.forgeSpent));
+                        f.abilities, f.goldCollected, f.goldSpent, f.forgeSpent,
+                        r.checkpoints ? "checkpoints" : "classica", r.resumes, r.relaysUsed, r.eventsChosen,
+                        r.trialsWon));
             }
         }
         return sb.toString();
@@ -1032,7 +1186,8 @@ public final class BalanceBot {
             return room.substring(5).strip().split("  ")[0].replaceAll(" (Cristal de Corrupção|Esporângio|Corrupted Slime).*", "");
         }
         return f.floor <= 5 ? "sala comum (1–5)" : f.floor <= 10 ? "sala comum (6–10)"
-                : f.floor <= 15 ? "sala comum (11–15)" : "sala comum (16–20)";
+                : f.floor <= 15 ? "sala comum (11–15)" : f.floor <= 20 ? "sala comum (16–20)"
+                : f.floor <= 25 ? "sala comum (21–25)" : "sala comum (26–30)";
     }
 
     static String report(List<RunResult> results, int last, int seeds) {
@@ -1062,9 +1217,43 @@ public final class BalanceBot {
                 .append("| Raridade elevada | recebe o melhor raro/épico/lendário | sim | alta | incidentais |\n\n")
                 .append("Todos sobem de nível do mesmo jeito: progressão de nível e de equipamento são medidas separadas ")
                 .append("(ATK/DEF/vida abaixo incluem as duas).\n\n");
+        boolean anyCheckpoint = results.stream().anyMatch(r -> r.checkpoints);
+        sb.append(anyCheckpoint ? "**Modo: Expedição com checkpoints.** Vitórias limpas e vitórias depois de retomadas são "
+                + "contadas separadamente (tabela abaixo) e nunca somadas na mesma coluna.\n\n"
+                : "**Modo: Expedição Clássica (sem checkpoints).**\n\n");
+        if (anyCheckpoint) {
+            sb.append("## Checkpoints\n\n| Perfil | Vitórias limpas | Vitórias com retomada | Sem vitória | ")
+                    .append("Retomadas médias | Retomadas nas vitórias |\n|---|---|---|---|---|---|\n");
+            for (Profile profile : Profile.values()) {
+                List<RunResult> rs = results.stream().filter(r -> r.profile == profile).toList();
+                if (rs.isEmpty()) {
+                    continue;
+                }
+                long clean = rs.stream().filter(r -> r.victory && r.resumes == 0).count();
+                long withResume = rs.stream().filter(r -> r.victory && r.resumes > 0).count();
+                double avg = rs.stream().mapToInt(r -> r.resumes).average().orElse(0);
+                double avgWin = rs.stream().filter(r -> r.victory).mapToInt(r -> r.resumes).average().orElse(0);
+                sb.append(String.format(Locale.ROOT, "| %s | %d | %d | %d | %.1f | %.1f |%n", profile.label, clean,
+                        withResume, rs.size() - clean - withResume, avg, avgWin));
+            }
+            sb.append('\n');
+        }
+        sb.append("## Fundição: relés e eventos (média por partida)\n\n| Perfil | Relés usados | Eventos escolhidos | ")
+                .append("Provas cumpridas |\n|---|---|---|---|\n");
+        for (Profile profile : Profile.values()) {
+            List<RunResult> rs = results.stream().filter(r -> r.profile == profile).toList();
+            if (!rs.isEmpty()) {
+                sb.append(String.format(Locale.ROOT, "| %s | %.1f | %.1f | %.1f |%n", profile.label,
+                        rs.stream().mapToInt(r -> r.relaysUsed).average().orElse(0),
+                        rs.stream().mapToInt(r -> r.eventsChosen).average().orElse(0),
+                        rs.stream().mapToInt(r -> r.trialsWon).average().orElse(0)));
+            }
+        }
+        sb.append('\n');
         sb.append("## Resultados por perfil\n\n| Perfil | Vitórias | Andar médio | Keeper (5) vencido | ")
-                .append("Cavaleiro (10) vencido | s/inimigo comum | Dano/andar | Poções/partida | Quebras de postura/partida ")
-                .append("| Habilidades/partida |\n|---|---|---|---|---|---|---|---|---|---|\n");
+                .append("Cavaleiro (10) vencido | Malakar (20) vencido | Varkos (25) vencido | s/inimigo comum | ")
+                .append("Dano/andar | Poções/partida | Quebras de postura/partida ")
+                .append("| Habilidades/partida |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for (Profile profile : Profile.values()) {
             List<RunResult> rs = results.stream().filter(r -> r.profile == profile).toList();
             if (rs.isEmpty()) {
@@ -1073,6 +1262,8 @@ public final class BalanceBot {
             int wins = 0;
             int k5 = 0;
             int k10 = 0;
+            int k20 = 0;
+            int k25 = 0;
             double floors = 0;
             double sec = 0;
             int kills = 0;
@@ -1085,6 +1276,8 @@ public final class BalanceBot {
                 wins += r.victory ? 1 : 0;
                 k5 += r.floors.size() > 5 || r.victory ? 1 : 0;
                 k10 += r.floors.size() > 10 || r.victory ? 1 : 0;
+                k20 += r.floors.size() > 20 || r.victory ? 1 : 0;
+                k25 += r.floors.size() > 25 || r.victory ? 1 : 0;
                 floors += r.floors.size();
                 for (FloorStats f : r.floors) {
                     sec += f.combatSeconds - Math.max(0, f.bossSeconds);
@@ -1097,8 +1290,9 @@ public final class BalanceBot {
                 }
             }
             int n = rs.size();
-            sb.append(String.format(Locale.ROOT, "| %s | %d/%d (%.0f%%) | %.1f | %.0f%% | %.0f%% | %.1f | %.0f | %.1f | %.1f | %.1f |%n",
+            sb.append(String.format(Locale.ROOT, "| %s | %d/%d (%.0f%%) | %.1f | %.0f%% | %.0f%% | %.0f%% | %.0f%% | %.1f | %.0f | %.1f | %.1f | %.1f |%n",
                     profile.label, wins, n, 100.0 * wins / n, floors / n, 100.0 * k5 / n, 100.0 * k10 / n,
+                    100.0 * k20 / n, 100.0 * k25 / n,
                     kills == 0 ? 0 : sec / kills, nf == 0 ? 0 : dmg / nf, pots / n, breaks / n, abil / n));
         }
         sb.append("\n## Causa das derrotas\n\n| Perfil | Causas (partidas) |\n|---|---|\n");
@@ -1117,10 +1311,11 @@ public final class BalanceBot {
         }
         sb.append("\n## Chefes: duração e dano recebido (mediana das lutas vencidas e perdidas)\n\n| Perfil | ")
                 .append("Keeper (5) s | Keeper dano | Cavaleiro (10) s | Cavaleiro dano | Mantenedor (15) s | ")
-                .append("Mantenedor dano | Malakar (20) s | Malakar dano |\n|---|---|---|---|---|---|---|---|---|\n");
+                .append("Mantenedor dano | Malakar (20) s | Malakar dano | Varkos (25) s | Varkos dano | Axioma (30) s | ")
+                .append("Axioma dano |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for (Profile profile : Profile.values()) {
             StringBuilder row = new StringBuilder("| " + profile.label);
-            for (int bf : new int[]{5, 10, 15, 20}) {
+            for (int bf : new int[]{5, 10, 15, 20, 25, 30}) {
                 List<Double> secs = new ArrayList<>();
                 List<Double> dmg = new ArrayList<>();
                 for (RunResult r : results) {
@@ -1134,13 +1329,14 @@ public final class BalanceBot {
             sb.append(row).append(" |\n");
         }
         sb.append("\n## Evolução de atributos (média ao fim do andar; inclui nível e equipamento)\n\n| Perfil | ")
-                .append("ATK 5 | ATK 10 | ATK 15 | ATK 20 | DEF 5 | DEF 10 | DEF 15 | DEF 20 | Vida 10 | Vida 20 | Nível 10 |\n")
-                .append("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+                .append("ATK 5 | ATK 10 | ATK 20 | ATK 25 | ATK 30 | DEF 5 | DEF 10 | DEF 20 | DEF 25 | DEF 30 | Vida 10 | ")
+                .append("Vida 20 | Vida 30 | Nível 10 | Nível 30 |\n")
+                .append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         for (Profile profile : Profile.values()) {
             StringBuilder row = new StringBuilder("| " + profile.label);
             for (String what : new String[]{"atk", "def", "hp", "lvl"}) {
-                int[] at = what.equals("hp") ? new int[]{10, 20} : what.equals("lvl") ? new int[]{10}
-                        : new int[]{5, 10, 15, 20};
+                int[] at = what.equals("hp") ? new int[]{10, 20, 30} : what.equals("lvl") ? new int[]{10, 30}
+                        : new int[]{5, 10, 20, 25, 30};
                 for (int fl : at) {
                     double sum = 0;
                     int n = 0;

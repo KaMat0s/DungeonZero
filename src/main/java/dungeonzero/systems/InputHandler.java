@@ -64,6 +64,7 @@ public class InputHandler {
         map.put(KeyEvent.VK_R, GameAction.USE_POTION);
         map.put(KeyEvent.VK_X, GameAction.DISCARD);
         map.put(KeyEvent.VK_H, GameAction.TOGGLE_HUD);
+        map.put(KeyEvent.VK_N, GameAction.NEW_RUN);
         this.keyMap = Collections.unmodifiableMap(map);
     }
 

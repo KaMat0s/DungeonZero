@@ -67,6 +67,12 @@ public final class EliteSystem {
             room.getHazards().add(Hazard.pool(dead.getCenterX(), dead.getY() + dead.getHeight(), 42, 6.0));
             return new DeathResult(n, List.of());
         }
+        if (dead.getElite() == EliteModifier.TEMPERED) {
+            int damage = Math.max(1, (int) Math.round(dead.getAttack() * EliteModifier.TEMPERED_HEAT_DAMAGE));
+            room.getHazards().add(Hazard.heat(dead.getCenterX(), dead.getY() + dead.getHeight(), 40,
+                    EliteModifier.TEMPERED_HEAT_WARNING, EliteModifier.TEMPERED_HEAT_SECONDS, damage));
+            return DeathResult.NONE;
+        }
         if (dead.getElite() == EliteModifier.COMMANDER) {
             List<Enemy> staggered = new ArrayList<>();
             for (Enemy e : room.getEnemies()) {

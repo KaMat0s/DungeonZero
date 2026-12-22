@@ -97,6 +97,10 @@ public class GameManager implements GameView {
     private final CombatSystem combat;
     private final AISystem ai = new AISystem(0L, collision);
     private final SoundSystem sound = new SoundSystem(!GraphicsEnvironment.isHeadless());
+    /** Música adaptativa (sem saída de áudio em ambiente sem tela: o estado continua sendo seguido). */
+    private final dungeonzero.audio.MusicManager music =
+            new dungeonzero.audio.MusicManager(!GraphicsEnvironment.isHeadless());
+    private boolean musicPhasePending;
     private final PickupSystem pickups = new PickupSystem();
     private final ItemSystem items = new ItemSystem();
     private final ShopSystem shops = new ShopSystem(0L);
@@ -105,6 +109,18 @@ public class GameManager implements GameView {
     private final InteractionSystem interactions = new InteractionSystem();
     private final LevelSystem levels = new LevelSystem();
     private final DungeonGenerator generator = new DungeonGenerator();
+    /** Eventos de decisão da Fundição (escolhas, provas e riscos). */
+    private final DecisionEventSystem decisions = new DecisionEventSystem();
+    /** Legado do Zero: desbloqueios permanentes (valem a partir da expedição seguinte). */
+    private final dungeonzero.systems.LegacyProgression legacy;
+    /** Itens bloqueados nesta expedição (fixados no começo dela; gravados no salvamento). */
+    private java.util.Set<String> expeditionLocked = java.util.Set.of();
+    /** Pesos de evento usados ao gerar o andar atual (gravados para a regeneração ser idêntica ao carregar). */
+    private double[] floorEventBias;
+    private double[] pendingEventBias;
+    /** Plano do diretor de encontros para o andar atual (gravado) e o pendente de um carregamento. */
+    private dungeonzero.dungeon.EncounterDirector.Plan floorPlan = dungeonzero.dungeon.EncounterDirector.Plan.neutral();
+    private dungeonzero.dungeon.EncounterDirector.Plan pendingPlan;
     private final EffectSystem effects = new EffectSystem();
     private final MessageSystem messages = new MessageSystem();
     private final ParticleSystem particles = new ParticleSystem();
@@ -128,6 +144,20 @@ public class GameManager implements GameView {
     private long roomDamageMark;
     private final OptionsStore optionsStore;
     private final RunRecords records;
+    /** Estatísticas da Expedição Clássica (separadas: sem comparações injustas com a de checkpoints). */
+    private final RunRecords classicRecords;
+    static final String CLASSIC_PREFIX = "classic.";
+    private final CheckpointManager checkpoints;
+    /** Modo, identificador e derrotas da expedição atual (as derrotas atravessam as retomadas de checkpoint). */
+    private ExpeditionMode mode = ExpeditionMode.EXPEDITION;
+    private String expeditionId = "";
+    private int expeditionDeaths;
+    private boolean checkpointFailedShown;
+    private boolean gameOverDetail;
+    private dungeonzero.combat.FoundrySystem foundry = new dungeonzero.combat.FoundrySystem(21);
+    private boolean relayInteractPending;
+    private int foundryActivations;
+    private int foundryOverloads;
     /** Há uma partida em andamento (pode ser continuada pelo menu inicial). */
     private boolean activeRun;
     /** Arquivo do ponto de salvamento (null = não grava: testes sem pasta de opções). */
@@ -192,7 +222,10 @@ public class GameManager implements GameView {
         events.attach(sound);
         ai.setNoticeSink((notice, subtitle) -> events.showAINotice(notice.getText(), subtitle,
                 notice == AINotices.Notice.KEEPER));
-        ai.setPhaseListener(events::onKeeperPhase);
+        ai.setPhaseListener((keeper, phase) -> {
+            events.onKeeperPhase(keeper, phase);
+            musicPhasePending = true; // a música marca a troca de fase
+        });
         this.abilities = new ResonanceAbilities(resonanceConfig, combat);
         this.controller = new PlayerController(input, collision, combat, dodge, block, resonance, abilities,
                 areas, effects, particles, events);
@@ -204,10 +237,27 @@ public class GameManager implements GameView {
         this.savePath = optionsStore.getFile() == null ? null
                 : optionsStore.getFile().resolveSibling(RunSave.FILE_NAME);
         this.saveWriter = savePath == null ? null : new SaveWriter(savePath);
+        this.legacy = new dungeonzero.systems.LegacyProgression(
+                savePath == null ? null : savePath.resolveSibling("legacy.properties"));
+        this.checkpoints = new CheckpointManager(savePath == null ? null : savePath.resolveSibling("checkpoint.properties"));
         this.levelUp = new LevelUpController(input);
         this.records = optionsStore.loadRecords();
+        this.classicRecords = optionsStore.loadRecords(CLASSIC_PREFIX);
         this.menu = new MenuController(input, optionsStore.load(), optionsStore, this::applyOptions,
                 () -> isRunInProgress() || hasSavedRun(), () -> records);
+        this.menu.setClassicRecords(() -> classicRecords);
+        this.menu.setLegacyLine(() -> {
+            StringBuilder b = new StringBuilder("Legado do Zero: ");
+            int n = 0;
+            for (dungeonzero.systems.LegacyProgression.Unlock u : dungeonzero.systems.LegacyProgression.Unlock.values()) {
+                if (legacy.isUnlocked(u)) {
+                    b.append(n++ == 0 ? "" : ", ").append(u.getItemName());
+                }
+            }
+            return n == 0 ? "Legado do Zero: nenhuma conquista ainda (Varkos, Axioma, 15 relés numa expedição)"
+                    : b.append(" (" + n + "/" + dungeonzero.systems.LegacyProgression.Unlock.values().length + ")")
+                    .toString();
+        });
         applyOptions(menu.getOptions());
         menu.setSavedRunInfo(() -> isRunInProgress() || !hasSavedRun() ? "" : RunSave.describe(RunSave.read(savePath)));
     }
@@ -228,6 +278,8 @@ public class GameManager implements GameView {
     /** Aplica volume e dicas na hora (chamado ao mudar uma opção). */
     private void applyOptions(GameOptions options) {
         sound.setVolumes(options.getMusicVolume(), options.getEffectsVolume());
+        music.setVolume(options.getMusicVolume());
+        dungeonzero.ui.VisualComfort.setReduceFlashes(options.isReduceFlashes());
         tutorial.setEnabled(options.isTutorialEnabled());
         effects.setShakeScale(options.isReduceShake() ? 0.25 : 1.0);
         if (displayHandler != null) {
@@ -250,9 +302,21 @@ public class GameManager implements GameView {
         newGame(System.nanoTime());
     }
 
-    /** Inicia uma partida do zero com a seed indicada, recriando todo o estado. */
+    /** Nova expedição no modo indicado. */
+    public void newGame(ExpeditionMode chosen) {
+        mode = chosen;
+        newGame(System.nanoTime());
+    }
+
+    /** Inicia uma partida do zero com a seed indicada, recriando todo o estado (modo atual). */
     public void newGame(long seed) {
         resetRun(seed);
+        decisions.reset();
+        expeditionLocked = legacy.lockedItems();
+        ItemCatalog.setLegacyLocked(expeditionLocked);
+        expeditionId = java.util.UUID.randomUUID().toString();
+        expeditionDeaths = 0;
+        checkpoints.clear("nova expedição");
         Floor floor = generateFloor(1);
         Point spawn = floor.getStartRoom().getSpawnTile();
         player = Player.atTile(spawn.x, spawn.y);
@@ -263,6 +327,7 @@ public class GameManager implements GameView {
         announceFloor();
         tutorial.trigger(TutorialSystem.Tip.CONTROLS, 1);
         saveNow(false);
+        recordCheckpoint();
     }
 
     /** Recria todos os sistemas para uma partida com a seed dada (sem gerar andar nem jogador). */
@@ -314,13 +379,7 @@ public class GameManager implements GameView {
                 || dungeon == null || getFloor() == null || !activeRun) {
             return false;
         }
-        java.util.Properties data = RunSave.capture(new RunSave.Snapshot(dungeon.getSeed(), getFloorNumber(),
-                floorRandomState, floorLuckStreak, floorLuckProtected, progressRandom, player, statistics,
-                shops.getStatistics(), weaving.getLoadout(), playTimeSeconds, sanctuaryVisits));
-        RunSave.captureFloor(data, getFloor(), currentRoom, floorEnemies, player.getX(), player.getY(),
-                RunSave.encode(dungeon.getRandom()), lootLuck.getStreak(), lootLuck.getProtectedRolls(), shops,
-                getFloorNumber());
-        captureCombatState(data);
+        java.util.Properties data = captureRun();
         autosaveTimer = 0;
         if (!saveWriter.isLastWriteOk() && !saveWarningShown) {
             saveWarningShown = true;
@@ -438,6 +497,202 @@ public class GameManager implements GameView {
         }
     }
 
+    /** Estado completo da partida no formato do salvamento (também usado pelos checkpoints). */
+    private java.util.Properties captureRun() {
+        java.util.Properties data = RunSave.capture(new RunSave.Snapshot(dungeon.getSeed(), getFloorNumber(),
+                floorRandomState, floorLuckStreak, floorLuckProtected, progressRandom, player, statistics,
+                shops.getStatistics(), weaving.getLoadout(), playTimeSeconds, sanctuaryVisits));
+        RunSave.captureFloor(data, getFloor(), currentRoom, floorEnemies, player.getX(), player.getY(),
+                RunSave.encode(dungeon.getRandom()), lootLuck.getStreak(), lootLuck.getProtectedRolls(), shops,
+                getFloorNumber());
+        captureCombatState(data);
+        data.setProperty("expedition.id", expeditionId);
+        decisions.capture(data);
+        data.setProperty("legacy.locked", String.join(",", expeditionLocked));
+        data.setProperty("encounter.plan", floorPlan.encode());
+        if (floorEventBias != null) {
+            StringBuilder b = new StringBuilder();
+            for (double v : floorEventBias) {
+                b.append(b.length() == 0 ? "" : ";").append(v);
+            }
+            data.setProperty("event.bias", b.toString());
+        }
+        data.setProperty("expedition.mode", mode.name());
+        data.setProperty("expedition.deaths", String.valueOf(expeditionDeaths));
+        return data;
+    }
+
+    /**
+     * Registra o checkpoint se o andar atual é um marco (entrada depois do chefe anterior), no modo Expedição.
+     * Chamado na sala de entrada, antes de qualquer combate, compra ou coleta do andar.
+     */
+    private void recordCheckpoint() {
+        if (!mode.usesCheckpoints() || player == null || !player.isAlive()
+                || !CheckpointManager.isCheckpointFloor(getFloorNumber())) {
+            return;
+        }
+        boolean ok = checkpoints.record(captureRun(), expeditionId, getFloorNumber());
+        if (ok && getFloorNumber() > 1) {
+            messages.show("Checkpoint registrado: andar " + getFloorNumber());
+        } else if (!ok && checkpoints.getFile() != null && !checkpointFailedShown) {
+            checkpointFailedShown = true;
+            messages.show("Não foi possível gravar o checkpoint no disco.");
+        }
+    }
+
+    /** Há checkpoint desta expedição para retomar depois de uma derrota. */
+    public boolean hasCheckpoint() {
+        return mode.usesCheckpoints() && checkpoints.summary(expeditionId) != null;
+    }
+
+    /** Resumo do checkpoint desta expedição (andar, nível, ouro, itens), ou null. */
+    public CheckpointManager.Summary getCheckpointSummary() {
+        return mode.usesCheckpoints() ? checkpoints.summary(expeditionId) : null;
+    }
+
+    public ExpeditionMode getExpeditionMode() {
+        return mode;
+    }
+
+    public String getExpeditionId() {
+        return expeditionId;
+    }
+
+    @Override
+    public String[] getCheckpointLines() {
+        CheckpointManager.Summary c = getCheckpointSummary();
+        if (c == null) {
+            return null;
+        }
+        return new String[]{"Checkpoint: andar " + c.floor() + " (" + GameConfig.floorName(c.floor()) + ")",
+                "Restaura: nível " + c.level() + ", " + c.gold() + " de ouro, inventário e equipamentos daquele momento",
+                "O progresso feito depois do checkpoint não é mantido."};
+    }
+
+    @Override
+    public boolean isGameOverDetail() {
+        return gameOverDetail;
+    }
+
+    @Override
+    public String getExpeditionModeName() {
+        return mode.getDisplayName();
+    }
+
+    @Override
+    public String getCircuitStatus() {
+        if (currentRoom == null || currentRoom.getCircuit() == null || state != GameState.PLAYING) {
+            return null;
+        }
+        dungeonzero.dungeon.ResonanceCircuit c = currentRoom.getCircuit();
+        if (c.getPendingOverload() != dungeonzero.dungeon.ResonanceCircuit.Overload.NONE) {
+            String what = switch (c.getPendingOverload()) {
+                case HEAT_BURST -> "calor";
+                case FAST_MACHINES -> "máquinas aceleradas";
+                default -> "relés instáveis";
+            };
+            return String.format(java.util.Locale.ROOT, "Sobrecarga em %.0f s: %s", Math.ceil(c.getOverloadDelay()),
+                    what);
+        }
+        if (c.getLockTimer() > 0) {
+            return String.format(java.util.Locale.ROOT, "Relés sem resposta: %.0f s", Math.ceil(c.getLockTimer()));
+        }
+        if (c.getStabilizedTimer() > 0) {
+            return String.format(java.util.Locale.ROOT, "Máquinas paradas: %.0f s", Math.ceil(c.getStabilizedTimer()));
+        }
+        if (c.getFastTimer() > 0) {
+            return String.format(java.util.Locale.ROOT, "Máquinas aceleradas: %.0f s", Math.ceil(c.getFastTimer()));
+        }
+        if (c.getCadenceTimer() > 0) {
+            return String.format(java.util.Locale.ROOT, "Máquinas lentas: %.0f s", Math.ceil(c.getCadenceTimer()));
+        }
+        if (c.getOffensiveTimer() > 0) {
+            return String.format(java.util.Locale.ROOT, "Metal enfraquecido: %.0f s", Math.ceil(c.getOffensiveTimer()));
+        }
+        return null;
+    }
+
+    @Override
+    public String getEventStatus() {
+        return statistics == null ? null : decisions.statusLine(statistics);
+    }
+
+    /** Registra uma conquista do Legado do Zero (só a primeira vez vale; anuncia o que muda nas próximas). */
+    private void grantLegacy(dungeonzero.systems.LegacyProgression.Unlock u) {
+        if (legacy.unlock(u)) {
+            messages.showBanner("LEGADO DO ZERO: " + u.getTitle().toUpperCase(),
+                    u.getItemName() + " aparece nas próximas expedições", MessageSystem.Tone.AI, 4.0);
+        }
+    }
+
+    public dungeonzero.systems.LegacyProgression getLegacy() {
+        return legacy;
+    }
+
+    /** Eventos de decisão escolhidos e provas cumpridas (bot e relatórios). */
+    public int getEventsChosen() {
+        return decisions.getChosenCount();
+    }
+
+    public int getTrialsWon() {
+        return decisions.getTrialsWon();
+    }
+
+    /** Relés usados e sobrecargas nesta partida (relatórios e bot). */
+    public int getFoundryActivations() {
+        return foundryActivations;
+    }
+
+    public int getFoundryOverloads() {
+        return foundryOverloads;
+    }
+
+    /** Derrotas desta expedição (retomadas de checkpoint). */
+    @Override
+    public int getExpeditionDeaths() {
+        return expeditionDeaths;
+    }
+
+    /**
+     * Retoma do último checkpoint desta expedição depois de uma derrota: restaura exatamente o estado gravado nele
+     * (o progresso feito depois se perde) e conta mais uma derrota da expedição.
+     *
+     * @return falso se não há checkpoint válido desta expedição
+     */
+    public boolean resumeFromCheckpoint() {
+        if (state != GameState.GAME_OVER || !mode.usesCheckpoints()) {
+            return false;
+        }
+        java.util.Properties data = checkpoints.read(expeditionId);
+        if (data == null) {
+            return false;
+        }
+        int deaths = expeditionDeaths + 1;
+        if (!loadRun(data, checkpoints.getFile())) {
+            return false;
+        }
+        expeditionDeaths = deaths;
+        recordsFor(mode).recordCheckpointResume();
+        saveRecords();
+        RunSave.log(checkpoints.getFile(), "retomado: andar " + getFloorNumber() + ", derrota " + deaths);
+        messages.show("Retomado do checkpoint do andar " + getFloorNumber());
+        saveNow(false);
+        return true;
+    }
+
+    private RunRecords recordsFor(ExpeditionMode m) {
+        return m == ExpeditionMode.CLASSIC ? classicRecords : records;
+    }
+
+    private void saveRecords() {
+        optionsStore.saveRecords(records);
+        optionsStore.saveRecords(classicRecords, CLASSIC_PREFIX);
+    }
+
+    public RunRecords getClassicRecords() {
+        return classicRecords;
+    }
+
     /** Segundos restantes do aviso "Jogo salvo" no HUD. */
     @Override
     public double getSaveIndicator() {
@@ -475,6 +730,23 @@ public class GameManager implements GameView {
             RunSave.quarantine(savePath, "arquivo ilegível ao continuar");
             return false;
         }
+        return loadRun(data, savePath);
+    }
+
+    /** Recria a partida a partir de um estado gravado (salvamento normal ou checkpoint). */
+    private static double[] parseBias(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return new double[]{1, 1, 1, 1}; // salvos antigos: sem viés
+        }
+        String[] f = raw.split(";");
+        double[] out = new double[f.length];
+        for (int i = 0; i < f.length; i++) {
+            out[i] = Double.parseDouble(f[i]);
+        }
+        return out;
+    }
+
+    private boolean loadRun(java.util.Properties data, java.nio.file.Path source) {
         try {
             long seed = Long.parseLong(data.getProperty("seed"));
             int floorNumber = Integer.parseInt(data.getProperty("floor"));
@@ -482,6 +754,9 @@ public class GameManager implements GameView {
                 throw new IllegalArgumentException("Andar inválido: " + floorNumber);
             }
             resetRun(seed);
+            mode = ExpeditionMode.parse(data.getProperty("expedition.mode"));
+            expeditionId = data.getProperty("expedition.id", "legado-" + seed); // salvos da 1.1.0 ganham um id
+            expeditionDeaths = Integer.parseInt(data.getProperty("expedition.deaths", "0"));
             dungeon = new Dungeon(seed, RunSave.decode(data.getProperty("rng.dungeon"), Random.class));
             String[] luck = data.getProperty("luck", "0;0").split(";");
             lootLuck.restore(Integer.parseInt(luck[0]), Integer.parseInt(luck[1]));
@@ -492,6 +767,16 @@ public class GameManager implements GameView {
             RunSave.restoreLoadout(data, weaving.getLoadout());
             playTimeSeconds = Double.parseDouble(data.getProperty("playTime", "0"));
             sanctuaryVisits = Integer.parseInt(data.getProperty("sanctuaryVisits", "0"));
+            pendingEventBias = parseBias(data.getProperty("event.bias"));
+            pendingPlan = dungeonzero.dungeon.EncounterDirector.Plan.decode(data.getProperty("encounter.plan"));
+            expeditionLocked = new java.util.LinkedHashSet<>();
+            for (String id : data.getProperty("legacy.locked", "").split(",")) {
+                if (!id.isBlank()) {
+                    expeditionLocked.add(id.strip());
+                }
+            }
+            ItemCatalog.setLegacyLocked(expeditionLocked);
+            decisions.restore(data);
             Floor floor = generateFloor(floorNumber);
             ai.setFloor(floorNumber);
             Room room = floor.getStartRoom();
@@ -509,7 +794,7 @@ public class GameManager implements GameView {
                 player.setPosition(Double.parseDouble(data.getProperty("player.x")),
                         Double.parseDouble(data.getProperty("player.y")));
             }
-            RunSave.log(savePath, "carregado: andar " + floorNumber + ", tempo " + data.getProperty("playTime"));
+            RunSave.log(source, "carregado: andar " + floorNumber + ", tempo " + data.getProperty("playTime"));
             enterRoom(room);
             if (data.getProperty("ai.floor") != null) {
                 restoreCombatState(data); // depois de entrar na sala: a IA retoma a luta nela
@@ -531,10 +816,10 @@ public class GameManager implements GameView {
             announceFloor();
             return true;
         } catch (RuntimeException e) {
-            RunSave.log(savePath, "FALHA ao carregar: " + e);
+            RunSave.log(source, "FALHA ao carregar: " + e);
             discardRun();
             state = GameState.MENU;
-            RunSave.quarantine(savePath, String.valueOf(e));
+            RunSave.quarantine(source, String.valueOf(e));
             return false;
         }
     }
@@ -544,6 +829,7 @@ public class GameManager implements GameView {
      * Sem como gravar, a partida conta como abandonada, como antes.
      */
     public void prepareExit() {
+        music.stop();
         if (!isRunInProgress()) {
             return;
         }
@@ -597,7 +883,7 @@ public class GameManager implements GameView {
         recordAbandonIfActive();
         abandonSavedRun();
         input.suppressHeld();
-        newGame();
+        newGame(menu.getChosenMode());
     }
 
     /** Novo jogo por cima de uma partida gravada (não carregada nesta sessão): ela conta como abandonada. */
@@ -610,9 +896,10 @@ public class GameManager implements GameView {
             try {
                 CombatStatistics saved = RunSave.readCombatStatistics(data);
                 int collected = Integer.parseInt(data.getProperty("wallet", "0;0").split(";")[1]);
-                records.record(RunRecords.Outcome.ABANDONED, Integer.parseInt(data.getProperty("floor")),
+                recordsFor(ExpeditionMode.parse(data.getProperty("expedition.mode"))).record(
+                        RunRecords.Outcome.ABANDONED, Integer.parseInt(data.getProperty("floor")),
                         saved.getEnemiesDefeated(), collected, Double.parseDouble(data.getProperty("playTime", "0")));
-                optionsStore.saveRecords(records);
+                saveRecords();
             } catch (RuntimeException ignored) {
                 // Arquivo danificado: só é descartado.
             }
@@ -623,6 +910,7 @@ public class GameManager implements GameView {
     /** Um passo da simulação. Chamado pelo GameLoop a cada quadro. */
     public void update(double deltaSeconds) {
         input.beginFrame();
+        updateMusic(deltaSeconds);
         if (checkRequest != 0) {
             runCheckRequest();
         }
@@ -696,7 +984,14 @@ public class GameManager implements GameView {
             }
             case GAME_OVER, VICTORY -> {
                 if (input.wasPressed(GameAction.CONFIRM)) {
+                    if (state != GameState.GAME_OVER || !resumeFromCheckpoint()) {
+                        newGame();
+                    }
+                } else if (input.wasPressed(GameAction.NEW_RUN)) {
                     newGame();
+                } else if (input.wasPressed(GameAction.MOVE_DOWN)) {
+                    gameOverDetail = !gameOverDetail; // [S] estatísticas da tentativa
+                    commerceReportVisible = false;
                 } else if (input.wasPressed(GameAction.PAUSE)) {
                     discardRun();
                     returnToMenu();
@@ -763,9 +1058,16 @@ public class GameManager implements GameView {
             saveWriter.cancelPending();
         }
         RunSave.delete(savePath, "partida terminada: " + outcome); // nada para continuar
-        records.record(outcome, getFloorNumber(), getEnemiesDefeated(), player.getWallet().getCollected(),
+        RunRecords target = recordsFor(mode);
+        target.record(outcome, getFloorNumber(), getEnemiesDefeated(), player.getWallet().getCollected(),
                 playTimeSeconds);
-        optionsStore.saveRecords(records);
+        if (outcome == RunRecords.Outcome.VICTORY) {
+            target.recordVictoryKind(expeditionDeaths == 0);
+        }
+        if (outcome != RunRecords.Outcome.DEATH || !mode.usesCheckpoints()) {
+            checkpoints.clear("expedição encerrada: " + outcome); // sem retomada depois de vitória ou abandono
+        }
+        saveRecords();
     }
 
     public RunRecords getRecords() {
@@ -840,6 +1142,7 @@ public class GameManager implements GameView {
             elites.updateAuras(currentRoom);
             CorruptionSystem.Result corrupted = corruptionSystem.update(dt, currentRoom, player);
             events.onCorruption(corrupted, player);
+            updateFoundry(dt);
             ai.update(dt, currentRoom, player, areas);
             combat.update(dt, player, currentRoom, events);
             if (removeDefeatedEnemies()) {
@@ -876,6 +1179,8 @@ public class GameManager implements GameView {
 
         if (!player.isAlive()) {
             state = GameState.GAME_OVER;
+            gameOverDetail = false;
+            commerceReportVisible = false;
             recordRun(RunRecords.Outcome.DEATH);
             ai.endRun();
             abilities.cancelPending();
@@ -892,7 +1197,23 @@ public class GameManager implements GameView {
         floorRandomState = RunSave.encode(dungeon.getRandom());
         floorLuckStreak = lootLuck.getStreak();
         floorLuckProtected = lootLuck.getProtectedRolls();
+        floorEventBias = pendingEventBias != null ? pendingEventBias : ai.getDungeonMemory().eventBias();
+        pendingEventBias = null;
+        generator.setEventBias(floorEventBias);
+        if (pendingPlan != null) {
+            floorPlan = pendingPlan;
+        } else if (dungeonzero.dungeon.Biome.of(floorNumber) == dungeonzero.dungeon.Biome.FOUNDRY) {
+            dungeonzero.ai.behavior.PlayerBehaviorProfile prof = ai.getDungeonMemory().getProfile();
+            floorPlan = prof == null ? dungeonzero.dungeon.EncounterDirector.Plan.neutral()
+                    : dungeonzero.dungeon.EncounterDirector.plan(prof.aggression(), prof.defense(), prof.evasion(),
+                    prof.caution(), prof.confidence(), ai.getDungeonMemory().getCombatsObserved());
+        } else {
+            floorPlan = dungeonzero.dungeon.EncounterDirector.Plan.neutral();
+        }
+        pendingPlan = null;
+        generator.setSpeciesBias(floorPlan.isNeutral() ? null : floorPlan.species());
         Floor floor = generator.generate(floorNumber, dungeon.getRandom(), levels.difficultyFor(floorNumber));
+        foundry = new dungeonzero.combat.FoundrySystem(floorNumber);
         dungeon.setCurrentFloor(floor);
         List<List<Enemy>> generated = new ArrayList<>();
         for (Room room : floor.getRooms()) {
@@ -943,12 +1264,20 @@ public class GameManager implements GameView {
             }
             messages.showBanner("SANTUÁRIO DO ABISMO", "Você está em segurança.", MessageSystem.Tone.SANCTUARY,
                     SANCTUARY_BANNER_SECONDS);
-            sound.play(SoundSystem.Sound.SANCTUARY_THEME);
+            if (!music.isPlaying()) {
+                sound.play(SoundSystem.Sound.SANCTUARY_THEME); // sem música contínua, o tema curto antigo
+            }
             return;
+        }
+        if (firstVisit && room.getEvent() != null && !room.getEvent().isChosen()) {
+            messages.showBanner(room.getEvent().getType().getTitle().toUpperCase(),
+                    room.getEvent().getType().getSubtitle(), MessageSystem.Tone.AI, 3.6);
         }
         if (!room.getType().isHostile() || room.isCleared()) {
             return;
         }
+        List<String> eventNotes = firstVisit && room.getType() == RoomType.COMBAT
+                ? decisions.onCombatRoomEntered(room, statistics) : List.of();
         roomDamageMark = player.getDamageTaken();
         if (room.updateClearedState()) {
             onRoomCleared();
@@ -958,13 +1287,60 @@ public class GameManager implements GameView {
             messages.show("As portas se fecham! Derrote os inimigos.");
             tutorial.trigger(TutorialSystem.Tip.DODGE, getFloorNumber());
         }
+        if (!eventNotes.isEmpty()) {
+            messages.show("As portas se fecham! " + String.join(" · ", eventNotes), 4.0);
+        }
     }
 
     /**
      * E: usa a escadaria, abre um baú ou bebe da fonte (nessa ordem de prioridade).
      * Retorna verdadeiro se trocou de andar.
      */
+    /** Circuito da Fundição: relés, prensas, calor, placas e sobrecarga (só em salas com circuito). */
+    private void updateFoundry(double dt) {
+        boolean pressed = relayInteractPending;
+        relayInteractPending = false;
+        if (currentRoom.getCircuit() == null) {
+            return;
+        }
+        dungeonzero.combat.FoundrySystem.Events ev = foundry.update(dt, currentRoom, player, resonance.getState(),
+                pressed);
+        for (String m : ev.messages()) {
+            messages.show(m);
+        }
+        for (double[] w : ev.waves()) {
+            effects.spawnShockwave(w[0], w[1], w[2]);
+            effects.shake(5, 0.25);
+        }
+        if (ev.relayUsed()) {
+            foundryActivations++;
+            if (foundryActivations >= dungeonzero.systems.LegacyProgression.CIRCUIT_GOAL) {
+                grantLegacy(dungeonzero.systems.LegacyProgression.Unlock.CIRCUIT_MASTER);
+            }
+            if (ev.overload()) {
+                foundryOverloads++;
+            }
+            ai.recordCircuitUse(ev.overload());
+        }
+    }
+
     private boolean interact() {
+        if (currentRoom.getEvent() != null && DecisionEventSystem.optionInReach(currentRoom, player) >= 0) {
+            DecisionEventSystem.Outcome out = decisions.choose(currentRoom, player, statistics);
+            if (out.message() != null) {
+                messages.show(out.message(), 3.4);
+            }
+            if (out.consumed()) {
+                sound.play(SoundSystem.Sound.COINS);
+                saveNow(false);
+            }
+            return false;
+        }
+        if (currentRoom.getCircuit() != null
+                && dungeonzero.combat.FoundrySystem.nearestRelay(currentRoom.getCircuit(), player) != null) {
+            relayInteractPending = true; // o circuito decide no mesmo quadro
+            return false;
+        }
         InteractionSystem.Target target = interactions.find(player, currentRoom);
         if (target != null) {
             if (target.isMerchant()) {
@@ -1010,6 +1386,7 @@ public class GameManager implements GameView {
         startTransition(FLOOR_TRANSITION_SECONDS);
         announceFloor();
         saveNow(false);
+        recordCheckpoint();
     }
 
     // ---------- Santuário ----------
@@ -1138,6 +1515,11 @@ public class GameManager implements GameView {
             currentRoom.getHazards().removeIf(h -> h.getKind() != Hazard.Kind.CRYSTAL_PATCH);
             currentRoom.getProjectiles().clear();
             events.onBossDefeated(bossDefeated);
+            if (bossDefeated instanceof dungeonzero.entities.foundry.Varkos) {
+                grantLegacy(dungeonzero.systems.LegacyProgression.Unlock.PRESS_FORGE);
+            } else if (bossDefeated instanceof dungeonzero.entities.foundry.Axioma) {
+                grantLegacy(dungeonzero.systems.LegacyProgression.Unlock.RELAY_COIL);
+            }
             if (!finalBossDefeated) {
                 dropBossReward(bossDefeated);
             }
@@ -1244,6 +1626,12 @@ public class GameManager implements GameView {
 
     private void onRoomCleared() {
         int floorNumber = getFloorNumber();
+        if (currentRoom.getType() == RoomType.COMBAT) {
+            List<String> notes = decisions.onCombatRoomCleared(currentRoom, player, statistics);
+            if (!notes.isEmpty()) {
+                messages.show(String.join(" · ", notes), 3.6);
+            }
+        }
         grantXp(experience.forRoomClear(floorNumber), player.getCenterX(), player.getY() - 30);
         if (player.getDamageTaken() == roomDamageMark) {
             int bonus = experience.forNoDamageChallenge(floorNumber);
@@ -1264,6 +1652,73 @@ public class GameManager implements GameView {
     private void announceFloor() {
         int n = getFloorNumber();
         messages.show("Andar " + n + " — " + GameConfig.floorName(n), 3.0);
+        if (floorPlan != null && !floorPlan.isNeutral()) {
+            // diretor de encontros: o ajuste é sempre anunciado (faixa própria, não apaga o nome do andar)
+            messages.showBanner("A FUNDIÇÃO SE AJUSTA", floorPlan.notice(), MessageSystem.Tone.AI, 4.5);
+        }
+    }
+
+    /**
+     * Estado musical do quadro: menu, região, Santuário, combate (intenso com pouca vida, muitos inimigos ou elite),
+     * chefe (tema próprio de Varkos e Axioma), troca de fase, vitória e derrota. Só troca alvos (não bloqueia).
+     */
+    private void updateMusic(double dt) {
+        dungeonzero.audio.MusicState s;
+        dungeonzero.audio.MusicManager.Theme theme = dungeonzero.audio.MusicManager.Theme.MENU;
+        if (state == GameState.MENU || player == null || currentRoom == null) {
+            s = dungeonzero.audio.MusicState.MENU;
+        } else if (state == GameState.VICTORY) {
+            s = dungeonzero.audio.MusicState.VICTORY;
+        } else if (state == GameState.GAME_OVER) {
+            s = dungeonzero.audio.MusicState.DEFEAT;
+        } else {
+            dungeonzero.dungeon.Biome biome = dungeonzero.dungeon.Biome.of(getFloorNumber());
+            theme = switch (biome) {
+                case CRYPTS -> dungeonzero.audio.MusicManager.Theme.CRYPTS;
+                case CAVERNS -> dungeonzero.audio.MusicManager.Theme.CAVERNS;
+                case FOUNDRY -> dungeonzero.audio.MusicManager.Theme.FOUNDRY;
+            };
+            Enemy boss = null;
+            int alive = 0;
+            boolean elite = false;
+            for (Enemy e : currentRoom.getEnemies()) {
+                if (e.isAlive() && !e.isStructure()) {
+                    alive++;
+                    elite |= e.isElite();
+                    if (e.isBoss()) {
+                        boss = e;
+                    }
+                }
+            }
+            if (currentRoom.isSafeZone()) {
+                s = dungeonzero.audio.MusicState.SAFE;
+            } else if (boss != null) {
+                theme = boss instanceof dungeonzero.entities.foundry.Varkos ? dungeonzero.audio.MusicManager.Theme.VARKOS
+                        : boss instanceof dungeonzero.entities.foundry.Axioma ? dungeonzero.audio.MusicManager.Theme.AXIOMA
+                        : biome == dungeonzero.dungeon.Biome.CRYPTS ? dungeonzero.audio.MusicManager.Theme.CRYPT_BOSS
+                        : dungeonzero.audio.MusicManager.Theme.CAVERN_BOSS;
+                boolean main = BossSchedule.rankOf(getFloorNumber()).orElse(BossSchedule.Rank.MINIBOSS)
+                        == BossSchedule.Rank.MAIN;
+                s = musicPhasePending ? dungeonzero.audio.MusicState.BOSS_PHASE
+                        : main ? dungeonzero.audio.MusicState.BOSS : dungeonzero.audio.MusicState.MINIBOSS;
+            } else if (alive > 0 && currentRoom.isLocked()) {
+                boolean intense = alive >= 6 || elite || player.getHp() < player.getMaxHp() * 0.35;
+                s = intense ? dungeonzero.audio.MusicState.INTENSE : dungeonzero.audio.MusicState.COMBAT;
+            } else {
+                s = dungeonzero.audio.MusicState.EXPLORATION;
+            }
+        }
+        musicPhasePending = false;
+        music.update(dt, s, theme);
+    }
+
+    public dungeonzero.audio.MusicManager getMusic() {
+        return music;
+    }
+
+    /** Plano do diretor de encontros do andar atual. */
+    public dungeonzero.dungeon.EncounterDirector.Plan getEncounterPlan() {
+        return floorPlan;
     }
 
     private void startTransition(double seconds) {
@@ -1429,6 +1884,22 @@ public class GameManager implements GameView {
         Fountain fountain = items.fountainInReach(player, currentRoom);
         if (fountain != null) {
             return fountain.isUsed() ? "A fonte secou" : "[E] Beber da fonte";
+        }
+        String eventHint = currentRoom.getEvent() == null ? null : DecisionEventSystem.hint(currentRoom, player);
+        if (eventHint != null) {
+            return eventHint;
+        }
+        if (currentRoom.getCircuit() != null) {
+            dungeonzero.dungeon.ResonanceRelay relay = dungeonzero.combat.FoundrySystem.nearestRelay(
+                    currentRoom.getCircuit(), player);
+            if (relay != null) {
+                String name = "Relé " + relay.getFrequency().getDisplayName() + " (" + relay.getFrequency().getSymbol() + ")";
+                if (!relay.isReady() || currentRoom.getCircuit().isLocked()) {
+                    return name + " — sem resposta agora";
+                }
+                return resonance.getState().getPrepared() != null ? "[E] " + name + " — SOBRECARGA (gasta a habilidade)"
+                        : "[E] " + name + " — gasta a frequência " + relay.getFrequency().getDisplayName();
+            }
         }
         return null;
     }

@@ -19,10 +19,13 @@ public final class StockGenerator {
         FloorStock rules = ShopConfig.stockFor(merchant, floor);
         List<ShopItem> offers = new ArrayList<>();
         for (StockRule rule : rules.guaranteed()) {
-            offers.add(new ShopItem(rule.itemId(), roll(rule, random)));
+            if (!dungeonzero.items.ItemCatalog.isLegacyLocked(rule.itemId())) {
+                offers.add(new ShopItem(rule.itemId(), roll(rule, random)));
+            }
         }
         List<StockRule> pool = new ArrayList<>(rules.pool());
-        for (int i = 0; i < rules.picks(); i++) {
+        pool.removeIf(r -> dungeonzero.items.ItemCatalog.isLegacyLocked(r.itemId())); // Legado do Zero
+        for (int i = 0; i < rules.picks() && !pool.isEmpty(); i++) {
             StockRule rule = pool.remove(random.nextInt(pool.size()));
             offers.add(new ShopItem(rule.itemId(), roll(rule, random)));
         }

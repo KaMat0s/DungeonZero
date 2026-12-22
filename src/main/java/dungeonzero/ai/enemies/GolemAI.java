@@ -86,7 +86,7 @@ public final class GolemAI extends BaseBehavior {
         if (!w.reservations().tryReserve(golem)) {
             return false;
         }
-        golem.setSlamRadius(CorruptedGolem.SLAM_RADIUS);
+        golem.setSlamRadius(golem instanceof CorruptedGolem g ? g.slamRadius() : CorruptedGolem.SLAM_RADIUS);
         if (!golem.beginWindup(Enemy.StrikeKind.SLAM, windupSeconds(s, ctl))) {
             w.reservations().release(golem);
             return false;
@@ -105,6 +105,9 @@ public final class GolemAI extends BaseBehavior {
                     - golem.getCenterX(), e.getCenterY() - golem.getCenterY()) <= CorruptedGolem.PACK_RADIUS) {
                 mates++;
             }
+        }
+        if (mates > golem.getPackMates()) {
+            golem.playSpecialAnimation(); // pisão: anuncia o bônus de grupo
         }
         golem.setPackMates(mates);
         return false;

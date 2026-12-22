@@ -7,6 +7,7 @@ import dungeonzero.ai.core.AIStatistics;
 import dungeonzero.ai.decision.UtilityEvaluator;
 import dungeonzero.ai.navigation.NavigationSystem;
 import dungeonzero.ai.perception.PerceptionSystem;
+import dungeonzero.combat.CombatEchoSystem;
 import dungeonzero.dungeon.Room;
 import dungeonzero.entities.Player;
 import dungeonzero.systems.AreaEffectSystem;
@@ -15,6 +16,7 @@ import dungeonzero.systems.CollisionSystem;
 /**
  * Serviços e situação compartilhados por todos os controladores em um quadro.
  *
+ * @param echoes       ecos de combate do jogador na sala (Espelho de Mercúrio, Axioma)
  * @param room         sala ativa
  * @param player       jogador
  * @param time         tempo de partida (só avança em PLAYING)
@@ -33,7 +35,18 @@ import dungeonzero.systems.CollisionSystem;
 public record AIWorld(Room room, Player player, double time, int floor, AIConfig config, AreaEffectSystem areas,
                       CollisionSystem collision, PerceptionSystem perception, NavigationSystem navigation,
                       AttackReservationSystem reservations, EnemyCoordinator coordinator,
-                      UtilityEvaluator evaluator, AIStatistics stats, AIEvents events) {
+                      UtilityEvaluator evaluator, AIStatistics stats, AIEvents events,
+                      CombatEchoSystem echoes) {
+
+    /** Sem ecos de combate (testes e situações sem jogador observado). */
+    public AIWorld(Room room, Player player, double time, int floor, AIConfig config, AreaEffectSystem areas,
+                   CollisionSystem collision, PerceptionSystem perception, NavigationSystem navigation,
+                   AttackReservationSystem reservations, EnemyCoordinator coordinator,
+                   UtilityEvaluator evaluator, AIStatistics stats, AIEvents events) {
+        this(room, player, time, floor, config, areas, collision, perception, navigation, reservations, coordinator,
+                evaluator, stats, events, null);
+    }
+
 
     /** Influência máxima de adaptação do andar atual. */
     public double adaptationCap() {

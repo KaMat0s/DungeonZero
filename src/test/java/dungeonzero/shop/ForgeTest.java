@@ -23,13 +23,13 @@ class ForgeTest {
     }
 
     @Test
-    @DisplayName("L08 — Espada inicial evolui na forja: +2 por nível, limite 2 nas Criptas, preço crescente")
+    @DisplayName("L08 — Espada inicial evolui na forja: +3 por nível (1.2: era +2), limite 2 nas Criptas, preço crescente")
     void starterSword() {
         Weapon rusty = (Weapon) ItemCatalog.equipment(ItemCatalog.RUSTY_SWORD);
         Wallet w = wallet(1000);
         int first = ForgeSystem.priceFor(rusty);
         assertEquals(ForgeSystem.Result.UPGRADED, ForgeSystem.upgrade(rusty, 1, w));
-        assertEquals(2, rusty.getAttackBonus());
+        assertEquals(3, rusty.getAttackBonus());
         assertTrue(ForgeSystem.priceFor(rusty) > first);
         assertEquals(ForgeSystem.Result.UPGRADED, ForgeSystem.upgrade(rusty, 1, w));
         assertEquals(ForgeSystem.Result.FLOOR_LIMIT, ForgeSystem.upgrade(rusty, 5, w));
@@ -37,7 +37,7 @@ class ForgeTest {
         for (int floor : new int[]{6, 11, 16}) {
             assertEquals(ForgeSystem.Result.UPGRADED, ForgeSystem.upgrade(rusty, floor, w));
         }
-        assertEquals(10, rusty.getAttackBonus());
+        assertEquals(15, rusty.getAttackBonus());
         assertEquals(ForgeSystem.Result.MAX_LEVEL, ForgeSystem.upgrade(rusty, 20, w));
         assertEquals(0, rusty.getBaseAttackBonus());
     }

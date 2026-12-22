@@ -71,7 +71,11 @@ public class CombatSystem {
     /** Fração do dano de golpe comum que atravessa a guarda frontal de um inimigo. */
     public static final double ENEMY_GUARD_PASS = 0.4;
 
+    /** Sala da última atualização (efeitos do circuito da Fundição sobre o dano). */
+    private Room lastRoom;
+
     public void update(double deltaSeconds, Player player, Room room, CombatListener listener) {
+        lastRoom = room;
         resolvePlayerAttack(player, room, listener);
         resolveEnemyStrikes(player, room, listener);
         resolveContactAttacks(player, room, listener);
@@ -102,8 +106,12 @@ public class CombatSystem {
         if (block.isProtected(player, attack.sourceX(), attack.sourceY())) {
             double factor = player.getWeapon() == null ? 1 : player.getWeapon().getWeaponCategory().getBlockFactor();
             int damage = player.takeBlockedDamage(block.reduce(raw,
-                    Math.min(0.9, player.getAttributes().value(Attribute.BLOCK_EFFICIENCY) * factor)));
+                    Math.min(0.9, player.getAttributes().value(Attribute.BLOCK_EFFICIENCY) * factor)
+                            * (1 - attack.guardBreak())));
             pushBack(player, attack, room);
+            if (attack.guardBreak() > 0) {
+                pushBack(player, attack, room); // golpe de pistão: empurra a guarda com força
+            }
             listener.onAttackBlocked(attack.id(), damage, player.getCenterX(), player.getCenterY());
             return AttackOutcome.BLOCKED;
         }
@@ -164,6 +172,7 @@ public class CombatSystem {
             if (criticalSwing) {
                 raw = (int) Math.round(raw * player.getAttributes().value(Attribute.CRIT_DAMAGE));
             }
+            raw = (int) Math.round(raw * player.momentumMultiplier()); // ímpeto de esquiva
             if (enemy.isPostureBroken()) {
                 raw = (int) Math.round(raw * PostureRules.get().vulnerableMultiplier());
             }
@@ -173,6 +182,10 @@ public class CombatSystem {
             }
             raw = Math.max(1, (int) Math.round(raw * enemy.incomingDamageFactor(player.getCenterX(),
                     player.getCenterY())));
+            raw = Math.max(1, (int) Math.round(raw * FoundrySystem.weaknessFor(lastRoom, enemy)));
+            if (weaponEffect(player) == dungeonzero.items.WeaponEffect.CONDUCTOR && enemy.isMetallic()) {
+                raw = (int) Math.round(raw * dungeonzero.items.WeaponEffect.CONDUCTOR_MULTIPLIER);
+            }
             boolean guarded = enemy.guardCovers(player.getCenterX(), player.getCenterY());
             if (guarded) {
                 raw = Math.max(1, (int) Math.round(raw * ENEMY_GUARD_PASS));
@@ -186,9 +199,20 @@ public class CombatSystem {
                 listener.onEnemyGuarded(enemy, damage);
             }
             if (enemy.isAlive()) {
+                boolean wasBroken = enemy.isPostureBroken();
                 applyPressure(enemy, category, guarded, windingUp, listener,
                         weaponEffect(player) == dungeonzero.items.WeaponEffect.SUNDER
                                 ? dungeonzero.items.WeaponEffect.SUNDER_MULTIPLIER : 1);
+                if (!wasBroken && enemy.isPostureBroken()
+                        && weaponEffect(player) == dungeonzero.items.WeaponEffect.AFTERSHOCK) {
+                    aftershock(player, enemy, room, listener);
+                }
+            }
+            if (weaponEffect(player) == dungeonzero.items.WeaponEffect.RELAY_CHARGE && enemy.isMetallic()
+                    && room.getCircuit() != null) {
+                for (dungeonzero.dungeon.ResonanceRelay relay : room.getCircuit().getRelays()) {
+                    relay.reduceCooldown(dungeonzero.items.WeaponEffect.RELAY_CHARGE_SECONDS);
+                }
             }
             applyKnockback(enemy, player.getCenterX(), player.getCenterY(), activeAttack.getCategory().getKnockback(),
                     room);
@@ -203,6 +227,32 @@ public class CombatSystem {
                 listener.onEnemyKilled(enemy);
             }
         }
+    }
+
+    /** Malho de Prensa: impacto em volta do alvo cuja postura acabou de quebrar (não atinge o próprio alvo). */
+    private int aftershocks;
+
+    private void aftershock(Player player, Enemy target, Room room, CombatListener listener) {
+        aftershocks++;
+        int base = Math.max(1, (int) Math.round(player.getAttack() * dungeonzero.items.WeaponEffect.AFTERSHOCK_DAMAGE));
+        for (Enemy e : room.getEnemies()) {
+            if (e == target || !e.isAlive() || e.isStructure() || Math.hypot(e.getCenterX() - target.getCenterX(),
+                    e.getCenterY() - target.getCenterY()) > dungeonzero.items.WeaponEffect.AFTERSHOCK_RADIUS) {
+                continue;
+            }
+            int dealt = e.takeDamage(Math.max(1, (int) Math.round(base * e.incomingDamageFactor(target.getCenterX(),
+                    target.getCenterY()))));
+            if (dealt > 0) {
+                listener.onEnemyDamaged(e, dealt);
+                if (!e.isAlive()) {
+                    listener.onEnemyKilled(e);
+                }
+            }
+        }
+    }
+
+    public int getAftershocks() {
+        return aftershocks;
     }
 
     /** Postura e interrupção causadas por um golpe do jogador que acertou. */
@@ -259,7 +309,7 @@ public class CombatSystem {
             int strike = (int) Math.round(enemy.getStrikeAttack() * enemy.strikeMultiplier(player.getCenterX(),
                     player.getCenterY(), facing.getDx(), facing.getDy()));
             AttackOutcome outcome = resolveIncoming(new IncomingAttack(enemy.getStrikeId(), strike,
-                    enemy.getCenterX(), enemy.getCenterY()), player, room, listener);
+                    enemy.getCenterX(), enemy.getCenterY(), enemy.guardBreak()), player, room, listener);
             listener.onEnemyAttackResolved(enemy, outcome);
         }
     }
@@ -292,6 +342,9 @@ public class CombatSystem {
             if (!p.isAlive() && !p.isResolved()) {
                 p.markResolved();
                 reportProjectile(p, AttackOutcome.MISSED, listener); // parede ou fim do alcance
+                if (p.getOwner() != null) {
+                    p.getOwner().onProjectileResolved(false);
+                }
             }
             if (p.isAlive() && !p.isResolved() && player.isAlive() && dodge.wouldHit(player, p.getBounds())) {
                 double speed = Math.hypot(p.getVelocityX(), p.getVelocityY());
@@ -301,6 +354,12 @@ public class CombatSystem {
                         new IncomingAttack(p.getAttackId(), p.getDamage(), sourceX, sourceY), player, room, listener);
                 p.markResolved();
                 reportProjectile(p, outcome, listener);
+                if (p.getOwner() != null) {
+                    p.getOwner().onProjectileResolved(outcome == AttackOutcome.HIT);
+                }
+                if (p.isHarpoon() && outcome == AttackOutcome.HIT && p.getOwner() != null) {
+                    lastPull = pullToward(player, p.getOwner(), room);
+                }
                 if (outcome != AttackOutcome.DODGED) {
                     p.destroy(); // esquivado: segue voando sem gerar novos eventos
                 }
@@ -315,5 +374,47 @@ public class CombatSystem {
         if (p.getOwner() != null) {
             listener.onEnemyAttackResolved(p.getOwner(), outcome);
         }
+    }
+
+    /** Distância máxima do puxão do arpão. */
+    public static final double HARPOON_PULL = 72;
+    /** Distância mínima que o puxão deixa entre o jogador e o Arpoador. */
+    public static final double HARPOON_KEEP = 34;
+    private double lastPull;
+
+    /**
+     * Puxa o jogador em direção ao dono do arpão em passos curtos com colisão: para na primeira parede ou obstáculo,
+     * nunca deixa o jogador em posição inválida e não tira o controle por mais que o próprio deslocamento.
+     *
+     * @return distância efetivamente percorrida
+     */
+    public double pullToward(Player player, Enemy owner, Room room) {
+        double dx = owner.getCenterX() - player.getCenterX();
+        double dy = owner.getCenterY() - player.getCenterY();
+        double dist = Math.hypot(dx, dy);
+        double travel = Math.min(HARPOON_PULL, dist - HARPOON_KEEP);
+        if (travel <= 0 || dist < 1) {
+            return 0;
+        }
+        double ux = dx / dist;
+        double uy = dy / dist;
+        double moved = 0;
+        for (int i = 0; i < 40 && moved < travel; i++) { // limite de passos: nunca prende o laço
+            double step = Math.min(6, travel - moved);
+            double bx = player.getX();
+            double by = player.getY();
+            boolean blocked = collision.move(player, ux * step, uy * step, room);
+            double d = Math.hypot(player.getX() - bx, player.getY() - by);
+            moved += d;
+            if (blocked || d < 0.05) {
+                break; // parede, obstáculo ou sem avanço (canto): o puxão termina aqui
+            }
+        }
+        return moved;
+    }
+
+    /** Distância do último puxão de arpão (testes e telemetria). */
+    public double getLastPull() {
+        return lastPull;
     }
 }

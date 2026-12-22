@@ -58,6 +58,23 @@ public class DungeonGenerator {
      * @param random      gerador da partida (determina o resultado para uma mesma seed)
      * @param difficulty  multiplicadores aplicados aos inimigos comuns
      */
+    private double[] eventBias;
+    private double[] speciesBias;
+
+    /** Multiplicadores por espécie da Fundição (diretor de encontros), ou null. */
+    public void setSpeciesBias(double[] bias) {
+        this.speciesBias = bias == null ? null : bias.clone();
+    }
+
+    /** Pesos dos tipos de evento de decisão para os próximos andares (memória da masmorra), ou null. */
+    public void setEventBias(double[] bias) {
+        this.eventBias = bias == null ? null : bias.clone();
+    }
+
+    public double[] getEventBias() {
+        return eventBias == null ? null : eventBias.clone();
+    }
+
     public Floor generate(int floorNumber, Random random, Difficulty difficulty) {
         if (floorNumber < 1 || floorNumber > Balance.get().getMaxFloors()) {
             throw new IllegalArgumentException("Andar inválido: " + floorNumber);
@@ -78,6 +95,7 @@ public class DungeonGenerator {
         // tem escadaria (derrotar o chefe encerra a partida).
         boolean finalFloor = BossSchedule.isBossFloor(floorNumber) && BossSchedule.bossFor(floorNumber).isPresent();
         boolean lastFloor = floorNumber >= GameConfig.FINAL_FLOOR;
+        boolean foundry = Biome.of(floorNumber) == Biome.FOUNDRY;
         int roomCount = finalFloor ? GameConfig.MIN_ROOMS_PER_FLOOR
                 : GameConfig.MIN_ROOMS_PER_FLOOR
                 + random.nextInt(GameConfig.MAX_ROOMS_PER_FLOOR - GameConfig.MIN_ROOMS_PER_FLOOR + 1);
@@ -114,6 +132,11 @@ public class DungeonGenerator {
             } else if (cell.equals(exitCell) && !finalFloor) {
                 room = RoomLayouts.createExitRoom();
                 exitRoom = room;
+            } else if (cell.equals(exitCell) && foundry) {
+                room = RoomLayouts.createFoundryBossRoom(floorNumber, !lastFloor);
+                if (!lastFloor) {
+                    exitRoom = room;
+                }
             } else if (cell.equals(exitCell)) {
                 room = lastFloor ? RoomLayouts.createBossRoom() : RoomLayouts.createBossRoomWithStairs();
                 if (!lastFloor) {
@@ -125,11 +148,18 @@ public class DungeonGenerator {
                     LootTable.fillChest(chest, floorNumber, random, luck);
                 }
             } else if (cell.equals(specialCell)) {
-                room = RoomLayouts.createSpecialRoom();
+                room = foundry ? RoomLayouts.createFoundryEventRoom() : RoomLayouts.createSpecialRoom();
             } else {
-                room = RoomLayouts.createCombatRoom(random);
+                room = foundry ? RoomLayouts.createFoundryCombatRoom(random) : RoomLayouts.createCombatRoom(random);
             }
             room.setGridPosition(cell.x, cell.y);
+            if (foundry && !room.getMarkers('x').isEmpty()) {
+                room.setEvent(DecisionEvent.create(floorNumber, random, room.getMarkers('x'), eventBias));
+            }
+            BiomeRoster dresser = rosterFor(Biome.of(floorNumber));
+            if (dresser != null) {
+                dresser.dress(room, floorNumber, random); // cenário e mecanismos de todas as salas do bioma
+            }
             rooms.put(cell, room);
             roomList.add(room);
         }
@@ -256,13 +286,19 @@ public class DungeonGenerator {
         int maxElites = Balance.get().integer("elite.maxPerRoom");
         for (int i = 0; i < count; i++) {
             Point tile = spawns.get(i);
-            Enemy enemy = Biome.of(floorNumber) == Biome.CAVERNS
-                    ? CavernRoster.create(floorNumber, random, difficulty, tile.x * T + 6, tile.y * T + 9)
-                    : createEnemy(floorNumber, random, difficulty, tile);
+            BiomeRoster roster = rosterFor(Biome.of(floorNumber));
+            Enemy enemy = roster == null ? createEnemy(floorNumber, random, difficulty, tile)
+                    : roster == FoundryRoster.INSTANCE && speciesBias != null
+                    ? FoundryRoster.create(FoundryRoster.roll(floorNumber, random, speciesBias), tile.x * T + 6,
+                    tile.y * T + 9, difficulty)
+                    : roster.create(floorNumber, random, difficulty, tile.x * T + 6, tile.y * T + 9);
             enemy.scalePosture(difficulty.postureMultiplier());
             // Sem chance de elite (andares 1 a 5) nenhum sorteio extra: as Criptas continuam idênticas.
             if (row.eliteChance() > 0 && elites < maxElites && random.nextDouble() < row.eliteChance()) {
                 EliteModifier modifier = rollElite(floorNumber, random, commander);
+                if (modifier != null && !FoundryRoster.allowsElite(enemy, modifier)) {
+                    modifier = null; // combinação incoerente na Fundição: fica sem elite
+                }
                 if (modifier != null) {
                     enemy.makeElite(modifier);
                     commander |= modifier == EliteModifier.COMMANDER;
@@ -270,8 +306,41 @@ public class DungeonGenerator {
                 }
             }
             room.addEnemy(enemy);
+            BiomeRoster roster2 = rosterFor(Biome.of(floorNumber));
+            if (roster2 != null) {
+                roster2.companions(room, enemy, floorNumber, difficulty, random);
+            }
+        }
+        BiomeRoster roster = rosterFor(Biome.of(floorNumber));
+        if (roster != null) {
+            roster.decorate(room, floorNumber, random);
+        }
+    }
+
+    /** Elenco do bioma (as Criptas usam o sorteio original abaixo, sem elenco). */
+    static BiomeRoster rosterFor(Biome biome) {
+        return switch (biome) {
+            case CRYPTS -> null;
+            case CAVERNS -> CAVERNS;
+            case FOUNDRY -> FoundryRoster.INSTANCE;
+        };
+    }
+
+    /** Cavernas: elenco de CavernRoster; Crystal Bugs vêm em bando (companheiros colados ao primeiro). */
+    private static final BiomeRoster CAVERNS = new BiomeRoster() {
+        @Override
+        public Enemy create(int floor, Random random, Difficulty difficulty, double x, double y) {
+            return CavernRoster.create(floor, random, difficulty, x, y);
+        }
+
+        @Override
+        public void decorate(Room room, int floor, Random random) {
+            CavernRoster.decorate(room, floor, random);
+        }
+
+        @Override
+        public void companions(Room room, Enemy enemy, int floor, Difficulty difficulty, Random random) {
             if (enemy instanceof CrystalBug) {
-                // Crystal Bugs vêm em bando: os companheiros nascem colados ao primeiro.
                 for (int b = 1; b < CrystalBug.GROUP_SIZE; b++) {
                     Enemy mate = new CrystalBug(enemy.getX() + (b == 1 ? -14 : 14), enemy.getY() + (b == 1 ? 8 : -6),
                             difficulty);
@@ -280,10 +349,7 @@ public class DungeonGenerator {
                 }
             }
         }
-        if (Biome.of(floorNumber) == Biome.CAVERNS) {
-            CavernRoster.decorate(room, floorNumber, random);
-        }
-    }
+    };
 
     /** Sorteia um modificador liberado no andar (no máximo um Comandante por sala). */
     static EliteModifier rollElite(int floorNumber, Random random, boolean commanderTaken) {

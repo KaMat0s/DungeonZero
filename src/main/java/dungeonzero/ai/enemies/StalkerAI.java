@@ -92,6 +92,7 @@ public final class StalkerAI extends BaseBehavior {
                 && ctl.isAware();
         if (opening && !potionOpening) {
             potionPunishes++;
+            stalker.playSpecialAnimation(); // postura de caça: o castigo ao gole é anunciado
             ctl.requestDecision();
         }
         potionOpening = opening;

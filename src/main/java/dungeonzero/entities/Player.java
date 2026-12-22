@@ -100,7 +100,53 @@ public class Player extends Entity {
     public double getCurrentSpeed() {
         double base = attributes.value(Attribute.MOVE_SPEED)
                 * (getWeapon() == null ? 1 : getWeapon().getWeaponCategory().getMoveSpeedFactor());
+        if (snareTimer > 0) {
+            base *= 1 - SNARE_SLOW;
+        }
         return blocking ? base * (1 - GameConfig.BLOCK_SPEED_PENALTY) : base;
+    }
+
+    // ---------- Correntes (Tecelão de Correntes) ----------
+
+    /** Lentidão dentro de uma armadilha de correntes: nunca imobiliza. */
+    public static final double SNARE_SLOW = 0.45;
+    /** Tempo máximo seguido sob correntes; depois o jogador fica imune por {@link #SNARE_IMMUNITY} s. */
+    public static final double SNARE_MAX_HOLD = 1.2;
+    public static final double SNARE_IMMUNITY = 1.6;
+    private double snareTimer;
+    private double snareHeld;
+    private double snareImmunity;
+
+    /**
+     * Atualiza o efeito das correntes. Dentro de uma armadilha ativa o jogador fica mais lento; depois de
+     * {@link #SNARE_MAX_HOLD} s seguidos ele se solta e fica imune por alguns segundos (sem controle contínuo).
+     *
+     * @return verdadeiro se o jogador acabou de se soltar
+     */
+    public boolean updateSnare(double dt, boolean inside) {
+        snareImmunity = Math.max(0, snareImmunity - dt);
+        snareTimer = Math.max(0, snareTimer - dt);
+        if (!inside || snareImmunity > 0 || isDodgeInvulnerable()) {
+            snareHeld = inside ? snareHeld : 0;
+            return false;
+        }
+        snareTimer = 0.2;
+        snareHeld += dt;
+        if (snareHeld >= (wears(dungeonzero.items.ItemCatalog.SLAG_ARMOR) ? SNARE_MAX_HOLD / 2 : SNARE_MAX_HOLD)) {
+            snareHeld = 0;
+            snareTimer = 0;
+            snareImmunity = SNARE_IMMUNITY;
+            return true;
+        }
+        return false;
+    }
+
+    public boolean isSnared() {
+        return snareTimer > 0;
+    }
+
+    public boolean isSnareImmune() {
+        return snareImmunity > 0;
     }
 
     @Override
@@ -117,7 +163,39 @@ public class Player extends Entity {
         if (dodgeRemaining > 0) {
             dodgeElapsed += deltaSeconds;
             dodgeRemaining = Math.max(0, dodgeRemaining - deltaSeconds);
+            if (dodgeRemaining == 0) {
+                momentumTimer = MOMENTUM_WINDOW; // saiu da esquiva: o próximo golpe ganha impulso
+            }
+        } else {
+            momentumTimer = Math.max(0, momentumTimer - deltaSeconds);
         }
+    }
+
+    // ---------- Ímpeto de esquiva (1.2) ----------
+
+    /** Janela, depois de uma esquiva, em que o golpe ganha impulso. */
+    public static final double MOMENTUM_WINDOW = 0.8;
+    /** Bônus base do golpe com impulso e o máximo (a velocidade acima da base soma 1% a cada ponto). */
+    public static final double MOMENTUM_BASE = 0.15;
+    public static final double MOMENTUM_MAX = 0.45;
+    private double momentumTimer;
+    private boolean momentumStrike;
+
+    /**
+     * Multiplicador do golpe atual pelo ímpeto de esquiva: atacar logo depois de esquivar dá +15%, e cada ponto de
+     * velocidade de movimento acima da base soma 1% (até +45%) — recompensa as builds de mobilidade.
+     */
+    public double momentumMultiplier() {
+        if (!momentumStrike) {
+            return 1.0;
+        }
+        double base = attributes.base(Attribute.MOVE_SPEED);
+        double extra = Math.max(0, attributes.value(Attribute.MOVE_SPEED) - base) / 100.0;
+        return 1 + Math.min(MOMENTUM_MAX, MOMENTUM_BASE + extra);
+    }
+
+    public boolean isMomentumStrike() {
+        return momentumStrike;
     }
 
     // ---------- Combate ----------
@@ -143,10 +221,23 @@ public class Player extends Entity {
         attackCooldown = getAttackCooldownSeconds();
         specialAttack = special;
         leftHandStrike = !leftHandStrike;
+        momentumStrike = momentumTimer > 0 && !special;
+        momentumTimer = 0;
         return true;
     }
 
     // ---------- Arma equipada ----------
+
+    /** Está usando o equipamento com o id dado (arma, armadura ou acessório). */
+    public boolean wears(String itemId) {
+        for (dungeonzero.items.EquipmentSlot slot : dungeonzero.items.EquipmentSlot.values()) {
+            dungeonzero.items.Equipment e = inventory.getEquipped(slot);
+            if (e != null && e.getId().equals(itemId)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** Arma equipada, ou null (mãos nuas). */
     public Weapon getWeapon() {

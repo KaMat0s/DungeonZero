@@ -2,7 +2,7 @@
 ; Instala a versão portátil (target\dist\DungeonZero, com o Java próprio) na pasta do usuário, sem pedir
 ; administrador e sem usar o Windows Installer (MSI): o MSI antigo podia parar em arquivos travados de outros
 ; programas no disco com mais espaço livre (ex.: Wallpaper Engine). Cria atalhos e desinstalador.
-; Compilar: ISCC.exe /DAppVersion=1.1.0 packaging\installer\DungeonZero.iss
+; Compilar: ISCC.exe /DAppVersion=1.2.0 packaging\installer\DungeonZero.iss
 
 #ifndef AppVersion
   #define AppVersion "dev"

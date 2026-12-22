@@ -55,7 +55,7 @@ class EnemyAdaptationTest {
         return new AIWorld(arena.room, arena.player, arena.ai.getTime(), floor, AIConfig.DEFAULT, arena.areas,
                 arena.collision, arena.ai.getPerception(), arena.ai.getNavigation(), arena.ai.getReservations(),
                 arena.ai.getCoordinator(), new UtilityEvaluator(AIConfig.DEFAULT), arena.ai.getStatistics(),
-                null);
+                null, arena.ai.getEchoes());
     }
 
     /** Faz o inimigo "presenciar" um estilo de jogo (eventos observáveis) antes do combate. */

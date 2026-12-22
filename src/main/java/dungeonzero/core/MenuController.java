@@ -50,8 +50,9 @@ public final class MenuController implements MenuView {
             "Sair");
     static final List<String> PAUSE_ITEMS = List.of("Continuar", "Opções", "Como jogar", "Menu principal");
     static final List<String> OPTION_ITEMS = List.of("Música", "Efeitos", "Dicas do tutorial", "Escala da interface",
-            "Reduzir tremor", "Tela cheia", "Como jogar", "Voltar");
+            "Reduzir tremor", "Tela cheia", "Reduzir clarões", "Como jogar", "Voltar");
     static final List<String> CONFIRM_ITEMS = List.of("Não, voltar", "Sim, começar de novo");
+    static final List<String> MODE_ITEMS = List.of("Expedição", "Expedição Clássica", "Voltar");
 
     static final int OPTION_MUSIC = 0;
     static final int OPTION_EFFECTS = 1;
@@ -59,8 +60,9 @@ public final class MenuController implements MenuView {
     static final int OPTION_UI_SCALE = 3;
     static final int OPTION_SHAKE = 4;
     static final int OPTION_FULLSCREEN = 5;
-    static final int OPTION_HOW_TO = 6;
-    static final int OPTION_BACK = 7;
+    static final int OPTION_FLASHES = 6;
+    static final int OPTION_HOW_TO = 7;
+    static final int OPTION_BACK = 8;
 
     private static final String SAVE_FAILED = "Não foi possível salvar as opções; elas valem até fechar o jogo.";
     private static final String NO_RUN = "Nenhuma partida em andamento.";
@@ -73,6 +75,8 @@ public final class MenuController implements MenuView {
     private final Supplier<RunRecords> records;
 
     private Screen screen = Screen.MAIN;
+    private ExpeditionMode chosenMode = ExpeditionMode.EXPEDITION;
+    private Supplier<RunRecords> classicRecords = RunRecords::new;
     /** Tela a que OPTIONS volta (MAIN ou PAUSE). */
     private Screen optionsOrigin = Screen.MAIN;
     /** Tela a que HOW_TO_PLAY volta (PAUSE ou OPTIONS). */
@@ -131,7 +135,7 @@ public final class MenuController implements MenuView {
         menuTime += deltaSeconds;
         return switch (screen) {
             case MAIN -> updateMain();
-            case PAUSE, CONFIRM_NEW_GAME -> updateList();
+            case PAUSE, CONFIRM_NEW_GAME, SELECT_MODE -> updateList();
             case OPTIONS -> updateOptions();
             case HOW_TO_PLAY -> {
                 if (closePressed()) {
@@ -183,10 +187,7 @@ public final class MenuController implements MenuView {
         feedback = "";
         switch (selected) {
             case NEW_GAME -> {
-                if (!runInProgress.getAsBoolean()) {
-                    return Result.NEW_GAME;
-                }
-                screen = Screen.CONFIRM_NEW_GAME;
+                screen = runInProgress.getAsBoolean() ? Screen.CONFIRM_NEW_GAME : Screen.SELECT_MODE;
                 selected = 0;
             }
             case CONTINUE -> {
@@ -236,9 +237,20 @@ public final class MenuController implements MenuView {
     }
 
     private Result activateList() {
+        if (screen == Screen.SELECT_MODE) {
+            if (selected <= 1) {
+                chosenMode = selected == 0 ? ExpeditionMode.EXPEDITION : ExpeditionMode.CLASSIC;
+                return Result.NEW_GAME;
+            }
+            screen = Screen.MAIN;
+            selected = NEW_GAME;
+            return Result.NONE;
+        }
         if (screen == Screen.CONFIRM_NEW_GAME) {
             if (selected == 1) {
-                return Result.NEW_GAME;
+                screen = Screen.SELECT_MODE;
+                selected = 0;
+                return Result.NONE;
             }
             screen = Screen.MAIN;
             selected = NEW_GAME;
@@ -313,7 +325,7 @@ public final class MenuController implements MenuView {
 
     private void activateOption() {
         switch (selected) {
-            case OPTION_TUTORIAL, OPTION_SHAKE, OPTION_FULLSCREEN -> adjust(selected, +1);
+            case OPTION_TUTORIAL, OPTION_SHAKE, OPTION_FULLSCREEN, OPTION_FLASHES -> adjust(selected, +1);
             case OPTION_UI_SCALE -> adjust(selected, options.getUiScale() >= GameOptions.UI_SCALES[
                     GameOptions.UI_SCALES.length - 1] ? -3 : +1);
             case OPTION_HOW_TO -> openHowTo(Screen.OPTIONS);
@@ -334,6 +346,7 @@ public final class MenuController implements MenuView {
             case OPTION_UI_SCALE -> options.stepUiScale(direction);
             case OPTION_SHAKE -> options.setReduceShake(!options.isReduceShake());
             case OPTION_FULLSCREEN -> options.setFullscreen(!options.isFullscreen());
+            case OPTION_FLASHES -> options.setReduceFlashes(!options.isReduceFlashes());
             default -> {
                 return;
             }
@@ -409,6 +422,7 @@ public final class MenuController implements MenuView {
             case PAUSE -> PAUSE_ITEMS;
             case OPTIONS -> OPTION_ITEMS;
             case CONFIRM_NEW_GAME -> CONFIRM_ITEMS;
+            case SELECT_MODE -> MODE_ITEMS;
             case HOW_TO_PLAY, STATISTICS, CREDITS -> List.of();
         };
     }
@@ -459,6 +473,11 @@ public final class MenuController implements MenuView {
     }
 
     @Override
+    public boolean isReduceFlashes() {
+        return options.isReduceFlashes();
+    }
+
+    @Override
     public boolean isReduceShake() {
         return options.isReduceShake();
     }
@@ -466,6 +485,31 @@ public final class MenuController implements MenuView {
     @Override
     public boolean isFullscreen() {
         return options.isFullscreen();
+    }
+
+    /** Modo escolhido na tela de seleção (vale para o próximo "Novo Jogo"). */
+    public ExpeditionMode getChosenMode() {
+        return chosenMode;
+    }
+
+    public void setClassicRecords(Supplier<RunRecords> source) {
+        this.classicRecords = source;
+    }
+
+    private Supplier<String> legacyLine = () -> "";
+
+    public void setLegacyLine(Supplier<String> source) {
+        this.legacyLine = source;
+    }
+
+    @Override
+    public String getLegacyLine() {
+        return legacyLine.get();
+    }
+
+    @Override
+    public RunRecords getClassicRecords() {
+        return classicRecords.get();
     }
 
     public GameOptions getOptions() {

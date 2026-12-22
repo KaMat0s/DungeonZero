@@ -19,6 +19,9 @@ import dungeonzero.ai.core.Personality;
 import dungeonzero.ai.core.Strategy;
 import dungeonzero.ai.decision.AdaptiveWeightSystem;
 import dungeonzero.ai.decision.UtilityEvaluator;
+import dungeonzero.ai.enemies.AxiomaAI;
+import dungeonzero.ai.enemies.BellAI;
+import dungeonzero.ai.enemies.BellowsAI;
 import dungeonzero.ai.enemies.CrawlerAI;
 import dungeonzero.ai.enemies.DesecratedKnightAI;
 import dungeonzero.ai.enemies.DungeonKeeperAI;
@@ -27,11 +30,14 @@ import dungeonzero.ai.enemies.MalakarAI;
 import dungeonzero.ai.enemies.GoblinArcherAI;
 import dungeonzero.ai.enemies.GolemAI;
 import dungeonzero.ai.enemies.KnightAI;
+import dungeonzero.ai.enemies.MirrorAI;
 import dungeonzero.ai.enemies.SentinelAI;
 import dungeonzero.ai.enemies.SkeletonAI;
 import dungeonzero.ai.enemies.SlimeAI;
 import dungeonzero.ai.enemies.StalkerAI;
 import dungeonzero.ai.enemies.VoidCasterAI;
+import dungeonzero.ai.enemies.VarkosAI;
+import dungeonzero.ai.enemies.WeaverAI;
 import dungeonzero.ai.memory.DungeonMemory;
 import dungeonzero.ai.memory.StrategyHistory;
 import dungeonzero.ai.navigation.NavigationSystem;
@@ -91,6 +97,8 @@ public final class AISystem {
     private final PerceptionSystem perception = new PerceptionSystem();
     private final NavigationSystem navigation;
     private final AttackReservationSystem reservations;
+    /** Ecos de combate do jogador (compartilhados pelo Espelho de Mercúrio e por Axioma). */
+    private final dungeonzero.combat.CombatEchoSystem echoes = new dungeonzero.combat.CombatEchoSystem();
     private final EnemyCoordinator coordinator = new EnemyCoordinator();
     private final UtilityEvaluator evaluator;
     private final AINotices notices = new AINotices();
@@ -271,11 +279,13 @@ public final class AISystem {
             pending.clear();
             reservations.clear();
             coordinator.clear();
+            echoes.reset();
             currentRoom = room;
         }
         navigation.beginFrame();
         tracker.update(dt, time);
         observePlayer(player, room);
+        echoes.observe(player, time);
         deliverPending();
 
         List<Enemy> enemies = room.getEnemies();
@@ -290,7 +300,7 @@ public final class AISystem {
         reservations.setLimit(config.meleeAttackerLimit(floor, alive, commander));
         reservations.update(dt);
         AIWorld world = new AIWorld(room, player, time, floor, config, areas, collision, perception, navigation,
-                reservations, coordinator, evaluator, stats, events);
+                reservations, coordinator, evaluator, stats, events, echoes);
 
         PlayerSample sample = sample(player, room);
         tracker.tick(dt, sample);
@@ -348,6 +358,29 @@ public final class AISystem {
         if (enemy instanceof DungeonKeeper) {
             return new DungeonKeeperAI();
         }
+        if (enemy instanceof dungeonzero.entities.foundry.Varkos) {
+            return new VarkosAI();
+        }
+        if (enemy instanceof dungeonzero.entities.foundry.Axioma) {
+            return new AxiomaAI();
+        }
+        // Fundição das Frequências: antes das Cavernas (algumas espécies herdam classes das Cavernas).
+        if (enemy instanceof dungeonzero.entities.foundry.SlagBellows) {
+            return new BellowsAI();
+        }
+        if (enemy instanceof dungeonzero.entities.foundry.CrackedBell) {
+            return new BellAI();
+        }
+        if (enemy instanceof dungeonzero.entities.foundry.ChainWeaver) {
+            return new WeaverAI();
+        }
+        if (enemy instanceof dungeonzero.entities.foundry.MercuryMirror) {
+            return new MirrorAI();
+        }
+        if (enemy instanceof dungeonzero.entities.foundry.BronzeWarden) {
+            return new KnightAI();
+        }
+        // Rastejante (Crawler), Prensador (Golem) e Arpoador (arqueiro) seguem pelas classes-base abaixo.
         // Cavernas da Corrupção: espécies com comportamento próprio (as variantes corrompidas de slime,
         // esqueleto e goblin herdam o da espécie original).
         if (enemy instanceof DesecratedKnight) {
@@ -653,7 +686,7 @@ public final class AISystem {
 
     private AIWorld worldForEvents() {
         return new AIWorld(currentRoom, lastPlayer, time, floor, config, null, collision, perception, navigation,
-                reservations, coordinator, evaluator, stats, events);
+                reservations, coordinator, evaluator, stats, events, echoes);
     }
 
     // =====================================================================================
@@ -718,6 +751,20 @@ public final class AISystem {
 
     public PlayerBehaviorTracker getTracker() {
         return tracker;
+    }
+
+    /** O jogador usou um relé da Fundição (memória da masmorra). */
+    public dungeonzero.combat.CombatEchoSystem getEchoes() {
+        return echoes;
+    }
+
+    public void recordCircuitUse(boolean overload) {
+        dungeonMemory.recordCircuitUse(overload);
+    }
+
+    /** Um golpe do jogador acertou com a categoria de arma indicada (memória da masmorra). */
+    public void recordWeaponHit(String category) {
+        dungeonMemory.recordWeaponHit(category);
     }
 
     public DungeonMemory getDungeonMemory() {

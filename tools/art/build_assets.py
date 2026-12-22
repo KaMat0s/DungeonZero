@@ -22,9 +22,12 @@ import cavern_items  # noqa: E402
 import cavern_enemies  # noqa: E402
 import cavern_decor  # noqa: E402
 import cavern_bosses  # noqa: E402
+import foundry_items  # noqa: E402
+import foundry_ref  # noqa: E402
+import foundry_anim  # noqa: E402  (depois de foundry_ref: anima os recortes gerados por ele)
 
 # sanctuary_ref precisa vir antes de merchants_ref (calcula as máscaras da imagem oficial usadas pelos dois).
-MODULES = [items, sanctuary_ref, merchants_ref, icons, title_ref, cavern_items, cavern_enemies, cavern_decor, cavern_bosses]
+MODULES = [items, sanctuary_ref, merchants_ref, icons, title_ref, cavern_items, cavern_enemies, cavern_decor, cavern_bosses, foundry_items, foundry_ref, foundry_anim]
 
 
 def main():

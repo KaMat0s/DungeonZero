@@ -36,7 +36,10 @@ class EliteRollTest {
         assertTrue(seen(7, false).contains(EliteModifier.CORRUPTED));
         assertFalse(seen(7, false).contains(EliteModifier.COMMANDER));
         assertTrue(seen(8, false).contains(EliteModifier.COMMANDER));
-        assertEquals(EnumSet.allOf(EliteModifier.class), seen(9, false));
+        assertEquals(EnumSet.complementOf(EnumSet.of(EliteModifier.TEMPERED)), seen(9, false));
+        // 1.2: o Temperado é exclusivo da Fundição (21+).
+        assertFalse(seen(20, false).contains(EliteModifier.TEMPERED));
+        assertEquals(EnumSet.allOf(EliteModifier.class), seen(21, false));
     }
 
     @Test

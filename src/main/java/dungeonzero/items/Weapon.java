@@ -50,9 +50,12 @@ public class Weapon extends Equipment {
         return upgradeLevel;
     }
 
-    /** Ataque ganho por nível: 15% do bônus base, no mínimo 2 (a espada inicial também evolui). */
+    /**
+     * Ataque ganho por nível: 15% do bônus base, no mínimo 3 (1.2: era 2). O mínimo maior é o caminho de recuperação de
+     * quem só encontrou armas simples — a forja da Chloe compensa parte da falta de sorte.
+     */
     public int getUpgradeStep() {
-        return Math.max(2, (int) Math.round(super.getAttackBonus() * 0.15));
+        return Math.max(3, (int) Math.round(super.getAttackBonus() * 0.15));
     }
 
     /** Bônus de ataque com os aprimoramentos. */

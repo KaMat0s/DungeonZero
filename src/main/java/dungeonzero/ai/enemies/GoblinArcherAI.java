@@ -189,6 +189,11 @@ public class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavior {
                 Projectile shot = new Projectile(archer.getCenterX(), archer.getCenterY() - 8,
                         target.x, target.y - 6, archer.getProjectileSpeed(), archer.getRangedAttack(),
                         Enemy.nextAttackId(), archer);
+                if (archer.firesHarpoon()) {
+                    shot.markHarpoon();
+                } else if (archer.firesChain()) {
+                    shot.markChain();
+                }
                 w.room().getProjectiles().add(archer.firesCrystal() ? shot.markCrystal() : shot);
                 if (shotStrategy == Strategy.LEAD_SHOT) {
                     w.events().onLeadShot(ctl);
@@ -199,6 +204,9 @@ public class GoblinArcherAI implements dungeonzero.ai.control.EnemyBehavior {
             archer.setAttackCooldown(archer.getAttackInterval() * factor);
             if (archer.repositionsAfterShot()) {
                 repositionUrge = 1.6;
+                archer.playSpecialAnimation(); // recuo ágil depois do disparo
+            } else if (archer.firesHarpoon() || archer.firesChain()) {
+                archer.playSpecialAnimation(); // arremesso do arpão / das correntes
             }
             ctl.enterRecovery(shotStrategy, w);
             return false;

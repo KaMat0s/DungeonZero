@@ -29,6 +29,8 @@ public final class BossSchedule {
         DESECRATED_KNIGHT("Cavaleiro Profanado", 10, true),
         FUNGAL_KEEPER("Mantenedor Fúngico", 15, true),
         MALAKAR("Malakar, o Coração Corrompido", 20, true),
+        VARKOS("Varkos, Mestre das Prensas", 25, true),
+        AXIOMA("Axioma, o Motor de Mil Ecos", 30, true),
         CORRUPTION_WEAVER("Tecelão da Corrupção", 0, false),
         RUNE_DEVOURER("Devorador de Runas", 0, false);
 
@@ -81,6 +83,8 @@ public final class BossSchedule {
             case DESECRATED_KNIGHT -> new DesecratedKnight(x, y);
             case FUNGAL_KEEPER -> new FungalKeeper(x, y);
             case MALAKAR -> new Malakar(x, y);
+            case VARKOS -> new dungeonzero.entities.foundry.Varkos(x - 4, y - 4);
+            case AXIOMA -> new dungeonzero.entities.foundry.Axioma(x - 16, y - 6);
             default -> throw new IllegalStateException("Chefe sem implementação: " + b);
         });
     }

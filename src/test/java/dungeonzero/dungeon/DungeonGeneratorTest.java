@@ -79,9 +79,10 @@ class DungeonGeneratorTest {
     }
 
     @Test
-    @DisplayName("Saída existe nos andares 1–4 (EXIT); no 5 a saída é a arena do chefe; no 20 (fim) não há saída")
+    @DisplayName("Saída existe nos andares 1–4 (EXIT); no 5 a saída é a arena do chefe; no 20 também; no 30 (fim) não há saída")
     void exitRules() {
-        assertFalse(floor(20, 1).hasExit());
+        assertTrue(floor(20, 1).hasExit());
+        assertFalse(floor(30, 1).hasExit());
         for (long seed = 0; seed < SEEDS; seed++) {
             for (int n = 1; n <= 4; n++) {
                 Floor f = floor(n, seed);
@@ -177,7 +178,7 @@ class DungeonGeneratorTest {
     @DisplayName("Andar fora do intervalo é rejeitado (0 e acima do último andar previsto)")
     void invalidFloor() {
         assertThrows(IllegalArgumentException.class, () -> floor(0, 1));
-        assertThrows(IllegalArgumentException.class, () -> floor(21, 1));
+        assertThrows(IllegalArgumentException.class, () -> floor(31, 1));
     }
 
     private static String signature(Floor f) {
