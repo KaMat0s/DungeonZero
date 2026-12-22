@@ -210,3 +210,33 @@ jobs:
         with:
           name: DungeonZero-Setup
           path: target/installer/DungeonZero-Setup.exe
+
+  # Release do GitHub: só quando uma tag v* é enviada e todos os passos do Windows passaram.
+  release:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Baixar os pacotes gerados no Windows
+        uses: actions/download-artifact@v5
+        with:
+          path: dist
+
+      - name: Criar a Release com os pacotes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          ls -R dist
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Dungeon Zero ${GITHUB_REF_NAME#v}" \
+            --notes-file docs/NOTAS-DA-VERSAO.md \
+            dist/DungeonZero-Setup/DungeonZero-Setup.exe \
+            dist/DungeonZero-Windows-x64-Portable/DungeonZero-Windows-x64-Portable.zip \
+            dist/DungeonZero-jar/DungeonZero.jar
