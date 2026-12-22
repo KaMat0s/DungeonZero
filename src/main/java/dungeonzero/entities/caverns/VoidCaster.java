@@ -23,6 +23,13 @@ public class VoidCaster extends GoblinArcher {
 
     public VoidCaster(double x, double y, Difficulty difficulty) {
         super(x, y, 20, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 78, 380, 2.0, 0, 0);
+        useAnimation("caster");
+    }
+
+    /** Conjurador frágil: protegido pelos aliados corpo a corpo. */
+    @Override
+    public boolean isFragileSupport() {
+        return true;
     }
 
     @Override

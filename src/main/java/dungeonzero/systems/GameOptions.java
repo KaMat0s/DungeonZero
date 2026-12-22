@@ -19,6 +19,8 @@ public final class GameOptions {
     public static final int[] UI_SCALES = {90, 100, 115, 130};
     private int uiScale = 100;
     private boolean reduceShake;
+    /** HUD compacta: minimapa e efeitos temporários recolhidos (tecla H). */
+    private boolean hudCompact;
     /** Tela cheia sem bordas (padrão); desligada = janela de 960×640. */
     private boolean fullscreen = true;
 
@@ -87,6 +89,14 @@ public final class GameOptions {
         this.fullscreen = fullscreen;
     }
 
+    public boolean isHudCompact() {
+        return hudCompact;
+    }
+
+    public void setHudCompact(boolean compact) {
+        this.hudCompact = compact;
+    }
+
     /** Copia os valores de outra instância. */
     public void copyFrom(GameOptions other) {
         musicVolume = other.musicVolume;
@@ -95,6 +105,7 @@ public final class GameOptions {
         uiScale = other.uiScale;
         reduceShake = other.reduceShake;
         fullscreen = other.fullscreen;
+        hudCompact = other.hudCompact;
     }
 
     /** Volume arredondado ao passo e limitado a 0–100. */

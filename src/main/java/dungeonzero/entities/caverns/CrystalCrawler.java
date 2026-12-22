@@ -18,6 +18,7 @@ public class CrystalCrawler extends Enemy {
 
     public CrystalCrawler(double x, double y, Difficulty difficulty) {
         super(x, y, 26, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 125, 360, 1.5, 0.4, 18);
+        useAnimation("crawler");
     }
 
     @Override

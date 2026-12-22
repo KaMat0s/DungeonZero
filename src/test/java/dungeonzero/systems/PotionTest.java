@@ -72,7 +72,7 @@ class PotionTest {
     }
 
     @Test
-    @DisplayName("P04 — Efeitos alteram atributos (ordem: equipamento → poções)")
+    @DisplayName("P04 — Efeitos alteram atributos (ordem: equipamento → poções); somas com teto")
     void buffsModifyAttributes() {
         Player p = new Player(100, 100);
         p.getInventory().forceEquip(ItemCatalog.equipment(ItemCatalog.IRON_SWORD));
@@ -92,7 +92,8 @@ class PotionTest {
         double heavyDodge = GameConfig.DODGE_COOLDOWN + ArmorClass.HEAVY.bonus(Attribute.DODGE_RECOVERY);
         assertEquals(heavyDodge * 0.75, p.getDodgeCooldown(), 1e-9);
         drink(p, ItemCatalog.ELIXIR_ABYSS);
-        assertEquals((int) Math.round(17 * (1 + 0.25 + 0.40)), p.getAttack());
+        // Fúria + Abismo somariam +65%: o teto das poções limita a +50% (sem acúmulo sem fim).
+        assertEquals((int) Math.round(17 * (1 + dungeonzero.entities.PlayerBuffs.MAX_ATTACK_BONUS)), p.getAttack());
         assertEquals((int) Math.round(9 * (1 + 0.30 - 0.20)), p.getDefense());
     }
 

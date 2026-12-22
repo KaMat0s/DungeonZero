@@ -34,6 +34,32 @@ public class FungalKeeper extends CavernBoss {
         return applied;
     }
 
+    private boolean regenerating;
+    private int linkedPods;
+
+    /** Estado da regeneração (definido pela inteligência a cada quadro). */
+    public void setRegeneration(boolean regenerating, int linkedPods) {
+        this.regenerating = regenerating;
+        this.linkedPods = linkedPods;
+    }
+
+    public boolean isRegenerating() {
+        return regenerating;
+    }
+
+    public int getLinkedPods() {
+        return linkedPods;
+    }
+
+    @Override
+    public String getStatusLabel() {
+        if (linkedPods <= 0) {
+            return null;
+        }
+        String pods = linkedPods + (linkedPods == 1 ? " esporângio" : " esporângios");
+        return regenerating ? "regenerando (" + pods + ")" : pods;
+    }
+
     @Override
     public String getPhaseName(int phase) {
         return phase == 1 ? "O Zelador" : "A Infestação";

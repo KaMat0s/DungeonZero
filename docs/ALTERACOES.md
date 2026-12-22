@@ -1,3 +1,124 @@
+# Relatório de alterações — 1.0.7 → 1.1.0 (estabilidade, balanceamento e refinamento)
+
+Resumo por etapa do documento. Detalhes de testes em `docs/TESTES.md`; números do bot em `docs/BALANCEAMENTO.md`;
+relatório final (o que foi testado, o que foi feito sem validação e o que ficou de fora) em `docs/RELATORIO-1.1.0.md`.
+
+## Etapa 1 — Salvamento completo (formato 3)
+
+| Antes (1.0.7) | Agora |
+|---|---|
+| Salvava sala, posição, vida e feridos; IA, chefes e invocações recomeçavam | Grava também: memória da IA (masmorra, histórico de estratégias, observação do jogador, estatísticas), estado de cada inimigo e do seu controlador, fase/vida/recargas dos chefes, cristais e invocações (recriados pelo tipo), recargas do jogador e da poção, frequências e habilidade preparada, corrupção e efeitos temporários |
+| Estatísticas como objeto Java serializado | Estatísticas como texto (`cs.`/`ts.`), lidas também no formato antigo |
+| Sem verificação de integridade | Soma SHA-256 de todas as chaves; o arquivo temporário é relido e conferido antes de substituir o salvo; salvo adulterado ou incompleto → cópia de reserva; nada é apagado em silêncio (`run.falhou-*`) |
+| Continuar no meio de uma luta voltava direto à ação | Volta **em pausa** (o jogador decide quando retomar) |
+
+Não é gravado (documentado): o golpe ou esquiva do jogador em andamento no instante do salvamento e os controladores
+de inimigos de outras salas (recomeçam ao entrar, como no jogo normal). Novo: `utils/FieldState` (estado lógico por
+campos, sem serialização Java).
+
+## Etapa 3 — Chefes
+
+- **Dungeon Keeper (5):** *Carapaça do Guardião* — fora das brechas os golpes de arma causam 30% do dano; brechas de
+  1,1 s depois de cada golpe dele, durante a rajada, com a postura quebrada/exposta ou atordoado (125%). Habilidades
+  de Ressonância ignoram a carapaça. Texto "carapaça"/"BRECHA!" no acerto e na barra. Vida base 350 → 480 (com a
+  carapaça, a luta passou de ~12 s para ~25 s no bot; ver balanceamento).
+- **Cavaleiro Profanado (10):** posturas **Vanguarda** (golpes rápidos, investidas), **Baluarte** (escudo frontal:
+  35% do dano passa; contra-ataque anunciado de 0,35 s a quem insiste de frente; lento; lados e costas abertos) e
+  **Ruína** (fase 3, golpes pesados). Troca com aviso de 0,7 s e guarda aberta; muda pelo histórico do jogador
+  (agressivo → Baluarte; distante → Vanguarda), nunca por uma ação isolada (mínimo de 3,5 s na postura). Preparações
+  diferentes por postura. Texto "ESCUDO" no golpe aparado; postura na barra do chefe.
+- **Mantenedor Fúngico (15):** território em volta de onde nasce; **esporângios** (alvos secundários, 70 HP) brotam
+  na borda; com algum vivo, o chefe regenera 1,2%/s dentro do território depois de 2,5 s sem levar dano. Quebrar um
+  esporângio atordoa o chefe por 1 s. Invoca até 2 slimes com aviso de 0,9 s. Cogumelos simultâneos limitados a 9.
+- **Malakar (20):** cristais de corrupção resistem à arma (60%) e cedem às ressonâncias (250%); com o núcleo exposto,
+  as habilidades de Ressonância causam 50% a mais além do bônus do núcleo.
+- Avisos de mecânica na faixa da IA ("O CHEFE MUDA DE TÁTICA").
+
+## Etapa 4 — IA adaptativa
+
+- **Permanência numa região:** a observação do jogador mede o tempo por região de 96 px (com esquecimento); só conclui
+  depois de 4 s de histórico e 60% do tempo numa região. Conjurador do Vazio responde recarregando a área 40% mais
+  rápido e lançando-a sobre a região inteira.
+- **Consumíveis:** o Stalker aproveita a pausa depois de **ver** uma poção, com 0,35 s de reação (nunca antes).
+- **Proteção de unidades frágeis:** quando o jogador pressiona um atirador ou conjurador (a menos de 130 px), o corpo a
+  corpo mais próximo vira **protetor** e se coloca entre os dois (o atacante principal mais perto do jogador nunca é
+  retirado).
+- Fair play mantido: só o que cada inimigo viu, tempos de reação, sem leitura de comandos.
+
+## Etapa 5 — Animações dos 10 inimigos das Cavernas (andares 6–20)
+
+- `tools/art/cavern_anim.py` gera, **a partir dos recortes oficiais** (`cav_<nome>_0.png`), folhas com repouso (6),
+  caminhada (8), corrida (6), preparação (5), ataque (6, impacto no quadro 0), variantes para cima/baixo (esqueleto,
+  cavaleiro, stalker, goblin, conjurador), recuperação (3), dano (3), desequilíbrio (6), morte própria da espécie (10)
+  e habilidade (6). As partes (pernas, braços, arma, escudo, cabeça, capa, cristais) são separadas por polígonos e
+  movidas quadro a quadro; o giro usa Scale2x + vizinho mais próximo (só cores da arte original). Lado esquerdo por
+  espelhamento.
+- Novo pacote `dungeonzero.animation`: `AnimationClip`, `AnimationSet`, `AnimationLibrary` (metadados em cache),
+  `AnimationController` (máquina de estados por delta time, sem threads/timers), `AnimationEvent`,
+  `AnimationInput`, `AnimationState`. A preparação segue o progresso real do golpe e o quadro 0 do ataque é o
+  quadro em que o combate resolve o dano.
+- Morte: o clipe da espécie toca como efeito depois que o inimigo sai da sala.
+- Habilidade: tocada pelo Cavaleiro Corrompido (guarda), Conjurador (área do Vazio) e Sentinela (proteção); nas
+  outras 7 espécies o clipe existe mas ainda não é disparado.
+- Limitação: a folha oficial não tem arte de costas; "para cima" e "para baixo" são variantes do golpe com a mesma
+  vista lateral.
+
+## Etapas 2, 6 e 7 — Equipamento, ressonâncias e mercadores
+
+- Identidade das categorias de arma além do golpe: velocidade de caminhada (lâminas duplas +10% … martelo −8%),
+  eficiência do bloqueio (espadão +20% … lâminas duplas −20%) e **afinidade de ressonância** (leves → azul,
+  cortes pesados → vermelho, impacto/haste → cinza: +25% de duração; espada → +10% em todas). Mostrado na loja.
+- Raridade com efeitos próprios: Martelo Titânico (+35% contra postura quebrada/atordoados), Foice Espectral (quebrar
+  postura cura 8%), Lâmina do Abismo (+50% de pressão de postura). Armas comuns continuam sem desvantagem.
+- Luke: poções de tipos diferentes somam com teto (ataque +50%, defesa +40%, velocidade +30%).
+- Estatística nova: quebras de postura.
+
+## Etapa 8 — HUD
+
+- Painel que cobriria um aviso de ataque (preparação, alcance do golpe, área anunciada, chefe) **deixa de ser
+  desenhado** enquanto o aviso durar (antes só ficava transparente sobre o personagem).
+- **HUD compacta** (tecla H, gravada nas opções): recolhe minimapa e efeitos temporários; o painel de ressonância some
+  quando não há frequência ativa. Em luta de chefe o minimapa se recolhe sozinho.
+- Barra do chefe mostra o estado da mecânica (postura, esporângios, carapaça/brecha).
+- Capturas sem tela em 960×640, 1280×720, 1920×1080 e 2560×1440 (`docs/hud-*.png`).
+
+## Etapa 9 — BalanceBot
+
+- 9 perfis (espada inicial **sem** e **com** forja separados), mesma habilidade de reação (0,70) em todos, recursos
+  de cada perfil documentados; perfil de ressonâncias gera frequências e guarda habilidades de propósito; perfil de
+  recompensas desfavoráveis pode comprar na Chloe e forjar (caminho de recuperação).
+- Métricas novas: causa das derrotas, duração e dano por chefe, evolução de atributos nos andares 5/10/15/20,
+  economia, uso de ressonâncias, quebras de postura e desempenho por categoria de arma; CSV por partida; execução em
+  processos separados (`--merge`) para usar mais núcleos sem perder a reprodutibilidade.
+
+## Etapas 10 e 11 — Qualidade e distribuição
+
+- JaCoCo no Maven (relatório em `target/site/jacoco`); o workflow publica o resumo dos testes (JUnit) e a cobertura
+  na página da execução e os relatórios como artefato; ações atualizadas (checkout v6, setup-java v5,
+  upload-artifact v6).
+- Versão 1.1.0 (pom, scripts e instalador). O instalador Inno Setup da 1.0.7 (não publicada) entra nesta versão.
+
+---
+
+# Relatório de alterações — 1.0.6 → 1.0.7 (instalador com Inno Setup)
+
+**Problema:** o `DungeonZero-Setup.exe` (jpackage + WiX, um pacote MSI do Windows Installer) parou com "Another
+application has exclusive access to the file 'D:\SteamLibrary\...\wallpaper_engine\...\journal.baj'". O arquivo
+é do Wallpaper Engine, travado por ele; o Dungeon Zero não usa nada ali. Pacotes MSI resolvem pastas a partir do
+disco com mais espaço livre quando não há um disco fixo, e o Windows Installer tropeça em arquivos travados de outros
+programas.
+
+| Antes (1.0.6) | Agora |
+|---|---|
+| Instalador MSI (jpackage `--type exe` + WiX), em Arquivos de Programas, pedindo administrador | Instalador Inno Setup (`packaging/installer/DungeonZero.iss`): copia a versão portátil para `%LOCALAPPDATA%\Programs\Dungeon Zero`, sem administrador e sem Windows Installer; só fecha o próprio jogo ao atualizar |
+| — | Atalhos no menu Iniciar e na Área de Trabalho (opção marcada), "Jogar agora" no fim, desinstalador do Windows |
+| — | Se encontrar a versão MSI antiga (DisplayName "DungeonZero", editor "Kaique Matos Costa"), oferece removê-la |
+| Instalador opcional no workflow (falha não parava) | Obrigatório, com D13: instalação silenciosa sem administrador, confere arquivos e atalhos, abre o jogo instalado (`--smoke-test`) e desinstala |
+
+Partidas salvas e opções continuam em `%APPDATA%\DungeonZero` (não são apagadas ao desinstalar).
+
+---
+
 # Relatório de alterações — 1.0.5 → 1.0.6 (correção: partida salva não carregava)
 
 **Defeito:** depois de jogar de verdade, "Continuar" falhava. As estatísticas de combate guardam um `HashMap`

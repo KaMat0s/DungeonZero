@@ -23,6 +23,7 @@ public class CorruptedGolem extends Enemy {
 
     public CorruptedGolem(double x, double y, Difficulty difficulty) {
         super(x, y, 26, 16, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 48, 300, 2.3, 0.7, 20);
+        useAnimation("golem");
     }
 
     public void setPackMates(int mates) {

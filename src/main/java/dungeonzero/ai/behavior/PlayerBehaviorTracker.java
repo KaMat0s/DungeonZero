@@ -28,6 +28,12 @@ public class PlayerBehaviorTracker {
 
     /** Intervalo entre amostras de movimento. */
     public static final double SAMPLE_INTERVAL = 0.25;
+    /** Lado das regiões usadas para detectar permanência num mesmo lugar. */
+    public static final double ZONE_SIZE = 96;
+    /** Tempo observado mínimo (com decaimento) antes de concluir que o jogador se fixou numa região. */
+    public static final double CAMPING_MIN_SECONDS = 4.0;
+    /** Fração do tempo observado numa só região para contar como permanência. */
+    public static final double CAMPING_SHARE = 0.6;
     private static final double CLOSE = 70;
     private static final double FAR = 150;
     private static final double RETREAT_CHECK = 0.8;
@@ -99,6 +105,9 @@ public class PlayerBehaviorTracker {
     private double dLowHp;
     private double dLowHpRetreat;
     private final Map<Direction, Double> dDodgeDirections = new EnumMap<>(Direction.class);
+    /** Tempo (com decaimento) em cada região de {@link #ZONE_SIZE} px da sala, chave "coluna,linha". */
+    private final Map<String, Double> zoneTime = new java.util.HashMap<>();
+    private double lastPotionTime = -100;
 
     // ---------- estado de observação ----------
     private double time;
@@ -140,6 +149,8 @@ public class PlayerBehaviorTracker {
         dLowHp *= k;
         dLowHpRetreat *= k;
         dDodgeDirections.replaceAll((d, v) -> v * k);
+        zoneTime.replaceAll((z, v) -> v * k);
+        zoneTime.values().removeIf(v -> v < 0.01);
         patterns.expire(now);
     }
 
@@ -210,6 +221,7 @@ public class PlayerBehaviorTracker {
             case COMBINATION -> combinations++;
             case POTION_USED -> {
                 potions++;
+                lastPotionTime = event.time();
                 dPotions++;
                 observed++;
             }
@@ -273,6 +285,8 @@ public class PlayerBehaviorTracker {
         }
         samples++;
         dTime += SAMPLE_INTERVAL;
+        zoneTime.merge((int) Math.floor(s.x() / ZONE_SIZE) + "," + (int) Math.floor(s.y() / ZONE_SIZE),
+                SAMPLE_INTERVAL, Double::sum);
         distanceSum += s.nearestDistance();
         distanceSamples++;
         double weight = SAMPLE_INTERVAL;
@@ -428,6 +442,38 @@ public class PlayerBehaviorTracker {
     }
 
     // ---------- consultas ----------
+
+    /** Região onde o jogador vem permanecendo (centro em px e fração do tempo), ou null. */
+    public record CampingSpot(double x, double y, double share) {
+    }
+
+    /**
+     * Região em que o jogador vem permanecendo: exige histórico ({@link #CAMPING_MIN_SECONDS}) e predominância
+     * ({@link #CAMPING_SHARE}); uma passagem rápida não conta.
+     */
+    public CampingSpot campingSpot() {
+        double total = 0;
+        String best = null;
+        double bestTime = 0;
+        for (Map.Entry<String, Double> e : zoneTime.entrySet()) {
+            total += e.getValue();
+            if (e.getValue() > bestTime) {
+                bestTime = e.getValue();
+                best = e.getKey();
+            }
+        }
+        if (best == null || total < CAMPING_MIN_SECONDS || bestTime / total < CAMPING_SHARE) {
+            return null;
+        }
+        String[] cr = best.split(",");
+        return new CampingSpot((Integer.parseInt(cr[0]) + 0.5) * ZONE_SIZE, (Integer.parseInt(cr[1]) + 0.5) * ZONE_SIZE,
+                bestTime / total);
+    }
+
+    /** Segundos desde a última poção vista (grande se nunca viu). */
+    public double secondsSincePotion() {
+        return time - lastPotionTime;
+    }
 
     public PatternDetector getPatterns() {
         return patterns;

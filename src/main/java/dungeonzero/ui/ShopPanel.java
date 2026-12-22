@@ -357,6 +357,8 @@ public final class ShopPanel {
         HUD.shadowText(g, "Área: " + weapon.getWeaponCategory().getShape().getDisplayName() + " · "
                 + weapon.getWeaponCategory().describeTargets(), x, y, TEXT);
         y += 15;
+        HUD.shadowText(g, dungeonzero.combat.WeaponResonance.describe(weapon.getWeaponCategory()), x, y, TEXT);
+        y += 15;
         HUD.shadowText(g, "Efeito: " + weapon.getEffect().getDescription(), x, y, TEXT);
         y += 18;
         HUD.shadowText(g, "* estimativa sem defesa inimiga", x, y, MUTED);

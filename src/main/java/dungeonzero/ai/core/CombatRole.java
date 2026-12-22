@@ -10,7 +10,8 @@ public enum CombatRole {
     RANGED_SUPPORT("suporte à distância"),
     RECOVERING("em recuperação"),
     REPOSITIONING("em reposicionamento"),
-    WAITING("aguardando vez");
+    WAITING("aguardando vez"),
+    PROTECTOR("protegendo aliado frágil");
 
     private final String displayName;
 

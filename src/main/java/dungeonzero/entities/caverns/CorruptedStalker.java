@@ -19,6 +19,7 @@ public class CorruptedStalker extends Enemy {
     public CorruptedStalker(double x, double y, Difficulty difficulty) {
         super(x, y, 20, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 150, 380, 1.25, 0.32,
                 18);
+        useAnimation("stalker");
     }
 
     /** O jogador está de costas para o Stalker (olhando para o lado oposto). */

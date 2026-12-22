@@ -17,7 +17,7 @@ class BalanceBotTest {
     @DisplayName("BB01 — Só com o equipamento inicial (espada forjada na Chloe) o bot passa dos andares 1–5 e vence o Keeper")
     void starterClearsCrypt() {
         for (long seed = 1001; seed <= 1003; seed++) {
-            BalanceBot.RunResult run = new BalanceBot(BalanceBot.Profile.STARTER, seed).play(5);
+            BalanceBot.RunResult run = new BalanceBot(BalanceBot.Profile.STARTER_FORGED, seed).play(5);
             assertEquals(5, run.floors.size(), "seed " + seed);
             for (BalanceBot.FloorStats floor : run.floors) {
                 assertFalse(floor.died, "morreu no andar " + floor.floor + " (seed " + seed + ")");

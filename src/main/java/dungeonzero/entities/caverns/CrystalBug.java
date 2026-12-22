@@ -18,6 +18,7 @@ public class CrystalBug extends Slime {
 
     public CrystalBug(double x, double y, Difficulty difficulty) {
         super(x, y, 12, 9, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 165, 300, 1.0, 0.32, 10);
+        useAnimation("bug");
     }
 
     @Override

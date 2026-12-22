@@ -187,6 +187,67 @@ public final class AISystem {
         notices.newFloor();
     }
 
+    // =====================================================================================
+    // Partida salva: memória adaptativa e estado de cada inimigo
+    // =====================================================================================
+
+    private static final java.util.Set<Class<?>> MEMORY_PARTS = java.util.Set.of(DungeonMemory.class,
+            StrategyHistory.class, PlayerBehaviorTracker.class, AIStatistics.class);
+
+    /**
+     * Grava a memória adaptativa: o que a masmorra aprendeu sobre o jogador (perfil, estratégias que funcionaram,
+     * habilidades vistas), o combate em andamento (contagens do rastreador) e as estatísticas da IA.
+     */
+    public void exportMemory(java.util.Properties out) {
+        dungeonzero.utils.FieldState.export(this, "ai.", out, MEMORY_PARTS);
+    }
+
+    /** Restaura a memória gravada (depois de {@link #newGame} e {@link #setFloor}). */
+    public void importMemory(java.util.Properties in) {
+        int keepFloor = floor;
+        dungeonzero.utils.FieldState.restore(this, "ai.", in, MEMORY_PARTS);
+        floor = keepFloor;
+        currentRoom = null; // a sala é reconhecida no próximo quadro
+    }
+
+    /**
+     * Grava o estado de um inimigo: o próprio inimigo (vida, postura, preparação, tempos de recarga, elite…), o
+     * controlador (estado, estratégia, pesos aprendidos) e o comportamento da espécie (fase vista, recargas
+     * especiais, cristais invocados…).
+     */
+    public void exportEnemy(Enemy enemy, String prefix, java.util.Properties out) {
+        dungeonzero.utils.FieldState.export(enemy, prefix, out);
+        AIController controller = controllers.get(enemy);
+        if (controller != null) {
+            out.setProperty(prefix + "ctl", "1");
+            dungeonzero.utils.FieldState.export(controller, prefix + "c.", out,
+                    java.util.Set.of(AdaptiveWeightSystem.class));
+            dungeonzero.utils.FieldState.export(controller.getBehavior(), prefix + "b.", out);
+        }
+    }
+
+    /**
+     * Retoma a sala em que a partida foi salva: a IA não trata o primeiro quadro como "entrada numa sala nova" (o
+     * que descartaria os controladores restaurados e faria um chefe repetir a troca de fase).
+     */
+    public void resumeRoom(Room room) {
+        currentRoom = room;
+    }
+
+    /**
+     * Restaura o que {@link #exportEnemy} gravou. O controlador (estado de combate) só é recriado para inimigos da
+     * sala atual: nas outras salas a IA recomeça ao entrar, como no jogo normal.
+     */
+    public void importEnemy(Enemy enemy, String prefix, java.util.Properties in, boolean inCurrentRoom) {
+        dungeonzero.utils.FieldState.restore(enemy, prefix, in);
+        if (inCurrentRoom && in.getProperty(prefix + "ctl") != null) {
+            AIController controller = controllerFor(enemy);
+            dungeonzero.utils.FieldState.restore(controller, prefix + "c.", in,
+                    java.util.Set.of(AdaptiveWeightSystem.class));
+            dungeonzero.utils.FieldState.restore(controller.getBehavior(), prefix + "b.", in);
+        }
+    }
+
     /** Fim da partida (derrota ou vitória): consolida o combate em andamento para o relatório final. */
     public void endRun() {
         endCombat();
@@ -774,6 +835,11 @@ public final class AISystem {
             if (phaseListener != null) {
                 phaseListener.accept(controller.getEnemy(), phase);
             }
+        }
+
+        @Override
+        public void onBossMechanic(AIController controller, String text) {
+            notices.request(AINotices.Notice.MECHANIC, controller.getEnemy().getName() + " — " + text, time);
         }
     }
 

@@ -22,6 +22,8 @@ public class Malakar extends CavernBoss {
     public static final double EMPOWERED_DAMAGE = 0.5;
     /** Dano extra recebido com o núcleo exposto. */
     public static final double EXPOSED_CORE_DAMAGE = 1.6;
+    /** Habilidades de Ressonância no núcleo exposto (além do bônus do núcleo). */
+    public static final double EXPOSED_CORE_RESONANCE = 1.5;
 
     private int empoweringCrystals;
     private double coreExposed;
@@ -58,6 +60,18 @@ public class Malakar extends CavernBoss {
         double f = super.incomingDamageFactor(sourceX, sourceY);
         if (coreExposed > 0) {
             f *= EXPOSED_CORE_DAMAGE;
+        }
+        if (empoweringCrystals > 0) {
+            f *= EMPOWERED_DAMAGE;
+        }
+        return f;
+    }
+
+    @Override
+    public double abilityDamageFactor() {
+        double f = super.abilityDamageFactor();
+        if (coreExposed > 0) {
+            f *= EXPOSED_CORE_DAMAGE * EXPOSED_CORE_RESONANCE; // o núcleo instável ressoa com as frequências
         }
         if (empoweringCrystals > 0) {
             f *= EMPOWERED_DAMAGE;

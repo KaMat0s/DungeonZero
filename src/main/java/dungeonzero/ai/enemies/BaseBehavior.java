@@ -50,7 +50,8 @@ public abstract class BaseBehavior implements EnemyBehavior {
             case RETREAT -> (c.hpRatio() < 0.3 ? 0.55 : 0.05) + Math.min(0.3, c.recentDamage());
             case REPOSITION -> 0.12 + (c.sawCollapse() && c.clustered() ? 0.15 : 0)
                     + (c.sawRupture() && c.alignedWithAlly() ? 0.15 : 0);
-            case WAIT -> !c.attackPermission() || c.role() == CombatRole.WAITING ? 0.6 : 0.08;
+            case WAIT -> c.role() == CombatRole.PROTECTOR && !c.inStrikeRange() ? 0.75
+                    : !c.attackPermission() || c.role() == CombatRole.WAITING ? 0.6 : 0.08;
             case AVOID_AREA -> 0.9;
             default -> 0;
         };

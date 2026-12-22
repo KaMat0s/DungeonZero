@@ -122,6 +122,7 @@ public final class SentinelAI extends BaseBehavior {
             }
             if (warded > 0) {
                 wards++;
+                sentinel.playSpecialAnimation();
                 wardCooldown = CrystalSentinel.WARD_COOLDOWN;
             }
         }

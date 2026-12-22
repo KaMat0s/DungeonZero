@@ -103,6 +103,37 @@ public enum WeaponCategory {
         return alternating;
     }
 
+    // ---------- identidade além do golpe: mobilidade, defesa e ressonância ----------
+
+    /** Multiplicador da velocidade de caminhada com a arma em mãos (leves soltam, pesadas prendem). */
+    public double getMoveSpeedFactor() {
+        return switch (this) {
+            case DUAL_BLADES -> 1.10;
+            case DAGGER -> 1.08;
+            case SABER -> 1.04;
+            case SWORD -> 1.0;
+            case SPEAR -> 0.98;
+            case SCYTHE -> 0.97;
+            case AXE -> 0.95;
+            case GREATSWORD -> 0.93;
+            case HAMMER -> 0.92;
+        };
+    }
+
+    /** Multiplicador da eficiência do bloqueio (lâminas longas aparam melhor; adagas quase não aparam). */
+    public double getBlockFactor() {
+        return switch (this) {
+            case GREATSWORD -> 1.20;
+            case SWORD -> 1.15;
+            case SABER, HAMMER -> 1.10;
+            case SPEAR -> 1.0;
+            case AXE -> 0.95;
+            case SCYTHE -> 0.90;
+            case DAGGER -> 0.85;
+            case DUAL_BLADES -> 0.80;
+        };
+    }
+
     /** Descrição curta da área atingida (comparação de armas). */
     public String describeTargets() {
         if (maxTargets == Integer.MAX_VALUE) {

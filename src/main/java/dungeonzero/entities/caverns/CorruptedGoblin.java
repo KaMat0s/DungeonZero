@@ -13,6 +13,7 @@ public class CorruptedGoblin extends GoblinArcher {
 
     public CorruptedGoblin(double x, double y, Difficulty difficulty) {
         super(x, y, 18, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 96, 360, 1.6, 0, 0);
+        useAnimation("goblin");
     }
 
     @Override

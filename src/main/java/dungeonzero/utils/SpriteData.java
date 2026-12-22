@@ -639,6 +639,42 @@ public final class SpriteData {
             "........................",
     };
 
+    /** Esporângio do Mantenedor Fúngico (alvo secundário), pulsando. */
+    public static final String[] SPORE_POD_0 = {
+            "....KKKKKK....",
+            "..KKgglggvKK..",
+            ".KgglFlggggvK.",
+            ".KgllggggFgvK.",
+            "KgggggglgggvvK",
+            "KgFggggggggvvK",
+            "KvggggFgggvvvK",
+            ".KvvvvvvvvvvK.",
+            "..KKbcbcbcKK..",
+            "....KbcbcK....",
+            "....KcbcbK....",
+            "...KKbcbcKK...",
+            "..KdddddddddK.",
+            "...dddddddd...",
+    };
+
+    /** Esporângio do Mantenedor Fúngico (alvo secundário), pulsando. */
+    public static final String[] SPORE_POD_1 = {
+            "..............",
+            "....KKKKKK....",
+            "..KKgglggvKK..",
+            ".KgglFlggggvK.",
+            ".KgllggggFgvK.",
+            "KgggggglgggvvK",
+            "KglggggggggvvK",
+            "KvggggggFgvvvK",
+            ".KvvvvvvvvvvK.",
+            "..KKbcbcbcKK..",
+            "....KbcbcK....",
+            "...KKcbcbKK...",
+            "..KdddddddddK.",
+            "...dddddddd...",
+    };
+
     public static final String[] KEEPER_CAST = {
             ".PP..................PP.",
             "KPPK................KPPK",

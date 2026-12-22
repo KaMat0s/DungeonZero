@@ -1,5 +1,8 @@
 package dungeonzero.entities;
 
+import dungeonzero.animation.AnimationController;
+import dungeonzero.animation.AnimationInput;
+import dungeonzero.animation.AnimationLibrary;
 import dungeonzero.utils.Balance;
 
 import java.awt.Shape;
@@ -87,6 +90,13 @@ public abstract class Enemy extends Entity {
     private long contactAttackId;
     private double contactMultiplier = 1;
 
+    /** Animação por estados (só as espécies com folha de animação); estado visual, fora do salvamento. */
+    private AnimationController animation;
+    /** Dano recebido desde a última atualização (sinal para a animação de dano). */
+    private boolean hurtSignal;
+    /** Velocidade medida no último quadro (px/s), para distinguir caminhada de corrida. */
+    private double measuredSpeed;
+
     protected Enemy(double x, double y, int width, int height, int maxHp, int attack,
                     double speed, double detectionRange, double attackInterval,
                     double windupSeconds, double strikeReach) {
@@ -151,6 +161,8 @@ public abstract class Enemy extends Entity {
     public void update(double deltaSeconds) {
         animationTime += deltaSeconds;
         moving = Math.abs(getX() - lastX) + Math.abs(getY() - lastY) > 0.05;
+        measuredSpeed = deltaSeconds > 0 && !Double.isNaN(lastX)
+                ? Math.hypot(getX() - lastX, getY() - lastY) / deltaSeconds : 0;
         lastX = getX();
         lastY = getY();
         attackCooldown = Math.max(0, attackCooldown - deltaSeconds);
@@ -175,6 +187,43 @@ public abstract class Enemy extends Entity {
                 }
             }
         }
+        updateAnimation(deltaSeconds);
+    }
+
+    // ---------- Animação ----------
+
+    /** Ativa a animação por estados com a folha indicada ({@link AnimationLibrary}). */
+    protected final void useAnimation(String setName) {
+        animation = new AnimationController(AnimationLibrary.get(setName));
+    }
+
+    /** Controlador de animação, ou null para inimigos que usam só as poses fixas. */
+    public AnimationController getAnimation() {
+        return animation;
+    }
+
+    /** Toca a animação da habilidade característica (sem efeito em inimigos sem folha de animação). */
+    public void playSpecialAnimation() {
+        if (animation != null && isAlive()) {
+            animation.playSpecial();
+        }
+    }
+
+    /** Em guarda ou sustentando a habilidade característica (pose do clipe especial). */
+    protected boolean isHoldingSpecialPose() {
+        return isGuarding();
+    }
+
+    private void updateAnimation(double deltaSeconds) {
+        if (animation == null) {
+            hurtSignal = false;
+            return;
+        }
+        boolean running = isContactAttackActive() || (moving && measuredSpeed > speed * 1.35 && speed > 0);
+        animation.update(deltaSeconds, new AnimationInput(isAlive(), moving, running, isWindingUp(),
+                getWindupProgress(), windupKind == StrikeKind.FEINT, hurtSignal, isStunned() || isPostureBroken(),
+                isHoldingSpecialPose(), facingX, facingY));
+        hurtSignal = false;
     }
 
     /**
@@ -189,6 +238,7 @@ public abstract class Enemy extends Entity {
         int applied = Math.min(amount, hp);
         hp -= applied;
         hurtTimer = HURT_FLASH_SECONDS;
+        hurtSignal = true;
         aggro = true;
         if (hp == 0) {
             windupTimer = 0;
@@ -201,6 +251,11 @@ public abstract class Enemy extends Entity {
 
     public boolean isAlive() {
         return hp > 0;
+    }
+
+    /** Unidade frágil que os aliados corpo a corpo protegem (atiradores e conjuradores). */
+    public boolean isFragileSupport() {
+        return isRanged();
     }
 
     /** Pode iniciar um ataque: vivo, fora da recarga, sem preparar, sem guarda e sem atordoamento. */

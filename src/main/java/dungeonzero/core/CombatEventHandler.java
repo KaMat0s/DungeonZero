@@ -90,6 +90,18 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
         effects.hitstop(0.03); // peso do impacto (críticos, quebras e chefes pedem mais)
         effects.spawn(String.valueOf(damage), enemy.getCenterX(), enemy.getY() - 20, EffectSystem.Kind.ENEMY_DAMAGE);
         particles.burst(enemy.getCenterX(), enemy.getCenterY() - 6, 6, 40, 110, 0.3, 2, Palette.FX_IMPACT, 120);
+        // Defesas dos chefes: o jogador vê por que o golpe rendeu pouco (e quando rendeu muito).
+        if (enemy instanceof dungeonzero.entities.DungeonKeeper k) {
+            effects.spawn(k.isOpen() ? "BRECHA!" : "carapaça", enemy.getCenterX(), enemy.getY() - 36,
+                    k.isOpen() ? EffectSystem.Kind.CRITICAL : EffectSystem.Kind.BLOCK);
+        } else if (enemy instanceof dungeonzero.entities.caverns.DesecratedKnight dk
+                && dk.getStance() == dungeonzero.entities.caverns.DesecratedKnight.Stance.BULWARK
+                && !dk.isShiftingStance() && !dk.isPostureBroken()) {
+            Player p = player.get();
+            if (dk.shieldCovers(p.getCenterX(), p.getCenterY())) {
+                effects.spawn("ESCUDO", enemy.getCenterX(), enemy.getY() - 36, EffectSystem.Kind.BLOCK);
+            }
+        }
     }
 
     /** Corrupção do quadro: efeito "Corrompido" ao atingir o limite e dano das áreas do vazio. */
@@ -151,6 +163,15 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onPostureBreak(Enemy enemy) {
+        statistics.get().recordPostureBreak();
+        Player reaper = player.get();
+        if (reaper.getWeapon() != null && reaper.getWeapon().getEffect() == dungeonzero.items.WeaponEffect.REAPER
+                && reaper.isAlive()) {
+            int healed = reaper.heal((int) Math.round(reaper.getMaxHp() * dungeonzero.items.WeaponEffect.REAPER_HEAL));
+            if (healed > 0) {
+                effects.spawn("+" + healed, reaper.getCenterX(), reaper.getY() - 30, EffectSystem.Kind.HEAL);
+            }
+        }
         effects.spawn("QUEBRA!", enemy.getCenterX(), enemy.getY() - 40, EffectSystem.Kind.CRITICAL);
         effects.spawnShockwave(enemy.getCenterX(), enemy.getCenterY(), 34);
         effects.shake(3, 0.18);

@@ -65,7 +65,7 @@ import java.util.Random;
  */
 final class RunSave {
 
-    static final int FORMAT = 2;
+    static final int FORMAT = 3;
     /** Formato antigo (1.0.3: só o começo do andar) continua sendo lido. */
     static final int OLDEST_FORMAT = 1;
     static final String FILE_NAME = "run.properties";
@@ -97,8 +97,9 @@ final class RunSave {
         p.setProperty("luck", s.luckStreak() + ";" + s.luckProtected());
         p.setProperty("playTime", String.valueOf(s.playTimeSeconds()));
         p.setProperty("sanctuaryVisits", String.valueOf(s.sanctuaryVisits()));
-        p.setProperty("stats.combat", encode(s.statistics()));
-        p.setProperty("stats.trade", encode(s.trade()));
+        // Estatísticas como texto (estado lógico), sem serialização de objetos.
+        dungeonzero.utils.FieldState.export(s.statistics(), "cs.", p);
+        dungeonzero.utils.FieldState.export(s.trade(), "ts.", p);
 
         Player player = s.player();
         p.setProperty("player.hp", String.valueOf(player.getHp()));
@@ -372,8 +373,13 @@ final class RunSave {
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try {
             Files.createDirectories(file.getParent());
+            p.setProperty("checksum", checksum(p));
             try (OutputStream out = Files.newOutputStream(tmp)) {
                 p.store(out, "Dungeon Zero - partida salva");
+            }
+            // Confere o que foi para o disco antes de trocar o salvo anterior.
+            if (readOne(tmp) == null) {
+                throw new IOException("o arquivo gravado não confere (disco cheio ou corrompido)");
             }
             if (Files.isRegularFile(file)) {
                 try {
@@ -434,7 +440,14 @@ final class RunSave {
         }
         try {
             int format = Integer.parseInt(p.getProperty("format", "0"));
-            return format >= OLDEST_FORMAT && format <= FORMAT ? p : null;
+            if (format < OLDEST_FORMAT || format > FORMAT) {
+                return null;
+            }
+            // Formato 3 em diante: a soma tem de conferir (arquivo truncado ou editado vai para a reserva).
+            if (format >= 3 && !checksum(p).equals(p.getProperty("checksum"))) {
+                return null;
+            }
+            return p;
         } catch (NumberFormatException e) {
             return null;
         }
@@ -544,6 +557,42 @@ final class RunSave {
             return type.cast(in.readObject());
         } catch (IOException | ClassNotFoundException | ClassCastException e) {
             throw new IllegalArgumentException("Dados inválidos: " + type.getSimpleName(), e);
+        }
+    }
+
+    /** Estatísticas de combate gravadas (texto no formato 3; serializadas nos formatos 1 e 2). */
+    static CombatStatistics readCombatStatistics(Properties p) {
+        if (p.getProperty("stats.combat") != null) {
+            return decode(p.getProperty("stats.combat"), CombatStatistics.class);
+        }
+        CombatStatistics stats = new CombatStatistics();
+        dungeonzero.utils.FieldState.restore(stats, "cs.", p);
+        return stats;
+    }
+
+    static TradeStatistics readTradeStatistics(Properties p) {
+        if (p.getProperty("stats.trade") != null) {
+            return decode(p.getProperty("stats.trade"), TradeStatistics.class);
+        }
+        TradeStatistics stats = new TradeStatistics();
+        dungeonzero.utils.FieldState.restore(stats, "ts.", p);
+        return stats;
+    }
+
+    // ---------- verificação de integridade ----------
+
+    /** Soma SHA-256 de todas as chaves e valores (em ordem), exceto a própria soma. */
+    static String checksum(Properties p) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            for (String k : new java.util.TreeSet<>(p.stringPropertyNames())) {
+                if (!k.equals("checksum")) {
+                    md.update((k + "=" + p.getProperty(k) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            return java.util.HexFormat.of().formatHex(md.digest());
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return "";
         }
     }
 

@@ -21,4 +21,8 @@ public interface AIEvents {
 
     /** O chefe mudou de fase. */
     void onKeeperPhase(AIController controller, int phase);
+
+    /** Mudança visível na mecânica de um chefe (postura, regeneração, núcleo): aviso curto na faixa da IA. */
+    default void onBossMechanic(AIController controller, String text) {
+    }
 }

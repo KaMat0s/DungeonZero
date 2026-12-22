@@ -383,6 +383,9 @@ public final class GamePanel extends JPanel {
                 Rectangle body = new Rectangle((int) p.getX() - 6, (int) p.getY() - 30, (int) p.getWidth() + 12,
                         (int) p.getHeight() + 34);
                 HudFrame.setWorld(layout.marginX(), layout.marginY(), body);
+                HudFrame.setCompact(manager.isHudCompact());
+                HudFrame.setCritical(criticalAreas(manager.getCurrentRoom()));
+                HudFrame.setBossFight(bossInFight(manager.getCurrentRoom()));
                 hud.render(hudG, manager);
                 resonanceHUD.render(hudG, manager);
                 if (manager.getState() == GameState.PLAYING && !manager.getCurrentRoom().isSafeZone()) {
@@ -439,5 +442,44 @@ public final class GamePanel extends JPanel {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
             g.drawImage(frontBuffer, 0, 0, getWidth(), getHeight(), null);
         }
+    }
+
+    /** Avisos de ataque que o HUD não pode esconder (pixels da sala). */
+    static java.util.List<Rectangle> criticalAreas(dungeonzero.dungeon.Room room) {
+        java.util.List<Rectangle> out = new java.util.ArrayList<>();
+        if (room == null) {
+            return out;
+        }
+        for (dungeonzero.entities.Enemy e : room.getEnemies()) {
+            if (!e.isAlive()) {
+                continue;
+            }
+            if (e.isWindingUp() || e.isContactAttackActive()) {
+                int reach = (int) Math.ceil(Math.max(e.getStrikeReach(), e.getSlamRadius())) + 12;
+                out.add(new Rectangle((int) e.getX() - reach, (int) e.getY() - reach - 40, e.getWidth() + reach * 2,
+                        e.getHeight() + reach * 2 + 40));
+            } else if (e.isBoss() && e.isAggro()) {
+                out.add(new Rectangle((int) e.getX() - 12, (int) e.getY() - 60, e.getWidth() + 24, e.getHeight() + 64));
+            }
+        }
+        for (dungeonzero.dungeon.Hazard h : room.getHazards()) {
+            if (h.isWarning()) {
+                int r = (int) Math.ceil(h.getRadius());
+                out.add(new Rectangle((int) h.getX() - r, (int) h.getY() - r, r * 2, r * 2));
+            }
+        }
+        return out;
+    }
+
+    static boolean bossInFight(dungeonzero.dungeon.Room room) {
+        if (room == null) {
+            return false;
+        }
+        for (dungeonzero.entities.Enemy e : room.getEnemies()) {
+            if (e.isBoss() && e.isAlive() && e.isAggro()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

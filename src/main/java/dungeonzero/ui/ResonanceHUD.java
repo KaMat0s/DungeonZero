@@ -52,9 +52,18 @@ public class ResonanceHUD {
         loadout = view.getResonanceLoadout();
         int x = HudFrame.width() - PANEL_WIDTH - MARGIN; // canto inferior direito
         int y = HudFrame.height() - PANEL_HEIGHT - MARGIN;
+        ResonanceState state = view.getResonanceState();
+        boolean idle = state.getPrepared() == null;
+        for (ResonanceType type : ResonanceType.values()) {
+            idle &= !state.isActive(type);
+        }
+        // Recolhe quando esconderia um aviso de ataque, ou na HUD compacta enquanto não há frequência ativa.
+        if (HudFrame.hidesTelegraph(x, y, PANEL_WIDTH, PANEL_HEIGHT) || (HudFrame.isCompact() && idle)) {
+            drawBanner(g, view.getMessages());
+            return;
+        }
         java.awt.Composite old = HudFrame.fade(g, x, y, PANEL_WIDTH, PANEL_HEIGHT);
         HUD.drawPanel(g, x, y, PANEL_WIDTH, PANEL_HEIGHT);
-        ResonanceState state = view.getResonanceState();
         CombatActionTracker tracker = view.getActionTracker();
         ResonanceConfig config = view.getResonanceConfig();
         boolean locked = state.getPrepared() != null;

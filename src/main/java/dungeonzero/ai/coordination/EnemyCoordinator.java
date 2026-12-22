@@ -17,7 +17,10 @@ import java.util.Map;
  *   <li>até dois seguintes → flanqueadores, um de cada lado (as costas do jogador nunca são designadas,
  *       preservando uma rota de fuga);</li>
  *   <li>demais corpo a corpo → aguardando vez; vida baixa → em recuperação;</li>
- *   <li>à distância → suporte (ou reposicionamento).</li>
+ *   <li>à distância → suporte (ou reposicionamento);</li>
+ *   <li>proteção de unidades frágeis: quando o jogador pressiona um aliado à distância (a menos de
+ *       {@link #THREAT_DISTANCE}), o corpo a corpo mais próximo dele vira protetor (o atacante principal
+ *       mais perto do jogador nunca é retirado) e se coloca entre os dois.</li>
  * </ul>
  */
 public class EnemyCoordinator {
@@ -25,13 +28,18 @@ public class EnemyCoordinator {
     /** Intervalo entre redistribuições de papéis. */
     public static final double INTERVAL = 0.5;
     private static final int MAX_FLANKERS = 2;
+    /** Distância jogador → aliado à distância a partir da qual o aliado é considerado ameaçado. */
+    public static final double THREAT_DISTANCE = 130;
 
     /** Inimigo participante do combate. */
     public record Participant(Enemy enemy, boolean ranged, double distance, double hpRatio, boolean repositioning) {
     }
 
-    /** Papel e lado de flanqueamento (-1 esquerda, 1 direita, 0 nenhum). */
-    public record Assignment(CombatRole role, int flankSide) {
+    /** Papel, lado de flanqueamento (-1 esquerda, 1 direita, 0 nenhum) e aliado protegido (ou null). */
+    public record Assignment(CombatRole role, int flankSide, Enemy ward) {
+        public Assignment(CombatRole role, int flankSide) {
+            this(role, flankSide, null);
+        }
     }
 
     private final Map<Enemy, Assignment> assignments = new IdentityHashMap<>();
@@ -76,6 +84,59 @@ public class EnemyCoordinator {
                 assignments.put(e, new Assignment(CombatRole.WAITING, 0));
             }
         }
+        assignProtector(participants);
+    }
+
+    /** Aliado à distância sob pressão recebe um protetor (no máximo um por vez, sem tirar o atacante principal). */
+    private void assignProtector(List<Participant> participants) {
+        Participant threatened = null;
+        for (Participant p : participants) {
+            if (p.enemy().isAlive() && p.enemy().isFragileSupport() && p.distance() < THREAT_DISTANCE
+                    && (threatened == null || p.distance() < threatened.distance())) {
+                threatened = p;
+            }
+        }
+        if (threatened == null) {
+            return;
+        }
+        Enemy ward = threatened.enemy();
+        // Atacante principal mais próximo do jogador continua atacando; os demais podem proteger.
+        Enemy keep = null;
+        double keepDistance = Double.MAX_VALUE;
+        for (Participant p : participants) {
+            Assignment a = assignments.get(p.enemy());
+            if (a != null && a.role() == CombatRole.PRIMARY_ATTACKER && p.distance() < keepDistance) {
+                keepDistance = p.distance();
+                keep = p.enemy();
+            }
+        }
+        Enemy best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Participant p : participants) {
+            Assignment a = assignments.get(p.enemy());
+            if (p.ranged() || p.enemy().isFragileSupport() || a == null || p.enemy() == keep
+                    || (a.role() != CombatRole.WAITING && a.role() != CombatRole.FLANKER
+                    && a.role() != CombatRole.PRIMARY_ATTACKER)) {
+                continue;
+            }
+            double d = Math.hypot(p.enemy().getCenterX() - ward.getCenterX(),
+                    p.enemy().getCenterY() - ward.getCenterY());
+            if (d < bestDistance) {
+                bestDistance = d;
+                best = p.enemy();
+            }
+        }
+        if (best != null) {
+            assignments.put(best, new Assignment(CombatRole.PROTECTOR, 0, ward));
+            protections++;
+        }
+    }
+
+    private int protections;
+
+    /** Vezes em que um protetor foi designado (estatística e testes). */
+    public int getProtections() {
+        return protections;
     }
 
     public Assignment get(Enemy enemy) {

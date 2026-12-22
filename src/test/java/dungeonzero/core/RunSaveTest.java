@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** SV01–SV13 — Partida salva: automática, ponto exato, fechar o jogo e continuar depois. */
+/** SV01–SV21 — Partida salva: automática, ponto exato, fechar o jogo e continuar depois. */
 class RunSaveTest {
 
     private Path dir;
@@ -364,5 +364,257 @@ class RunSaveTest {
                 + "/" + q.getGold() + "/" + q.getHp() + "/" + second.getStatistics().getEnemiesDefeated();
         assertEquals(before, after);
         assertEquals(floor, layout(second));
+    }
+
+    /** Leva a partida ao andar dado e entra na arena do chefe. */
+    private static Room bossRoom(GameManager game) {
+        for (Room r : game.getFloor().getRooms()) {
+            if (r.getType() == dungeonzero.dungeon.RoomType.BOSS) {
+                return r;
+            }
+        }
+        throw new AssertionError("sem arena de chefe");
+    }
+
+    @Test
+    @DisplayName("SV14 — Malakar no meio da luta: vida, fase, cristais quebrados e invocados continuam como estavam")
+    void malakarMidFight() {
+        GameManager first = open();
+        first.newGame(2020);
+        while (first.getFloorNumber() < 20) {
+            first.advanceFloor();
+        }
+        first.forceState(GameState.PLAYING);
+        Room arena = bossRoom(first);
+        first.placePlayer(arena, arena.getSpawnTile().x * 32 + 4, arena.getSpawnTile().y * 32 + 4);
+        dungeonzero.entities.caverns.Malakar malakar = (dungeonzero.entities.caverns.Malakar) arena.getEnemies()
+                .stream().filter(e -> e instanceof dungeonzero.entities.caverns.Malakar).findFirst().orElseThrow();
+        malakar.takeDamage((int) (malakar.getMaxHp() * 0.40)); // fase 2: cristais de corrupção
+        for (int i = 0; i < 60 * 6 && arena.getEnemies().stream()
+                .noneMatch(e -> e instanceof dungeonzero.entities.caverns.CorruptionCrystal); i++) {
+            first.update(1 / 60.0);
+            first.getPlayer().heal(10000);
+        }
+        List<Enemy> crystals = arena.getEnemies().stream()
+                .filter(e -> e instanceof dungeonzero.entities.caverns.CorruptionCrystal && e.isAlive()).toList();
+        assertTrue(crystals.size() >= 2, "cristais invocados: " + crystals.size());
+        crystals.get(0).takeDamage(100000); // quebra um cristal
+        for (int i = 0; i < 3; i++) {
+            first.update(1 / 60.0);
+        }
+        long crystalsBefore = arena.getEnemies().stream()
+                .filter(e -> e instanceof dungeonzero.entities.caverns.CorruptionCrystal && e.isAlive()).count();
+        int hpBefore = malakar.getHp();
+        int phaseBefore = malakar.getPhase();
+        first.prepareExit();
+
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        assertEquals(GameState.PAUSED, second.getState(), "no meio da luta, volta pausado");
+        second.forceState(GameState.PLAYING);
+        Room again = second.getCurrentRoom();
+        dungeonzero.entities.caverns.Malakar back = (dungeonzero.entities.caverns.Malakar) again.getEnemies()
+                .stream().filter(e -> e instanceof dungeonzero.entities.caverns.Malakar).findFirst().orElseThrow();
+        assertEquals(hpBefore, back.getHp(), "vida do chefe");
+        assertEquals(phaseBefore, back.getPhase(), "fase do chefe");
+        assertEquals(crystalsBefore, again.getEnemies().stream()
+                .filter(e -> e instanceof dungeonzero.entities.caverns.CorruptionCrystal && e.isAlive()).count(),
+                "cristal quebrado não volta e os outros continuam");
+        for (int i = 0; i < 60 * 5; i++) {
+            second.update(1 / 60.0);
+            second.getPlayer().heal(10000);
+        }
+        assertTrue(again.getEnemies().stream().filter(e -> e instanceof dungeonzero.entities.caverns.CorruptionCrystal
+                && e.isAlive()).count() <= crystalsBefore, "fechar e abrir não renova os cristais");
+    }
+
+    @Test
+    @DisplayName("SV15 — Memória adaptativa da IA (o que a masmorra aprendeu sobre o jogador) é restaurada")
+    void aiMemoryRestored() throws Exception {
+        BalanceBot bot = new BalanceBot(BalanceBot.Profile.OFFENSIVE, 1003, 0.9);
+        java.lang.reflect.Field gameField = BalanceBot.class.getDeclaredField("game");
+        java.lang.reflect.Field inputField = BalanceBot.class.getDeclaredField("input");
+        gameField.setAccessible(true);
+        inputField.setAccessible(true);
+        GameManager first = new GameManager((InputHandler) inputField.get(bot), ResonanceConfig.DEFAULT, store);
+        gameField.set(bot, first);
+        bot.play(3);
+        var memory = first.getAI().getDungeonMemory();
+        assertTrue(memory.getCombatsObserved() > 0, "a IA observou combates");
+        String profile = memory.getProfile().toString();
+        int combats = memory.getCombatsObserved();
+        double knowledge = memory.knowledge();
+        first.prepareExit();
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        var back = second.getAI().getDungeonMemory();
+        assertEquals(combats, back.getCombatsObserved());
+        assertEquals(profile, back.getProfile().toString(), "perfil aprendido do jogador");
+        assertEquals(knowledge, back.knowledge(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("SV16 — Recargas e efeitos negativos não somem ao fechar: esquiva, poção, invulnerabilidade, corrupção")
+    void cooldownsAndCorruption() throws Exception {
+        GameManager first = open();
+        first.newGame(31);
+        for (int i = 0; i < 5; i++) {
+            first.advanceFloor(); // andar 6: corrupção
+        }
+        first.forceState(GameState.PLAYING);
+        Player p = first.getPlayer();
+        p.getCorruption().gain(1000); // passa do limite: efeito Corrompido
+        assertTrue(p.getCorruption().isCorrupted());
+        double corruptedLeft = p.getCorruption().getCorruptedRemaining();
+        java.lang.reflect.Field dodge = Player.class.getDeclaredField("dodgeCooldown");
+        dodge.setAccessible(true);
+        dodge.setDouble(p, 0.75);
+        first.getItems().restorePotionCooldown(4.5);
+        first.prepareExit();
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        Player q = second.getPlayer();
+        assertTrue(q.getCorruption().isCorrupted(), "efeito Corrompido continua");
+        assertEquals(corruptedLeft, q.getCorruption().getCorruptedRemaining(), 1e-9);
+        assertEquals(0.75, dodge.getDouble(q), 1e-9, "recarga da esquiva");
+        assertEquals(4.5, second.getItems().getPotionCooldown(), 1e-9, "recarga da poção");
+    }
+
+    @Test
+    @DisplayName("SV17 — Ressonâncias acumuladas e combinação preparada continuam depois de carregar")
+    void resonancesRestored() throws Exception {
+        GameManager first = open();
+        first.newGame(41);
+        first.forceState(GameState.PLAYING);
+        dungeonzero.combat.ResonanceState state = first.getResonanceState();
+        java.lang.reflect.Field active = dungeonzero.combat.ResonanceState.class.getDeclaredField("active");
+        java.lang.reflect.Field durations = dungeonzero.combat.ResonanceState.class.getDeclaredField("durations");
+        java.lang.reflect.Field prepared = dungeonzero.combat.ResonanceState.class.getDeclaredField("prepared");
+        java.lang.reflect.Field remaining = dungeonzero.combat.ResonanceState.class.getDeclaredField("preparedRemaining");
+        for (java.lang.reflect.Field f : List.of(active, durations, prepared, remaining)) {
+            f.setAccessible(true);
+        }
+        @SuppressWarnings("unchecked")
+        java.util.Map<dungeonzero.combat.ResonanceType, Double> a =
+                (java.util.Map<dungeonzero.combat.ResonanceType, Double>) active.get(state);
+        @SuppressWarnings("unchecked")
+        java.util.Map<dungeonzero.combat.ResonanceType, Double> d =
+                (java.util.Map<dungeonzero.combat.ResonanceType, Double>) durations.get(state);
+        a.put(dungeonzero.combat.ResonanceType.RED, 3.25);
+        d.put(dungeonzero.combat.ResonanceType.RED, 6.0);
+        prepared.set(state, dungeonzero.combat.ResonanceCombination.values()[0]);
+        remaining.setDouble(state, 2.5);
+        first.prepareExit();
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        dungeonzero.combat.ResonanceState back = second.getResonanceState();
+        assertTrue(back.isActive(dungeonzero.combat.ResonanceType.RED));
+        assertEquals(3.25, back.getRemaining(dungeonzero.combat.ResonanceType.RED), 1e-9);
+        assertEquals(dungeonzero.combat.ResonanceCombination.values()[0], back.getPrepared());
+        assertEquals(2.5, back.getPreparedRemaining(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("SV18 — Estado dos inimigos vivos: postura acumulada e modificador de elite restaurados")
+    void enemyPostureAndElite() {
+        GameManager first = open();
+        first.newGame(51);
+        for (int i = 0; i < 8; i++) {
+            first.advanceFloor(); // andar 9
+        }
+        first.forceState(GameState.PLAYING);
+        Enemy target = null;
+        for (Room r : first.getFloor().getRooms()) {
+            for (Enemy e : r.getEnemies()) {
+                if (e.getMaxPosture() > 0 && !e.isBoss()) {
+                    target = e;
+                }
+            }
+        }
+        target.makeElite(dungeonzero.entities.EliteModifier.GUARDIAN);
+        target.addPosture(target.getMaxPosture() * 0.4);
+        double posture = target.getPosture();
+        int maxHp = target.getMaxHp();
+        double x = target.getX();
+        first.prepareExit();
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        Enemy back = null;
+        for (Room r : second.getFloor().getRooms()) {
+            for (Enemy e : r.getEnemies()) {
+                if (Math.abs(e.getX() - x) < 1e-6 && e.getElite() == dungeonzero.entities.EliteModifier.GUARDIAN) {
+                    back = e;
+                }
+            }
+        }
+        assertTrue(back != null, "o elite continua elite");
+        assertEquals(posture, back.getPosture(), 1e-9);
+        assertEquals(maxHp, back.getMaxHp());
+    }
+
+    @Test
+    @DisplayName("SV19 — Arquivo alterado ou truncado (soma SHA-256 não confere): usa a reserva e avisa no registro")
+    void checksumTamper() throws IOException {
+        GameManager first = open();
+        first.newGame(61);
+        first.flushSaves();
+        first.advanceFloor();
+        first.getPlayer().addGold(999);
+        first.prepareExit();
+        String text = Files.readString(saveFile());
+        Files.writeString(saveFile(), text.replaceFirst("wallet=\\d+", "wallet=999999"));
+        java.util.Properties read = RunSave.read(saveFile());
+        assertFalse(read.getProperty("wallet").startsWith("999999"), "o arquivo editado não é aceito");
+        assertTrue(Files.readString(dir.resolve("save.log")).contains("reserva"));
+    }
+
+    @Test
+    @DisplayName("SV20 — Salvo do formato anterior (estatísticas serializadas, sem soma) continua carregando")
+    void legacyFormat() throws IOException {
+        GameManager first = open();
+        first.newGame(71);
+        first.advanceFloor();
+        int kills = first.getStatistics().getEnemiesDefeated();
+        first.prepareExit();
+        java.util.Properties p = RunSave.read(saveFile());
+        java.util.Properties old = new java.util.Properties();
+        for (String k : p.stringPropertyNames()) {
+            if (!k.startsWith("cs.") && !k.startsWith("ts.") && !k.equals("checksum")) {
+                old.setProperty(k, p.getProperty(k));
+            }
+        }
+        old.setProperty("format", "2");
+        old.setProperty("stats.combat", RunSave.encode(RunSave.readCombatStatistics(p)));
+        old.setProperty("stats.trade", RunSave.encode(RunSave.readTradeStatistics(p)));
+        try (var out = Files.newOutputStream(saveFile())) {
+            old.store(out, "formato 2");
+        }
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        assertEquals(kills, second.getStatistics().getEnemiesDefeated());
+    }
+
+    @Test
+    @DisplayName("SV21 — Estatísticas gravadas como texto (sem serialização de objetos): golpes por arma conferem")
+    void statisticsAsText() throws Exception {
+        BalanceBot bot = new BalanceBot(BalanceBot.Profile.BALANCED, 1002, 0.9);
+        java.lang.reflect.Field gameField = BalanceBot.class.getDeclaredField("game");
+        java.lang.reflect.Field inputField = BalanceBot.class.getDeclaredField("input");
+        gameField.setAccessible(true);
+        inputField.setAccessible(true);
+        GameManager first = new GameManager((InputHandler) inputField.get(bot), ResonanceConfig.DEFAULT, store);
+        gameField.set(bot, first);
+        bot.play(2);
+        java.lang.reflect.Field swings = dungeonzero.combat.CombatStatistics.class.getDeclaredField("weaponSwings");
+        swings.setAccessible(true);
+        Object before = new java.util.LinkedHashMap<>((java.util.Map<?, ?>) swings.get(first.getStatistics()));
+        assertFalse(((java.util.Map<?, ?>) before).isEmpty());
+        first.prepareExit();
+        String text = Files.readString(saveFile());
+        assertFalse(text.contains("stats.combat="), "sem estatísticas serializadas");
+        assertTrue(text.contains("cs.weaponSwings="));
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        assertEquals(before, swings.get(second.getStatistics()));
     }
 }

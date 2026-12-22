@@ -27,6 +27,7 @@ public class CrystalSentinel extends Enemy {
 
     public CrystalSentinel(double x, double y, Difficulty difficulty) {
         super(x, y, 26, 18, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 52, 320, 2.2, 0.75, 22);
+        useAnimation("sentinel");
     }
 
     @Override

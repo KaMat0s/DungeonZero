@@ -39,6 +39,13 @@ public final class AssetManager {
 
     private final Map<String, BufferedImage> sprites = new HashMap<>();
     private final Map<String, BufferedImage> unscaled = new HashMap<>();
+    /** Folhas de animação dos inimigos (uma por espécie, na resolução da tela). */
+    private final Map<String, BufferedImage> animationSheets = new HashMap<>();
+    /** Quadros recortados das folhas, criados na primeira vez que aparecem (espelhado e clarão também). */
+    private final Map<FrameKey, BufferedImage> animationFrames = new HashMap<>();
+
+    private record FrameKey(String set, int row, int col, boolean left, boolean flash) {
+    }
 
     public AssetManager() {
         loadHero();
@@ -78,6 +85,60 @@ public final class AssetManager {
         register("cave_wall_face", TileTextures.cavernWallFace());
         register("cave_wall_top", TileTextures.cavernWallTop());
         loadPackagedAssets();
+        loadAnimationSheets();
+    }
+
+    /**
+     * Carrega as folhas de animação e confere se o tamanho bate com os metadados.
+     *
+     * @throws IllegalStateException se faltar uma folha ou ela for menor que os clipes declarados
+     */
+    private void loadAnimationSheets() {
+        for (String name : dungeonzero.animation.AnimationLibrary.CAVERN_SETS) {
+            dungeonzero.animation.AnimationSet set = dungeonzero.animation.AnimationLibrary.get(name);
+            try {
+                BufferedImage sheet = readPng(dungeonzero.animation.AnimationLibrary.sheetPath(name));
+                int rows = set.getClips().values().stream().mapToInt(c -> c.row() + 1).max().orElse(0);
+                if (sheet.getWidth() < set.columns() * set.getCellWidth() || sheet.getHeight() < rows * set.getCellHeight()) {
+                    throw new IllegalStateException("Folha de animação menor que os clipes: " + name);
+                }
+                animationSheets.put(name, sheet);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Falha ao ler a folha de animação " + name, e);
+            }
+        }
+    }
+
+    /**
+     * Quadro de uma folha de animação. A arte olha para a direita; {@code left} espelha (a âncora vira
+     * {@link dungeonzero.animation.AnimationSet#getMirroredAnchorX()}) e {@code flash} usa a silhueta branca de dano.
+     */
+    public BufferedImage animationFrame(dungeonzero.animation.AnimationSet set, int row, int col, boolean left,
+                                        boolean flash) {
+        FrameKey key = new FrameKey(set.getName(), row, col, left, flash);
+        BufferedImage cached = animationFrames.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        BufferedImage frame;
+        if (left || flash) {
+            frame = animationFrame(set, row, col, false, false);
+            if (left) {
+                frame = PixelArt.flipHorizontal(frame);
+            }
+            if (flash) {
+                frame = PixelArt.whiteSilhouette(frame);
+            }
+        } else {
+            BufferedImage sheet = animationSheets.get(set.getName());
+            if (sheet == null) {
+                throw new IllegalArgumentException("Folha de animação não carregada: " + set.getName());
+            }
+            frame = sheet.getSubimage(col * set.getCellWidth(), row * set.getCellHeight(), set.getCellWidth(),
+                    set.getCellHeight());
+        }
+        animationFrames.put(key, frame);
+        return frame;
     }
 
     /** Imagem original (sem ampliação) de um PNG empacotado, para recortes e composições. */
@@ -215,6 +276,8 @@ public final class AssetManager {
         registerEnemy("keeper_0", SpriteData.KEEPER_0);
         registerEnemy("keeper_1", SpriteData.KEEPER_1);
         registerEnemy("keeper_cast", SpriteData.KEEPER_CAST);
+        registerEnemy("spore_pod_0", SpriteData.SPORE_POD_0);
+        registerEnemy("spore_pod_1", SpriteData.SPORE_POD_1);
     }
 
     /** Registra as 4 variantes do inimigo: direita, esquerda e as duas com flash de dano. */

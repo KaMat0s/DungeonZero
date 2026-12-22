@@ -1,0 +1,64 @@
+package dungeonzero.animation;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+
+/**
+ * Catálogo das folhas de animação empacotadas. Os metadados são lidos uma única vez e compartilhados por todos os
+ * inimigos da mesma espécie (cada inimigo só guarda o próprio {@link AnimationController}).
+ */
+public final class AnimationLibrary {
+
+    /** Pasta das folhas no classpath. */
+    public static final String FOLDER = "/assets/enemies/caverns/anim/";
+    /** Espécies das Cavernas (andares 6 a 20) com folha de animação. */
+    public static final List<String> CAVERN_SETS = List.of("slime", "bug", "skeleton", "goblin", "golem",
+            "crawler", "knight", "caster", "stalker", "sentinel");
+
+    private static final Map<String, AnimationSet> CACHE = new HashMap<>();
+
+    private AnimationLibrary() {
+    }
+
+    /** Caminho da imagem da folha no classpath. */
+    public static String sheetPath(String name) {
+        return FOLDER + name + ".png";
+    }
+
+    /**
+     * Metadados da folha (carregados na primeira chamada).
+     *
+     * @throws IllegalStateException se a folha não existir ou estiver malformada
+     */
+    public static synchronized AnimationSet get(String name) {
+        AnimationSet set = CACHE.get(name);
+        if (set == null) {
+            set = load(name);
+            CACHE.put(name, set);
+        }
+        return set;
+    }
+
+    private static AnimationSet load(String name) {
+        String path = FOLDER + name + ".properties";
+        try (InputStream in = AnimationLibrary.class.getResourceAsStream(path)) {
+            if (in == null) {
+                throw new IllegalStateException("Folha de animação ausente: " + path);
+            }
+            Properties p = new Properties();
+            p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+            return AnimationSet.parse(name, p);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Falha ao ler " + path, e);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Folha de animação inválida: " + path + " (" + e.getMessage() + ")", e);
+        }
+    }
+}

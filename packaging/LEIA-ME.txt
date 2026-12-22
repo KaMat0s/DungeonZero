@@ -32,7 +32,10 @@ Para ter o ícone na Área de Trabalho, faça um destes:
   - clique com o botão direito em DungeonZero.exe > Enviar para >
     Área de trabalho (criar atalho); ou
   - use o instalador (DungeonZero-Setup.exe), que já cria o
-    atalho na Área de Trabalho e no menu Iniciar.
+    atalho na Área de Trabalho e no menu Iniciar. Ele instala
+    na sua pasta de usuário, não pede administrador e, se achar
+    uma versão antiga instalada pelo instalador anterior,
+    oferece removê-la (as partidas salvas ficam).
 
 Se o Windows mostrar "O Windows protegeu o computador"
 (SmartScreen), clique em "Mais informações" e depois em

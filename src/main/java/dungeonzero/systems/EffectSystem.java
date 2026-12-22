@@ -14,7 +14,7 @@ public class EffectSystem {
 
     public enum Kind { ENEMY_DAMAGE, PLAYER_DAMAGE, GOLD, BLOCK, PERFECT, HEAL, ITEM, CRITICAL, XP }
 
-    public enum VisualKind { AFTERIMAGE, SHOCKWAVE, RUPTURE_BEAM, CRACKS, PERFECT_FLASH, BLOCK_FLASH }
+    public enum VisualKind { AFTERIMAGE, SHOCKWAVE, RUPTURE_BEAM, CRACKS, PERFECT_FLASH, BLOCK_FLASH, CORPSE }
 
     /** Texto flutuante que sobe e desaparece. */
     public static final class FloatingText {
@@ -137,6 +137,15 @@ public class EffectSystem {
 
     public void spawnAfterimage(String spriteKey, double x, double y) {
         visuals.add(new VisualEffect(VisualKind.AFTERIMAGE, x, y, 0, 0, 0, 0.22, spriteKey, 0));
+    }
+
+    /**
+     * Animação de morte de um inimigo já removido da sala: toca o clipe "death" da folha {@code animationSet} uma vez,
+     * com os pés em (footX, footY). {@code facingLeft} vai em x2 (1 = espelhado).
+     */
+    public void spawnCorpse(String animationSet, boolean facingLeft, double footX, double footY, double seconds) {
+        visuals.add(new VisualEffect(VisualKind.CORPSE, footX, footY, facingLeft ? 1 : 0, 0, 0, seconds,
+                animationSet, 0));
     }
 
     public void spawnShockwave(double x, double y, double radius) {

@@ -55,6 +55,11 @@ public abstract class CavernBoss extends Enemy {
     /** Nome da fase para avisos (fase 1 a {@link #getPhaseCount()}). */
     public abstract String getPhaseName(int phase);
 
+    /** Estado da mecânica do chefe para a barra (postura, regeneração, núcleo); null quando não há o que mostrar. */
+    public String getStatusLabel() {
+        return null;
+    }
+
     /** Chefe principal (andares 10, 20...) ou intermediário (5, 15...). */
     public abstract boolean isMainBoss();
 

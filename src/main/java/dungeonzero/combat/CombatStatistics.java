@@ -18,6 +18,7 @@ public class CombatStatistics implements java.io.Serializable {
     private int combinations;
     private int specialKills;
     private int specialDamage;
+    private int postureBreaks;
     private final Map<ResonanceType, Integer> generated = new EnumMap<>(ResonanceType.class);
     private final Map<ResonanceCombination, Integer> abilityUses = new EnumMap<>(ResonanceCombination.class);
 
@@ -35,6 +36,15 @@ public class CombatStatistics implements java.io.Serializable {
 
     public void recordChestOpened() {
         chestsOpened++;
+    }
+
+    /** Postura de um inimigo quebrada (por golpe, habilidade ou onda). */
+    public void recordPostureBreak() {
+        postureBreaks++;
+    }
+
+    public int getPostureBreaks() {
+        return postureBreaks;
     }
 
     public int getItemsCollected() {

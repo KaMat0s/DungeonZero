@@ -59,15 +59,28 @@ public final class BalanceBot {
     private static final double DT = 1 / 60.0;
     private static final double ROOM_TIMEOUT = 180;
 
-    /** Os 8 perfis da seção 31 do documento. */
+    /**
+     * Os 9 perfis da etapa 9. Todos com a mesma habilidade de reação (0,70): só a estratégia muda.
+     * <ul>
+     *   <li>STARTER_RAW: espada inicial, sem forja e sem trocar equipamento;</li>
+     *   <li>STARTER_FORGED: espada inicial aprimorada na forja (sem trocar equipamento);</li>
+     *   <li>BALANCED, OFFENSIVE, DEFENSIVE, MOBILITY: troca equipamento pelo critério do perfil e forja a arma;</li>
+     *   <li>RESONANT: além disso, gera frequências de propósito (bloqueia para o cinza, esquiva para o azul) e guarda
+     *       a habilidade preparada para o momento certo (vários inimigos no raio, chefe ou cristal);</li>
+     *   <li>POOR: dos achados, só equipamento comum; caminho de recuperação pela loja da Chloe e pela forja;</li>
+     *   <li>HIGH_RARITY: recebe o melhor equipamento raro/épico/lendário do andar, forja a arma.</li>
+     * </ul>
+     * Todos sobem de nível igual (a progressão de nível independe da de equipamento) e compram poções do Luke.
+     */
     enum Profile {
-        STARTER("Equipamento inicial", 0.70),
+        STARTER_RAW("Espada inicial sem forja", 0.70),
+        STARTER_FORGED("Espada inicial com forja", 0.70),
         BALANCED("Evolução equilibrada", 0.70),
-        OFFENSIVE("Build ofensiva", 0.65),
+        OFFENSIVE("Build ofensiva", 0.70),
         DEFENSIVE("Build defensiva", 0.70),
-        MOBILITY("Build de mobilidade", 0.78),
-        RESONANT("Especialista em ressonâncias", 0.70),
-        POOR("Poucas recompensas úteis", 0.70),
+        MOBILITY("Build de mobilidade", 0.70),
+        RESONANT("Ressonâncias intencionais", 0.70),
+        POOR("Recompensas desfavoráveis", 0.70),
         HIGH_RARITY("Raridade elevada", 0.70);
 
         final String label;
@@ -98,6 +111,12 @@ public final class BalanceBot {
         boolean died;
         boolean timeout;
         String deathRoom = "";
+        String weaponCategory = "-";
+        int postureBreaks;
+        int abilities;
+        int goldCollected;
+        int goldSpent;
+        int forgeSpent;
     }
 
     /** Resultado de uma partida. */
@@ -206,7 +225,12 @@ public final class BalanceBot {
                 result.deathFloor = floor;
                 return result;
             }
+            int spentBeforeShop = game.getPlayer().getWallet().getSpent();
+            forgeSpentInShop = 0;
             shop();
+            // As compras acontecem depois do andar: entram na economia do andar que acabou.
+            fs.goldSpent += game.getPlayer().getWallet().getSpent() - spentBeforeShop;
+            fs.forgeSpent += forgeSpentInShop;
             if (floor < lastFloor) {
                 game.advanceFloor();
                 game.forceState(GameState.PLAYING);
@@ -223,6 +247,11 @@ public final class BalanceBot {
         fs.floor = game.getFloorNumber();
         int killsBefore = game.getEnemiesDefeated();
         int potionsBefore = potionsUsed;
+        int breaksBefore = game.getStatistics().getPostureBreaks();
+        int abilitiesBefore = abilityUses();
+        int collectedBefore = game.getPlayer().getWallet().getCollected() + game.getPlayer().getWallet().getSalesIncome();
+        int spentBefore = game.getPlayer().getWallet().getSpent();
+        int forgeBefore = game.getTradeStatistics().getGoldSpentOnForge();
         List<Room> order = orderRooms();
         for (Room room : order) {
             if (!room.getType().isHostile() || room.isCleared()) {
@@ -303,7 +332,21 @@ public final class BalanceBot {
         fs.defense = p.getDefense();
         fs.maxHp = p.getMaxHp();
         fs.weapon = p.getWeapon() == null ? "-" : p.getWeapon().getName();
+        fs.weaponCategory = p.getWeapon() == null ? "-" : p.getWeapon().getWeaponCategory().name();
+        fs.postureBreaks = game.getStatistics().getPostureBreaks() - breaksBefore;
+        fs.abilities = abilityUses() - abilitiesBefore;
+        fs.goldCollected = p.getWallet().getCollected() + p.getWallet().getSalesIncome() - collectedBefore;
+        fs.goldSpent = p.getWallet().getSpent() - spentBefore;
+        fs.forgeSpent = game.getTradeStatistics().getGoldSpentOnForge() - forgeBefore;
         return fs;
+    }
+
+    private int abilityUses() {
+        int n = 0;
+        for (int v : game.getStatistics().getAbilityUses().values()) {
+            n += v;
+        }
+        return n;
     }
 
     /** Salas em ordem de visita (largura a partir da inicial); a arena do chefe por último. */
@@ -443,8 +486,14 @@ public final class BalanceBot {
                 break;
             }
         }
+        boolean preferBlock = profile == Profile.RESONANT && threat != null
+                && threat.getWindupKind() == Enemy.StrikeKind.NORMAL && p.getHp() > p.getMaxHp() * 0.6
+                && game.getResonanceState().isActive(dungeonzero.combat.ResonanceType.RED)
+                && !game.getResonanceState().isActive(dungeonzero.combat.ResonanceType.GRAY);
         if (threat != null && react(threat.getStrikeId())) {
-            if (p.canDodge()) {
+            if (preferBlock) {
+                block = true; // de propósito: o bloqueio gera o cinza e prepara o Colapso Titânico
+            } else if (p.canDodge()) {
                 dodge = true;
                 mx += px - threat.getCenterX();
                 my += py - threat.getCenterY();
@@ -509,7 +558,7 @@ public final class BalanceBot {
                 // de frente para o alvo: um toque na direção dele vira o personagem
                 mx = dx * 0.01;
                 my = dy * 0.01;
-                attack = p.canAttack();
+                attack = p.canAttack() && !holdAbility(room, p, target);
             }
         }
         if (Math.hypot(patchX, patchY) > 0.1 && !dodge && Math.hypot(mx, my) < 0.1 && !attack) {
@@ -557,6 +606,42 @@ public final class BalanceBot {
             potionsUsed++;
         }
         game.update(DT);
+    }
+
+    private double abilityHold;
+    private int forgeSpentInShop;
+
+    /**
+     * Perfil de ressonâncias: com uma habilidade de ataque preparada, segura o golpe (até 0,8 s, e só se houver outro inimigo na sala) enquanto o momento
+     * não compensa — o Colapso quer dois ou mais inimigos no raio, ou um chefe/cristal/elite; a Ruptura quer um alvo
+     * forte ou dois inimigos por perto. Os outros perfis só disparam o que sair das próprias ações.
+     */
+    private boolean holdAbility(Room room, Player p, Enemy target) {
+        if (profile != Profile.RESONANT) {
+            return false;
+        }
+        dungeonzero.combat.ResonanceCombination prepared = game.getResonanceState().getPrepared();
+        if (prepared == null || prepared.getTrigger() != dungeonzero.combat.CombatAction.ATTACK) {
+            abilityHold = 0;
+            return false;
+        }
+        boolean strong = target.isBoss() || target.isElite() || target instanceof CorruptionCrystal
+                || target.getMaxHp() >= 150;
+        double radius = prepared == dungeonzero.combat.ResonanceCombination.TITANIC_COLLAPSE
+                ? dungeonzero.combat.ResonanceConfig.DEFAULT.collapseRadius() : 160;
+        int near = 0;
+        for (Enemy e : room.getEnemies()) {
+            if (e.isAlive() && Math.hypot(e.getCenterX() - p.getCenterX(), e.getCenterY() - p.getCenterY()) < radius) {
+                near++;
+            }
+        }
+        long alive = room.getEnemies().stream().filter(e -> e.isAlive() && !e.isStructure()).count();
+        if (strong || near >= 2 || alive < 2 || abilityHold > 0.8) {
+            abilityHold = 0;
+            return false;
+        }
+        abilityHold += DT;
+        return true;
     }
 
     /** Reação a uma ameaça: decidida uma vez por ataque, com a probabilidade da habilidade do perfil. */
@@ -670,7 +755,8 @@ public final class BalanceBot {
                 continue;
             }
             Equipment current = p.getInventory().getEquipped(eq.getSlot());
-            boolean allowed = profile != Profile.STARTER && profile != Profile.HIGH_RARITY
+            boolean allowed = profile != Profile.STARTER_RAW && profile != Profile.STARTER_FORGED
+                    && profile != Profile.HIGH_RARITY
                     && !(profile == Profile.POOR && eq.getRarity().getTier() > Rarity.COMMON.getTier());
             if (allowed && score(eq) > (current == null ? -1 : score(current))) {
                 p.getInventory().equip(slot);
@@ -728,11 +814,16 @@ public final class BalanceBot {
     private void shop() {
         Player p = game.getPlayer();
         int floor = game.getFloorNumber();
-        if (profile != Profile.POOR && p.getWeapon() != null) {
+        if (profile == Profile.POOR) {
+            buyFromChloe(p, floor);
+        }
+        int beforeForge = p.getWallet().getSpent();
+        if (profile != Profile.STARTER_RAW && p.getWeapon() != null) {
             while (ForgeSystem.upgrade(p.getWeapon(), floor, p.getWallet()) == ForgeSystem.Result.UPGRADED) {
                 p.onEquipmentChanged();
             }
         }
+        forgeSpentInShop += p.getWallet().getSpent() - beforeForge;
         String potion = floor >= 6 ? ItemCatalog.POTION_GREATER : ItemCatalog.POTION_MEDIUM;
         Item sample = ItemCatalog.create(potion);
         int price = (int) Math.round(sample.getBasePrice() * 1.0);
@@ -750,107 +841,373 @@ public final class BalanceBot {
         }
     }
 
+    /**
+     * Recompensas desfavoráveis: sem achados melhores que comuns, o caminho de recuperação é a loja da Chloe
+     * (compra a melhor arma ou armadura que o ouro alcança, se for melhor que a atual).
+     */
+    private void buyFromChloe(Player p, int floor) {
+        dungeonzero.shop.ShopInventory stock = game.getShops().peekStock(dungeonzero.shop.MerchantId.CHLOE, floor);
+        if (stock == null) {
+            return;
+        }
+        for (int i = 0; i < stock.size(); i++) {
+            dungeonzero.shop.ShopItem offer = stock.get(i);
+            if (offer.isSoldOut() || !(offer.getItem() instanceof Equipment eq)
+                    || !p.getWallet().canAfford(offer.getPrice())) {
+                continue;
+            }
+            Equipment current = p.getInventory().getEquipped(eq.getSlot());
+            if (current != null && score(eq) <= score(current)) {
+                continue;
+            }
+            dungeonzero.shop.ShopTransaction t = game.getShops().buy(dungeonzero.shop.MerchantId.CHLOE, floor, i, 1,
+                    p.getInventory(), p.getWallet());
+            if (t.status() == dungeonzero.shop.ShopTransaction.Status.BOUGHT) {
+                for (int slot = 0; slot < 12; slot++) {
+                    ItemStack st = p.getInventory().get(slot);
+                    if (st != null && st.getItem() instanceof Equipment e2 && e2.getId().equals(eq.getId())) {
+                        p.getInventory().equip(slot);
+                        p.onEquipmentChanged();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     // ---------- relatório ----------
 
-    public static void main(String[] args) throws IOException {
+    /**
+     * Uso: {@code BalanceBot <saida.md> [seeds por perfil] [andar final] [perfis separados por vírgula | ALL]}.
+     * Grava {@code <saida>.md} e {@code <saida>.csv} (uma linha por partida e andar). Cada processo roda em uma
+     * thread (o jogo usa contadores globais, então partidas em threads paralelas deixariam de ser reproduzíveis);
+     * para usar mais núcleos, rode um processo por grupo de perfis e junte com
+     * {@code BalanceBot --merge <saida.md> <seeds> <andar final> <a.csv> <b.csv> ...}.
+     */
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("--merge")) {
+            Path out = Path.of(args[1]);
+            int seeds = Integer.parseInt(args[2]);
+            int last = Integer.parseInt(args[3]);
+            List<RunResult> results = new ArrayList<>();
+            for (int i = 4; i < args.length; i++) {
+                results.addAll(parseCsv(Files.readAllLines(Path.of(args[i]), StandardCharsets.UTF_8)));
+            }
+            results.sort(java.util.Comparator.comparing((RunResult r) -> r.profile).thenComparingLong(r -> r.seed));
+            Files.writeString(out, report(results, last, seeds), StandardCharsets.UTF_8);
+            return;
+        }
         Path out = Path.of(args.length > 0 ? args[0] : "BALANCEAMENTO.md");
         int seeds = args.length > 1 ? Integer.parseInt(args[1]) : 2;
         int last = args.length > 2 ? Integer.parseInt(args[2]) : 20;
-        List<RunResult> results = new ArrayList<>();
-        for (Profile profile : Profile.values()) {
-            for (int s = 1; s <= seeds; s++) {
-                long t0 = System.nanoTime();
-                RunResult r = new BalanceBot(profile, 1000L + s).play(last);
-                results.add(r);
-                System.out.printf(Locale.ROOT, "%-22s seed %d: %s (%.0f s)%n", profile.label, 1000L + s,
-                        r.victory ? "vitória" : "parou no andar " + r.deathFloor + " " + r.note + " "
-                                + r.floors.get(r.floors.size() - 1).deathRoom,
-                        (System.nanoTime() - t0) / 1e9);
+        List<Profile> profiles = new ArrayList<>();
+        if (args.length > 3 && !args[3].equals("ALL")) {
+            for (String name : args[3].split(",")) {
+                profiles.add(Profile.valueOf(name.strip()));
             }
+        } else {
+            profiles.addAll(List.of(Profile.values()));
         }
-        Files.writeString(out, report(results, last), StandardCharsets.UTF_8);
+        long t0 = System.nanoTime();
+        List<RunResult> results = new ArrayList<>();
+        for (Profile profile : profiles) {
+            for (int s = 1; s <= seeds; s++) {
+                results.add(new BalanceBot(profile, 1000L + s).play(last));
+            }
+            System.out.printf(Locale.ROOT, "%s: %d partidas (%.0f s acumulados)%n", profile.label, seeds,
+                    (System.nanoTime() - t0) / 1e9);
+        }
+        Files.writeString(out, report(results, last, seeds), StandardCharsets.UTF_8);
+        Files.writeString(Path.of(out.toString().replaceAll("\\.md$", "") + ".csv"), csv(results),
+                StandardCharsets.UTF_8);
     }
 
-    static String report(List<RunResult> results, int last) {
+    /** Reconstrói as partidas a partir do CSV (para juntar processos). */
+    static List<RunResult> parseCsv(List<String> lines) {
+        List<RunResult> out = new ArrayList<>();
+        RunResult current = null;
+        for (String line : lines.subList(1, lines.size())) {
+            if (line.isBlank()) {
+                continue;
+            }
+            List<String> c = new ArrayList<>();
+            StringBuilder cell = new StringBuilder();
+            boolean quoted = false;
+            for (char ch : line.toCharArray()) {
+                if (ch == '"') {
+                    quoted = !quoted;
+                } else if (ch == ',' && !quoted) {
+                    c.add(cell.toString());
+                    cell.setLength(0);
+                } else {
+                    cell.append(ch);
+                }
+            }
+            c.add(cell.toString());
+            Profile profile = Profile.valueOf(c.get(0));
+            long seed = Long.parseLong(c.get(1));
+            if (current == null || current.profile != profile || current.seed != seed) {
+                current = new RunResult();
+                current.profile = profile;
+                current.seed = seed;
+                out.add(current);
+            }
+            current.victory = Boolean.parseBoolean(c.get(2));
+            FloorStats f = new FloorStats();
+            f.floor = Integer.parseInt(c.get(3));
+            f.died = Boolean.parseBoolean(c.get(4));
+            f.timeout = Boolean.parseBoolean(c.get(5));
+            f.deathRoom = c.get(6);
+            f.level = Integer.parseInt(c.get(7));
+            f.attack = Integer.parseInt(c.get(8));
+            f.defense = Integer.parseInt(c.get(9));
+            f.maxHp = Integer.parseInt(c.get(10));
+            f.weapon = c.get(11);
+            f.weaponCategory = c.get(12);
+            f.combatSeconds = Double.parseDouble(c.get(13));
+            f.rooms = Integer.parseInt(c.get(14));
+            f.enemiesKilled = Integer.parseInt(c.get(15));
+            f.damageTaken = Integer.parseInt(c.get(16));
+            f.potionsUsed = Integer.parseInt(c.get(17));
+            f.bossSeconds = Double.parseDouble(c.get(18));
+            f.bossDamage = Integer.parseInt(c.get(19));
+            f.postureBreaks = Integer.parseInt(c.get(20));
+            f.abilities = Integer.parseInt(c.get(21));
+            f.goldCollected = Integer.parseInt(c.get(22));
+            f.goldSpent = Integer.parseInt(c.get(23));
+            f.forgeSpent = Integer.parseInt(c.get(24));
+            current.floors.add(f);
+            if (f.died || f.timeout) {
+                current.deathFloor = f.floor;
+            }
+        }
+        return out;
+    }
+
+    static String csv(List<RunResult> results) {
+        StringBuilder sb = new StringBuilder("profile,seed,victory,floor,died,timeout,death_room,level,attack,defense,"
+                + "max_hp,weapon,category,combat_s,rooms,kills,damage,potions,boss_s,boss_damage,posture_breaks,"
+                + "abilities,gold_in,gold_spent,forge_spent\n");
+        for (RunResult r : results) {
+            for (FloorStats f : r.floors) {
+                sb.append(String.format(Locale.ROOT, "%s,%d,%b,%d,%b,%b,\"%s\",%d,%d,%d,%d,\"%s\",%s,%.1f,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d%n",
+                        r.profile.name(), r.seed, r.victory, f.floor, f.died, f.timeout, f.deathRoom.replace('"', '\''),
+                        f.level, f.attack, f.defense, f.maxHp, f.weapon, f.weaponCategory, f.combatSeconds, f.rooms,
+                        f.enemiesKilled, f.damageTaken, f.potionsUsed, f.bossSeconds, f.bossDamage, f.postureBreaks,
+                        f.abilities, f.goldCollected, f.goldSpent, f.forgeSpent));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static double median(List<Double> v) {
+        if (v.isEmpty()) {
+            return Double.NaN;
+        }
+        List<Double> c = new ArrayList<>(v);
+        java.util.Collections.sort(c);
+        int n = c.size();
+        return n % 2 == 1 ? c.get(n / 2) : (c.get(n / 2 - 1) + c.get(n / 2)) / 2;
+    }
+
+    private static String fmt(double v) {
+        return Double.isNaN(v) ? "-" : String.format(Locale.ROOT, "%.0f", v);
+    }
+
+    private static String fmt1(double v) {
+        return Double.isNaN(v) ? "-" : String.format(Locale.ROOT, "%.1f", v);
+    }
+
+    /** Causa resumida da derrota: o chefe, ou "sala comum (andares X–Y)". */
+    static String cause(RunResult r) {
+        if (r.victory) {
+            return "-";
+        }
+        FloorStats f = r.floors.get(r.floors.size() - 1);
+        String room = f.deathRoom;
+        if (f.timeout) {
+            return "tempo esgotado";
+        }
+        if (room.startsWith("BOSS:")) {
+            return room.substring(5).strip().split("  ")[0].replaceAll(" (Cristal de Corrupção|Esporângio|Corrupted Slime).*", "");
+        }
+        return f.floor <= 5 ? "sala comum (1–5)" : f.floor <= 10 ? "sala comum (6–10)"
+                : f.floor <= 15 ? "sala comum (11–15)" : "sala comum (16–20)";
+    }
+
+    static String report(List<RunResult> results, int last, int seeds) {
         StringBuilder sb = new StringBuilder();
         sb.append("# Relatório de balanceamento — simulação com bot\n\n");
         sb.append("**Isto é uma simulação, não sessões reais de jogo.** O bot `BalanceBot` joga o jogo real (mesmo ")
-                .append("combate, IA, XP, loot, corrupção e chefes) apertando teclas, mas com simplificações:\n\n")
+                .append("combate, IA, XP, loot, corrupção e chefes) apertando teclas, com simplificações:\n\n")
                 .append("- vai de sala em sala sendo colocado na entrada (não anda pelos corredores);\n")
                 .append("- compra direto nos sistemas, no fim de cada andar (forja da Chloe e poções do Luke);\n")
                 .append("- coleta itens e ouro automaticamente quando a sala acaba;\n")
-                .append("- reage aos ataques anunciados com a probabilidade do perfil (\"habilidade\"); não usa ")
-                .append("as habilidades de Ressonância de propósito (só as que saem das próprias ações).\n\n")
-                .append("Um jogador humano anda, explora, erra e acerta de outro jeito: os números servem para ")
-                .append("comparar perfis e andares entre si, não como tempo real de partida.\n\n");
-        sb.append("## Resumo por perfil\n\n| Perfil | Partida (seed) | Resultado | Andar alcançado | Nível final | ")
-                .append("Arma final |\n|---|---|---|---|---|---|\n");
-        for (RunResult r : results) {
-            FloorStats lastF = r.floors.isEmpty() ? null : r.floors.get(r.floors.size() - 1);
-            sb.append(String.format(Locale.ROOT, "| %s | %d | %s | %d | %d | %s |%n", r.profile.label, r.seed,
-                    r.victory ? "vitória" : (lastF != null && lastF.died ? "morreu" : "parou") + (r.note.isEmpty()
-                            ? "" : " (" + r.note + ")"),
-                    lastF == null ? 0 : lastF.floor, lastF == null ? 0 : lastF.level,
-                    lastF == null ? "-" : lastF.weapon));
-        }
-        sb.append("\n## Por perfil (média das partidas)\n\nEficiência do equipamento: ATK, DEF e vida máxima médios ")
-                .append("ao fim do andar 10 e tempo médio por inimigo comum nos andares 6–10.\n\n| Perfil | Vitórias | ")
-                .append("Andar médio alcançado | Andares onde parou | ATK (and. 10) | DEF (and. 10) | Vida (and. 10) | ")
-                .append("s/inimigo (6–10) |\n|---|---|---|---|---|---|---|---|\n");
+                .append("- reage aos ataques anunciados com a mesma probabilidade (0,70) em todos os perfis;\n")
+                .append("- só o perfil de ressonâncias gera frequências e guarda habilidades de propósito.\n\n")
+                .append(String.format(Locale.ROOT, "Partidas: %d seeds por perfil (1001–%d), andares 1–%d, mesmas ",
+                        seeds, 1000 + seeds, last))
+                .append("seeds e condições iniciais em todos os perfis.\n\n");
+        sb.append("## Recursos de cada perfil\n\n| Perfil | Troca equipamento | Forja | Raridade | Ressonâncias |\n")
+                .append("|---|---|---|---|---|\n")
+                .append("| Espada inicial sem forja | não | não | — | incidentais |\n")
+                .append("| Espada inicial com forja | não | sim | — | incidentais |\n")
+                .append("| Evolução equilibrada | sim (ATK/DEF/vida) | sim | o que achar | incidentais |\n")
+                .append("| Build ofensiva | sim (ATK, crítico) | sim | o que achar | incidentais |\n")
+                .append("| Build defensiva | sim (DEF, armadura pesada) | sim | o que achar | incidentais |\n")
+                .append("| Build de mobilidade | sim (velocidade, adagas) | sim | o que achar | incidentais |\n")
+                .append("| Ressonâncias intencionais | sim (acessórios de ressonância) | sim | o que achar | ")
+                .append("de propósito |\n")
+                .append("| Recompensas desfavoráveis | só comuns dos achados; compra na Chloe | sim | comum nos achados | incidentais |\n")
+                .append("| Raridade elevada | recebe o melhor raro/épico/lendário | sim | alta | incidentais |\n\n")
+                .append("Todos sobem de nível do mesmo jeito: progressão de nível e de equipamento são medidas separadas ")
+                .append("(ATK/DEF/vida abaixo incluem as duas).\n\n");
+        sb.append("## Resultados por perfil\n\n| Perfil | Vitórias | Andar médio | Keeper (5) vencido | ")
+                .append("Cavaleiro (10) vencido | s/inimigo comum | Dano/andar | Poções/partida | Quebras de postura/partida ")
+                .append("| Habilidades/partida |\n|---|---|---|---|---|---|---|---|---|---|\n");
         for (Profile profile : Profile.values()) {
-            int runs = 0;
+            List<RunResult> rs = results.stream().filter(r -> r.profile == profile).toList();
+            if (rs.isEmpty()) {
+                continue;
+            }
             int wins = 0;
-            double floorSum = 0;
-            StringBuilder deaths = new StringBuilder();
-            double atk = 0;
-            double def = 0;
-            double hp = 0;
-            int at10 = 0;
+            int k5 = 0;
+            int k10 = 0;
+            double floors = 0;
             double sec = 0;
             int kills = 0;
+            double dmg = 0;
+            int nf = 0;
+            double pots = 0;
+            double breaks = 0;
+            double abil = 0;
+            for (RunResult r : rs) {
+                wins += r.victory ? 1 : 0;
+                k5 += r.floors.size() > 5 || r.victory ? 1 : 0;
+                k10 += r.floors.size() > 10 || r.victory ? 1 : 0;
+                floors += r.floors.size();
+                for (FloorStats f : r.floors) {
+                    sec += f.combatSeconds - Math.max(0, f.bossSeconds);
+                    kills += f.enemiesKilled - (f.bossSeconds >= 0 ? 1 : 0);
+                    dmg += f.damageTaken;
+                    nf++;
+                    pots += f.potionsUsed;
+                    breaks += f.postureBreaks;
+                    abil += f.abilities;
+                }
+            }
+            int n = rs.size();
+            sb.append(String.format(Locale.ROOT, "| %s | %d/%d (%.0f%%) | %.1f | %.0f%% | %.0f%% | %.1f | %.0f | %.1f | %.1f | %.1f |%n",
+                    profile.label, wins, n, 100.0 * wins / n, floors / n, 100.0 * k5 / n, 100.0 * k10 / n,
+                    kills == 0 ? 0 : sec / kills, nf == 0 ? 0 : dmg / nf, pots / n, breaks / n, abil / n));
+        }
+        sb.append("\n## Causa das derrotas\n\n| Perfil | Causas (partidas) |\n|---|---|\n");
+        for (Profile profile : Profile.values()) {
+            java.util.Map<String, Integer> causes = new java.util.TreeMap<>();
+            for (RunResult r : results) {
+                if (r.profile == profile && !r.victory) {
+                    causes.merge(cause(r), 1, Integer::sum);
+                }
+            }
+            StringBuilder c = new StringBuilder();
+            causes.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue())
+                    .forEach(e -> c.append(c.length() == 0 ? "" : "; ").append(e.getKey()).append(" (")
+                            .append(e.getValue()).append(')'));
+            sb.append("| ").append(profile.label).append(" | ").append(c.length() == 0 ? "nenhuma" : c).append(" |\n");
+        }
+        sb.append("\n## Chefes: duração e dano recebido (mediana das lutas vencidas e perdidas)\n\n| Perfil | ")
+                .append("Keeper (5) s | Keeper dano | Cavaleiro (10) s | Cavaleiro dano | Mantenedor (15) s | ")
+                .append("Mantenedor dano | Malakar (20) s | Malakar dano |\n|---|---|---|---|---|---|---|---|---|\n");
+        for (Profile profile : Profile.values()) {
+            StringBuilder row = new StringBuilder("| " + profile.label);
+            for (int bf : new int[]{5, 10, 15, 20}) {
+                List<Double> secs = new ArrayList<>();
+                List<Double> dmg = new ArrayList<>();
+                for (RunResult r : results) {
+                    if (r.profile == profile && r.floors.size() >= bf && r.floors.get(bf - 1).bossSeconds >= 0) {
+                        secs.add(r.floors.get(bf - 1).bossSeconds);
+                        dmg.add((double) r.floors.get(bf - 1).bossDamage);
+                    }
+                }
+                row.append(" | ").append(fmt(median(secs))).append(" | ").append(fmt(median(dmg)));
+            }
+            sb.append(row).append(" |\n");
+        }
+        sb.append("\n## Evolução de atributos (média ao fim do andar; inclui nível e equipamento)\n\n| Perfil | ")
+                .append("ATK 5 | ATK 10 | ATK 15 | ATK 20 | DEF 5 | DEF 10 | DEF 15 | DEF 20 | Vida 10 | Vida 20 | Nível 10 |\n")
+                .append("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+        for (Profile profile : Profile.values()) {
+            StringBuilder row = new StringBuilder("| " + profile.label);
+            for (String what : new String[]{"atk", "def", "hp", "lvl"}) {
+                int[] at = what.equals("hp") ? new int[]{10, 20} : what.equals("lvl") ? new int[]{10}
+                        : new int[]{5, 10, 15, 20};
+                for (int fl : at) {
+                    double sum = 0;
+                    int n = 0;
+                    for (RunResult r : results) {
+                        if (r.profile == profile && r.floors.size() >= fl) {
+                            FloorStats f = r.floors.get(fl - 1);
+                            sum += switch (what) {
+                                case "atk" -> f.attack;
+                                case "def" -> f.defense;
+                                case "hp" -> f.maxHp;
+                                default -> f.level;
+                            };
+                            n++;
+                        }
+                    }
+                    row.append(" | ").append(n == 0 ? "-" : fmt(sum / n));
+                }
+            }
+            sb.append(row).append(" |\n");
+        }
+        sb.append("\n## Economia (média por partida)\n\n| Perfil | Ouro obtido (coleta + vendas) | Ouro gasto | ")
+                .append("Gasto na forja | Ouro por inimigo derrotado |\n|---|---|---|---|---|\n");
+        for (Profile profile : Profile.values()) {
+            double in = 0;
+            double out = 0;
+            double forge = 0;
+            int kills = 0;
+            int n = 0;
             for (RunResult r : results) {
                 if (r.profile != profile) {
                     continue;
                 }
-                runs++;
-                if (r.floors.size() >= 10) {
-                    FloorStats f10 = r.floors.get(9);
-                    at10++;
-                    atk += f10.attack;
-                    def += f10.defense;
-                    hp += f10.maxHp;
-                }
+                n++;
                 for (FloorStats f : r.floors) {
-                    if (f.floor >= 6 && f.floor <= 10) {
-                        sec += f.combatSeconds - Math.max(0, f.bossSeconds);
-                        kills += f.enemiesKilled - (f.bossSeconds >= 0 ? 1 : 0);
-                    }
-                }
-                wins += r.victory ? 1 : 0;
-                floorSum += r.floors.size();
-                if (!r.victory) {
-                    deaths.append(deaths.length() == 0 ? "" : ", ").append(r.floors.size());
+                    in += f.goldCollected;
+                    out += f.goldSpent;
+                    forge += f.forgeSpent;
+                    kills += f.enemiesKilled;
                 }
             }
-            if (runs > 0) {
-                sb.append(String.format(Locale.ROOT, "| %s | %d/%d | %.1f | %s | %.0f | %.0f | %.0f | %.1f |%n",
-                        profile.label, wins, runs, floorSum / runs, deaths.length() == 0 ? "-" : deaths,
-                        at10 == 0 ? 0 : atk / at10, at10 == 0 ? 0 : def / at10, at10 == 0 ? 0 : hp / at10,
-                        kills == 0 ? 0 : sec / kills));
+            if (n > 0) {
+                sb.append(String.format(Locale.ROOT, "| %s | %.0f | %.0f | %.0f | %.1f |%n", profile.label, in / n,
+                        out / n, forge / n, kills == 0 ? 0 : in / kills));
             }
         }
+        sb.append("\n## Equipamento final e desempenho por categoria de arma\n\n| Categoria (arma ao fim) | Partidas | ")
+                .append("Vitórias | Andar médio |\n|---|---|---|---|\n");
+        java.util.Map<String, double[]> cat = new java.util.TreeMap<>();
+        for (RunResult r : results) {
+            FloorStats f = r.floors.get(r.floors.size() - 1);
+            double[] v = cat.computeIfAbsent(f.weaponCategory, k -> new double[3]);
+            v[0]++;
+            v[1] += r.victory ? 1 : 0;
+            v[2] += r.floors.size();
+        }
+        for (var e : cat.entrySet()) {
+            sb.append(String.format(Locale.ROOT, "| %s | %.0f | %.0f (%.0f%%) | %.1f |%n", e.getKey(), e.getValue()[0],
+                    e.getValue()[1], 100 * e.getValue()[1] / e.getValue()[0], e.getValue()[2] / e.getValue()[0]));
+        }
         sb.append("\n## Por andar (todas as partidas que chegaram ao andar)\n\n| Andar | Partidas | s/sala | ")
-                .append("s/inimigo | Dano recebido | Poções | Mortes | Chefe: duração (s) | Chefe: dano recebido |\n")
-                .append("|---|---|---|---|---|---|---|---|---|\n");
+                .append("s/inimigo | Dano recebido | Poções | Derrotas aqui |\n|---|---|---|---|---|---|---|\n");
         for (int floor = 1; floor <= last; floor++) {
             int n = 0;
             int deathsHere = 0;
-            int bossN = 0;
             double sec = 0;
             double dmg = 0;
             double pots = 0;
-            double bossSec = 0;
-            double bossDmg = 0;
             double fightSec = 0;
             int kills = 0;
             for (RunResult r : results) {
@@ -865,37 +1222,11 @@ public final class BalanceBot {
                 dmg += f.damageTaken;
                 pots += f.potionsUsed;
                 deathsHere += f.died || f.timeout ? 1 : 0;
-                if (f.bossSeconds >= 0) {
-                    bossN++;
-                    bossSec += f.bossSeconds;
-                    bossDmg += f.bossDamage;
-                }
             }
-            if (n == 0) {
-                continue;
+            if (n > 0) {
+                sb.append(String.format(Locale.ROOT, "| %d | %d | %.1f | %.1f | %.0f | %.1f | %d |%n", floor, n,
+                        sec / n, kills == 0 ? 0 : fightSec / kills, dmg / n, pots / n, deathsHere));
             }
-            sb.append(String.format(Locale.ROOT, "| %d | %d | %.1f | %.1f | %.0f | %.1f | %d | %s | %s |%n", floor,
-                    n, sec / n, kills == 0 ? 0 : fightSec / kills, dmg / n, pots / n, deathsHere,
-                    bossN == 0 ? "-" : String.format(Locale.ROOT, "%.0f", bossSec / bossN),
-                    bossN == 0 ? "-" : String.format(Locale.ROOT, "%.0f", bossDmg / bossN)));
-        }
-        sb.append("\n## Detalhe por andar\n\nTempo médio por sala = tempo de combate do andar / salas hostis. ")
-                .append("Dano = vida perdida (antes das curas).\n\n");
-        for (RunResult r : results) {
-            sb.append("### ").append(r.profile.label).append(" — seed ").append(r.seed).append("\n\n")
-                    .append("| Andar | Salas | s/sala | Dano recebido | Poções | Inimigos | Chefe (s) | Dano no chefe | ")
-                    .append("Poções no chefe | Nível | ATK | DEF | Vida máx. |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
-            for (FloorStats f : r.floors) {
-                boolean b = f.bossSeconds >= 0;
-                sb.append(String.format(Locale.ROOT,
-                        "| %d | %d | %.1f | %d | %d | %d | %s | %s | %s | %d | %d | %d | %d |%n",
-                        f.floor, f.rooms, f.rooms == 0 ? 0 : f.combatSeconds / f.rooms, f.damageTaken,
-                        f.potionsUsed, f.enemiesKilled,
-                        b ? String.format(Locale.ROOT, "%.0f", f.bossSeconds) : "-",
-                        b ? String.valueOf(f.bossDamage) : "-", b ? String.valueOf(f.bossPotions) : "-", f.level,
-                        f.attack, f.defense, f.maxHp));
-            }
-            sb.append('\n');
         }
         return sb.toString();
     }

@@ -146,6 +146,7 @@ public class ResonanceSystem {
     public double frequencyDurationFor(ResonanceType type) {
         ResonanceEnchantment enchantment = loadout.getEnchantment();
         double fraction = potionFrequencyFraction + efficiencyBonus
+                + WeaponResonance.frequencyBonus(weaponCategory, type)
                 + (enchantment == null ? 0 : enchantment.frequencyBonus(type));
         return WeavingLimits.duration(config.frequencyDuration(), frequencyBonusSeconds, fraction);
     }
@@ -178,6 +179,13 @@ public class ResonanceSystem {
             throw new IllegalArgumentException("Bônus negativo");
         }
         this.frequencyBonusSeconds = seconds;
+    }
+
+    private dungeonzero.items.WeaponCategory weaponCategory;
+
+    /** Categoria da arma em mãos: sustenta a frequência da sua afinidade por mais tempo. */
+    public void setWeaponCategory(dungeonzero.items.WeaponCategory category) {
+        this.weaponCategory = category;
     }
 
     /** Eficiência de ressonância do jogador (atributo; 1,0 = base). */

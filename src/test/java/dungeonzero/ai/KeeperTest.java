@@ -247,7 +247,7 @@ class KeeperTest {
         assertEquals(0.20, keeper.getSlowFactor(), 1e-9);
         assertEquals(keeper.getSpeed() * 0.8, keeper.getEffectiveSpeed(), 1e-9);
         assertTrue(keeper.isKnockbackImmune());
-        assertEquals(350, keeper.getMaxHp());
+        assertEquals(DungeonKeeper.BASE_HP, keeper.getMaxHp());
         assertEquals(2, keeper.getDefense());
 
         Player player = new Player(px(15), py(11));

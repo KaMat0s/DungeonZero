@@ -92,6 +92,8 @@ public final class AIController {
     private AIDecision lastDecision;
     private CombatRole role = CombatRole.NONE;
     private int flankSide = 1;
+    /** Aliado frágil protegido (papel PROTECTOR), ou null. */
+    private Enemy ward;
     private double feintStart = -1;
     private boolean feintProvokedDodge;
     private double counterReadyTimer;
@@ -379,6 +381,7 @@ public final class AIController {
                 * behavior.adaptationMultiplier(this));
         EnemyCoordinator.Assignment assignment = w.coordinator().get(enemy);
         role = assignment.role();
+        ward = assignment.ward();
         if (assignment.flankSide() != 0) {
             flankSide = assignment.flankSide();
         }
@@ -493,7 +496,8 @@ public final class AIController {
                 state = AIState.REPOSITION;
                 strategyDuration = next == Strategy.WAIT ? 0.6 + personality.patience() * 0.6 : 2.5;
                 Point2D.Double target = next == Strategy.AVOID_AREA ? pointOutsideAreas(w)
-                        : next == Strategy.WAIT ? strafePoint(w) : behavior.repositionTarget(this, w);
+                        : next == Strategy.WAIT ? (protecting() ? interposePoint(w) : strafePoint(w))
+                        : behavior.repositionTarget(this, w);
                 if (target == null) {
                     target = spreadPoint(w);
                 }
@@ -795,6 +799,26 @@ public final class AIController {
             return pointAwayFrom(p.getCenterX(), p.getCenterY(), 60, w);
         }
         return new Point2D.Double(x, y);
+    }
+
+    private boolean protecting() {
+        return role == CombatRole.PROTECTOR && ward != null && ward.isAlive();
+    }
+
+    /** Ponto entre o aliado protegido e o jogador (45% do caminho a partir do aliado). */
+    private Point2D.Double interposePoint(AIWorld w) {
+        Player p = w.player();
+        double x = ward.getCenterX() + (p.getCenterX() - ward.getCenterX()) * 0.45;
+        double y = ward.getCenterY() + (p.getCenterY() - ward.getCenterY()) * 0.45;
+        if (w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+            return null;
+        }
+        return new Point2D.Double(x, y);
+    }
+
+    /** Aliado protegido no momento (ou null). */
+    public Enemy getWard() {
+        return protecting() ? ward : null;
     }
 
     private Point2D.Double strafePoint(AIWorld w) {

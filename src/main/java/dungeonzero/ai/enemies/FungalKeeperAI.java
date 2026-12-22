@@ -9,6 +9,11 @@ import dungeonzero.dungeon.Hazard;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Player;
 import dungeonzero.entities.Projectile;
+import dungeonzero.entities.Difficulty;
+import dungeonzero.entities.caverns.CavernBoss;
+import dungeonzero.entities.caverns.CorruptedSlime;
+import dungeonzero.entities.caverns.FungalKeeper;
+import dungeonzero.entities.caverns.SporePod;
 import dungeonzero.utils.GameConfig;
 
 /**
@@ -20,6 +25,11 @@ import dungeonzero.utils.GameConfig;
  *   <li>Fase 2 (abaixo de 50%): leque de cinco, anel de cogumelos em volta do jogador e infestação maior.</li>
  * </ul>
  * Os cogumelos aparecem no chão e só explodem depois do aviso: a resposta é sair do círculo.
+ * <p>Controle territorial: o chefe defende o território em volta de onde nasceu. Esporângios (alvos secundários)
+ * brotam na borda do território; enquanto houver algum vivo, o chefe regenera dentro do território se ficar
+ * {@link #REGEN_DELAY} s sem levar dano. Quebrar um esporângio rompe o elo e o atordoa por um instante.
+ * Invoca slimes corrompidos com aviso (no máximo {@link #MAX_SUMMONS} vivos). Para manter a reação justa, os
+ * cogumelos não passam de {@link #MAX_BLASTS} avisos simultâneos.</p>
  */
 public final class FungalKeeperAI extends BossBehavior {
 
@@ -31,7 +41,31 @@ public final class FungalKeeperAI extends BossBehavior {
     };
     private static final Personality BIAS = new Personality(0.5, 0.8, 0.65, 0.5, 0.4, 0.45, 0.7);
 
+    public static final double TERRITORY_RADIUS = 170;
+    public static final double REGEN_DELAY = 2.5;
+    /** Regeneração por segundo (fração da vida máxima) com o elo ativo. */
+    public static final double REGEN_PER_SECOND = 0.012;
+    public static final int MAX_PODS = 3;
+    public static final double POD_INTERVAL = 16;
+    public static final double POD_BREAK_STUN = 1.0;
+    public static final int MAX_SUMMONS = 2;
+    public static final double SUMMON_INTERVAL = 14;
+    public static final double SUMMON_WARNING = 0.9;
+    public static final int MAX_BLASTS = 9;
+
     private int mushrooms;
+    private double homeX = Double.NaN;
+    private double homeY = Double.NaN;
+    private double sinceHurt;
+    private int lastHp = -1;
+    private double regenBank;
+    private double podTimer = 5;
+    private int lastPods;
+    private double summonTimer = 9;
+    private double summonWarning;
+    private int podsBroken;
+    private int summons;
+    private double regenerated;
 
     @Override
     public Strategy[] strategies() {
@@ -165,8 +199,120 @@ public final class FungalKeeperAI extends BossBehavior {
         }
     }
 
+    @Override
+    protected void tick(AIController ctl, AIWorld w, double dt) {
+        FungalKeeper boss = (FungalKeeper) ctl.getEnemy();
+        if (Double.isNaN(homeX)) {
+            homeX = boss.getCenterX();
+            homeY = boss.getCenterY();
+        }
+        if (!boss.isAlive()) {
+            boss.setRegeneration(false, 0);
+            return;
+        }
+        int pods = 0;
+        int slimes = 0;
+        for (Enemy e : w.room().getEnemies()) {
+            if (e.isAlive() && e instanceof SporePod) {
+                pods++;
+            } else if (e.isAlive() && e instanceof CorruptedSlime) {
+                slimes++;
+            }
+        }
+        if (pods < lastPods) { // esporângio quebrado: o elo se rompe
+            podsBroken += lastPods - pods;
+            boss.stun(POD_BREAK_STUN);
+            w.events().onBossMechanic(ctl, "o elo com o esporângio se rompeu");
+        }
+        lastPods = pods;
+        // Regeneração condicionada: elo ativo, dentro do território e sem dano recente.
+        if (lastHp >= 0 && boss.getHp() < lastHp) {
+            sinceHurt = 0;
+        } else {
+            sinceHurt += dt;
+        }
+        boolean inside = Math.hypot(boss.getCenterX() - homeX, boss.getCenterY() - homeY) <= TERRITORY_RADIUS;
+        boolean regen = pods > 0 && inside && sinceHurt >= REGEN_DELAY && boss.getHp() < boss.getMaxHp()
+                && !boss.isStunned();
+        if (regen) {
+            regenBank += boss.getMaxHp() * REGEN_PER_SECOND * dt;
+            int heal = (int) regenBank;
+            if (heal > 0) {
+                regenBank -= heal;
+                regenerated += heal;
+                boss.restoreHp(boss.getHp() + heal);
+            }
+        }
+        lastHp = boss.getHp();
+        boss.setRegeneration(regen, pods);
+        // Novos esporângios na borda do território (no máximo MAX_PODS).
+        podTimer -= dt;
+        if (podTimer <= 0) {
+            podTimer = POD_INTERVAL;
+            int wanted = phaseOf(ctl) >= 2 ? MAX_PODS : 2;
+            for (int i = pods; i < wanted; i++) {
+                double a = ctl.getRandom().nextDouble() * Math.PI * 2;
+                double x = homeX + Math.cos(a) * TERRITORY_RADIUS * 0.85;
+                double y = homeY + Math.sin(a) * TERRITORY_RADIUS * 0.65;
+                if (!w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                    w.room().queueSpawn(new SporePod(x - 8, y - 6));
+                }
+            }
+            if (pods < wanted) {
+                w.events().onBossMechanic(ctl, "esporângios brotam no território");
+            }
+        }
+        // Invocação anunciada de slimes (aviso com a pose de conjuração).
+        if (summonWarning > 0) {
+            summonWarning -= dt;
+            boss.setPose(CavernBoss.Pose.CAST, 1 - summonWarning / SUMMON_WARNING);
+            if (summonWarning <= 0) {
+                boss.setPose(CavernBoss.Pose.NONE, 0);
+                Difficulty d = Difficulty.NORMAL;
+                for (int i = slimes; i < MAX_SUMMONS; i++) {
+                    double a = Math.PI * (0.5 + i);
+                    double x = boss.getCenterX() + Math.cos(a) * 44;
+                    double y = boss.getCenterY() + Math.sin(a) * 30;
+                    if (!w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                        w.room().queueSpawn(new CorruptedSlime(x - 10, y - 8, d));
+                        summons++;
+                    }
+                }
+            }
+        } else {
+            summonTimer -= dt;
+            if (summonTimer <= 0 && slimes < MAX_SUMMONS && !isCasting() && !boss.isWindingUp()) {
+                summonTimer = phaseOf(ctl) >= 2 ? SUMMON_INTERVAL * 0.8 : SUMMON_INTERVAL;
+                summonWarning = SUMMON_WARNING;
+                w.events().onBossMechanic(ctl, "invoca criaturas da infestação");
+            }
+        }
+    }
+
+    private static int activeBlasts(AIWorld w) {
+        int n = 0;
+        for (Hazard h : w.room().getHazards()) {
+            if (h.getKind() == Hazard.Kind.BLAST) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    public int getPodsBroken() {
+        return podsBroken;
+    }
+
+    public int getSummons() {
+        return summons;
+    }
+
+    public double getRegenerated() {
+        return regenerated;
+    }
+
     private void mushroom(AIWorld w, double x, double y, int damage) {
-        if (w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+        if (w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T)) || activeBlasts(w) >= MAX_BLASTS) {
             return;
         }
         mushrooms++;

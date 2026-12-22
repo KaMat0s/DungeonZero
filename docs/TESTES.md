@@ -1,3 +1,31 @@
+# Relatório de testes — Dungeon Zero 1.1.0 (estabilidade, balanceamento e refinamento)
+
+Ambiente: Linux x86-64, OpenJDK 21.0.13, `javac --release 17`, **sem tela** (`java.awt.headless=true`). O Maven Central
+está bloqueado neste ambiente: os testes rodam com um executor compatível com JUnit 5 (mesmo código de teste); o
+`mvn verify` com JaCoCo roda no workflow do GitHub Actions.
+
+**Resultado da 1.1.0: 491 testes automatizados, 491 aprovados, 0 falhas** (467 ao fim da etapa 1 + 24 novos).
+Nenhum teste foi executado no Windows nem com tela neste ambiente; desempenho e fidelidade visual no Windows não estão
+validados aqui.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Salvamento (formato 3) | SV14–SV21 | `RunSaveTest` | Malakar no meio da luta (vida, fase, cristais, sem novo surgimento), memória da IA, recargas e corrupção, ressonâncias, elite e postura, adulteração → cópia de reserva, salvo antigo (formato 2), estatísticas em texto |
+| Animações | AN01–AN10 | `AnimationTest` | 10 espécies com todos os estados e quantidades de quadros; quadros com arte e caminhada sem quadros repetidos; arte oficial preservada no repouso; espelho exato e cache; preparação pelo tempo real e **dano no quadro 0 do ataque** (as 10 espécies); sequência preparação → ataque → recuperação → repouso e finta sem golpe; prioridades (dano não apaga golpe, atordoamento → desequilíbrio, guarda segura o quadro); caminhada pelo movimento real e independência da taxa de quadros (60 Hz × 20 Hz, sem perder passos); variante para cima; morte como efeito; metadados inválidos recusados |
+| Chefes e IA | BM01–BM08 | `BossMechanicsTest` | Baluarte (frente 35%, lados/costas 100%), troca com aviso e guarda aberta; agressividade observada → Baluarte, uma ação isolada não muda, contra-ataque com preparação ≥ 0,3 s; Ruína na fase 3; esporângios, regeneração só sem dano recente, quebra atordoa, sem esporângio não regenera; cristais (arma 60%, ressonância 250%) e núcleo; permanência numa região exige histórico; protetor de unidade frágil; Stalker reage à poção só depois do tempo de reação |
+| Refinamento | RF01–RF06 | `RefinementTest` | Identidade das categorias (passo, bloqueio, afinidade) e efeito real na velocidade; duração das frequências pela afinidade; efeitos das armas raras; carapaça e brecha do Keeper; painel do HUD sai sobre aviso de ataque; HUD compacta gravada nas opções e minimapa recolhido em luta de chefe |
+
+Ajustes intencionais em testes antigos: `KeeperTest` R26 passou a comparar com `DungeonKeeper.BASE_HP` (vida base
+350 → 480); `PotionTest` P04 passou a esperar o teto das poções (Fúria + Abismo = +50%); `BalanceBotTest` BB01 usa o
+perfil "espada inicial com forja" (o perfil antigo permitia forja).
+
+Verificações por captura sem tela (não automatizadas, inspecionadas): luta do Cavaleiro em 960×640, 1280×720,
+1920×1080 e 2560×1440 (`docs/hud-*.png`) com o painel de vida recolhido sobre o golpe anunciado; barras dos chefes
+(`docs/cavaleiro-posturas.png`, `docs/mantenedor-esporangios.png`, `docs/keeper-carapaca.png`); animações
+(`docs/animacoes-cavernas.gif`).
+
+---
+
 # Relatório de testes — Dungeon Zero 1.0.6 (expansão para 20 andares, tela cheia e partida salva)
 
 Ambiente de execução: Linux x86-64, OpenJDK 21.0.13, compilação com `--release 17`, tela virtual Xvfb.
@@ -609,3 +637,10 @@ Teste entre processos (fora da suíte, `devtools/hsv/CrossProcess`): gravar num 
 partidas reais do bot: antes da correção 0 de 9 carregavam; depois, 16 de 16 (sementes 1001–1004, andares 2, 6, 11,
 16). Verificação com o JAR em janela real (`--save-check`, agora golpeando): write → fechou com 3,9 s de jogo na posição
 908,329; verify → "Continuar" carregou na mesma posição.
+
+## D13 — Instalador Inno Setup (1.0.7)
+
+Só no workflow do Windows: instala em silêncio (`/VERYSILENT /TASKS=desktopicon`) sem administrador; confere
+`DungeonZero.exe`, `runtime\bin\java.dll`, `app\DungeonZero.jar`, o desinstalador e os atalhos (Área de Trabalho e
+menu Iniciar); abre o jogo instalado com `--smoke-test=5`; desinstala e confere que o jogo e o atalho saíram. Não dá
+para reproduzir aqui o erro do Wallpaper Engine (precisa do programa aberto no PC do jogador).

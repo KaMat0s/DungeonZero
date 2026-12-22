@@ -231,6 +231,7 @@ public final class MalakarAI extends BossBehavior {
                     w.room().queueSpawn(new CorruptionCrystal(t[0] * T + 7, t[1] * T + 9));
                 }
             }
+            w.events().onBossMechanic(ctl, "os cristais resistem à lâmina e cedem às ressonâncias");
             for (int i = 0; i < 4; i++) { // arena contaminada
                 double x = (6 + ctl.getRandom().nextInt(18)) * T;
                 double y = (3 + ctl.getRandom().nextInt(14)) * T;

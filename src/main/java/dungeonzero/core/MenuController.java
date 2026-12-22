@@ -352,6 +352,12 @@ public final class MenuController implements MenuView {
         return store.getFile() == null || store.save(options);
     }
 
+    /** Tecla H: recolhe ou mostra os elementos secundários do HUD (gravado nas opções). */
+    public boolean toggleHudCompact() {
+        options.setHudCompact(!options.isHudCompact());
+        return store.getFile() == null || store.save(options);
+    }
+
     private void leaveOptions() {
         boolean persistent = store.getFile() != null;
         feedback = persistent && !store.save(options) ? SAVE_FAILED : "";

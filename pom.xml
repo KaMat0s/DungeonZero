@@ -6,7 +6,7 @@
 
     <groupId>br.com.dungeonzero</groupId>
     <artifactId>dungeon-zero</artifactId>
-    <version>1.0.6</version>
+    <version>1.1.0</version>
     <packaging>jar</packaging>
 
     <name>Dungeon Zero</name>
@@ -18,7 +18,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <main.class>dungeonzero.Main</main.class>
         <!-- Versão numérica usada também pelo jpackage (o Windows exige o formato X.Y.Z). -->
-        <app.version>1.0.6</app.version>
+        <app.version>1.1.0</app.version>
         <junit.version>5.10.2</junit.version>
     </properties>
 
@@ -53,6 +53,27 @@
                         <java.awt.headless>true</java.awt.headless>
                     </systemPropertyVariables>
                 </configuration>
+            </plugin>
+            <!-- Cobertura dos testes: relatório em target/site/jacoco (publicado pelo CI). -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.12</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

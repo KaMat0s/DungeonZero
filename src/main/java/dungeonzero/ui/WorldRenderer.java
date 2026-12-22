@@ -1,5 +1,8 @@
 package dungeonzero.ui;
 
+import dungeonzero.animation.AnimationController;
+import dungeonzero.animation.AnimationSet;
+import dungeonzero.animation.AnimationState;
 import dungeonzero.combat.ResonanceCombination;
 import dungeonzero.items.Chest;
 import dungeonzero.dungeon.Biome;
@@ -598,21 +601,45 @@ public class WorldRenderer {
         int ex = (int) Math.round(enemy.getX());
         int ey = (int) Math.round(enemy.getY());
         drawShadow(g, enemy);
-        BufferedImage sprite = assets.enemy(enemy.getSpriteKey(), enemy.isFacingLeft(), enemy.isHurtFlashing());
-        int size = sprite.getWidth(); // 32 px nos inimigos comuns, 48 px no Guardião
-        int sx = ex + (enemy.getWidth() - size) / 2;
-        int sy = ey + enemy.getHeight() - sprite.getHeight() + 1;
+        AnimationController anim = enemy.getAnimation();
+        BufferedImage sprite;
+        int size;
+        int sx;
+        int sy;
+        int drawX;
+        int drawY;
+        if (anim != null) {
+            // Quadro da folha de animação: os pés ficam na âncora; as marcas (barras, alerta) usam a caixa do corpo.
+            AnimationSet set = anim.getSet();
+            boolean left = enemy.isFacingLeft();
+            boolean flash = enemy.isHurtFlashing() && anim.getState() != AnimationState.HURT; // o dano já tem clarão
+            sprite = assets.animationFrame(set, anim.getClip().row(), anim.getFrame(), left, flash);
+            int footX = (int) Math.round(enemy.getCenterX());
+            int footY = ey + enemy.getHeight() + 1;
+            drawX = footX - (left ? set.getMirroredAnchorX() : set.getAnchorX());
+            drawY = footY - set.getAnchorY();
+            size = set.getSourceWidth();
+            sx = footX - size / 2;
+            sy = footY - set.getSourceHeight();
+        } else {
+            sprite = assets.enemy(enemy.getSpriteKey(), enemy.isFacingLeft(), enemy.isHurtFlashing());
+            size = sprite.getWidth(); // 32 px nos inimigos comuns, 48 px no Guardião
+            sx = ex + (enemy.getWidth() - size) / 2;
+            sy = ey + enemy.getHeight() - sprite.getHeight() + 1;
+            drawX = sx;
+            drawY = sy;
+        }
         if (enemy.isWindingUp()) {
-            sx += (int) Math.round(Math.sin(enemy.getCenterX() + System.nanoTime() / 2.0e7));
+            drawX += (int) Math.round(Math.sin(enemy.getCenterX() + System.nanoTime() / 2.0e7));
         }
         if (enemy.isElite()) {
-            drawEliteUnder(g, enemy, sprite, sx, sy);
+            drawEliteUnder(g, enemy, sprite, drawX, drawY);
         }
-        g.drawImage(sprite, sx, sy, null);
+        g.drawImage(sprite, drawX, drawY, null);
         if (enemy.isWarded()) {
             double pulse = 0.5 + 0.5 * Math.sin(enemy.getAnimationTime() * 8);
             g.setColor(new Color(150, 230, 255, (int) (70 + 80 * pulse)));
-            g.drawRect(sx + 1, sy + 1, size - 3, sprite.getHeight() - 3);
+            g.drawRect(sx + 1, sy + 1, size - 3, ey + enemy.getHeight() + 1 - sy - 3);
             g.setColor(new Color(220, 250, 255, (int) (110 + 100 * pulse)));
             g.fillRect(sx + size / 2 - 1, sy - 2, 3, 3);
         }

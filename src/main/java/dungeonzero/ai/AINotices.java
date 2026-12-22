@@ -20,6 +20,7 @@ public final class AINotices {
         PATTERN("O INIMIGO RECONHECEU SEU PADRÃO"),
         KEEPER("O GUARDIÃO ESTÁ SE ADAPTANDO"),
         BOSS("O CHEFE MUDA DE FASE"),
+        MECHANIC("O CHEFE MUDA DE TÁTICA"),
         CHANGE("MUDE SUA ESTRATÉGIA");
 
         private final String text;
@@ -54,7 +55,7 @@ public final class AINotices {
      * @return verdadeiro se ela foi mostrada
      */
     public boolean request(Notice notice, String subtitle, double now) {
-        boolean bypass = notice == Notice.KEEPER || notice == Notice.BOSS;
+        boolean bypass = notice == Notice.KEEPER || notice == Notice.BOSS || notice == Notice.MECHANIC;
         if (!bypass && (shownThisFloor.contains(notice) || now - lastShown < GLOBAL_INTERVAL)) {
             return false;
         }

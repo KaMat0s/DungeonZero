@@ -8,6 +8,19 @@ esquivas perfeitas e bloqueios) gera energia que se combina em habilidades espec
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
+> **1.1.0:** salvamento completo (IA, chefes, cristais, invocações, recargas, ressonâncias; soma de verificação e
+> retomada em pausa); os 10 inimigos das Cavernas ganharam animações de repouso, caminhada, preparação, ataque,
+> recuperação, dano, desequilíbrio, morte e habilidade, geradas a partir da arte oficial
+> (![animações](docs/animacoes-cavernas.gif)); Keeper com carapaça e brechas, Cavaleiro com posturas,
+> Mantenedor com território, esporângios e regeneração condicionada, cristais de Malakar ligados às ressonâncias;
+> IA que nota quando o jogador se fixa numa região, aproveita a poção e protege atiradores e conjuradores;
+> identidade das armas (passo, bloqueio, afinidade de ressonância) e efeitos das armas raras; HUD que nunca esconde
+> um golpe anunciado e **HUD compacta** (tecla **H**); BalanceBot com 9 perfis e 60 partidas por perfil.
+> Detalhes em `docs/ALTERACOES.md`, `docs/TESTES.md`, `docs/BALANCEAMENTO.md` e `docs/RELATORIO-1.1.0.md`.
+>
+> **1.0.7:** o instalador passou a ser feito com Inno Setup (o instalador MSI anterior podia parar em arquivos
+> travados de outros programas, como o Wallpaper Engine). Instala na pasta do usuário, sem pedir administrador.
+>
 > **1.0.6:** corrigido o defeito que impedia carregar a partida salva depois de jogar de verdade (o filtro de
 > segurança recusava as estatísticas de combate, e a 1.0.4/1.0.5 apagava o arquivo). Um salvo que não carregar agora
 > é guardado de lado (`run.falhou-*.properties`), nunca apagado.
@@ -150,6 +163,7 @@ java -jar target/DungeonZero.jar --smoke-test   # abre, verifica e fecha sozinho
 | ESC | Menu de pausa (Continuar, Opções, Como jogar, Menu principal); ESC de novo continua. "Menu principal" guarda a partida e "Continuar" no menu inicial volta a ela |
 | I (fim de partida) | Alterna o relatório da IA e o relatório de comércio |
 | Enter / ESC (fim de partida) | Nova partida / voltar ao menu inicial (telas de Game Over e de Vitória) |
+| H | **HUD compacta**: recolhe minimapa e efeitos temporários (o painel de ressonância aparece só com frequência ativa); a escolha fica salva |
 | F11 | Alterna **tela cheia** (padrão) e janela de 960×640; a escolha fica salva (também em Opções → Tela cheia) |
 | F3 | Diagnóstico (desligado por padrão): FPS, seed, colisões e o painel da IA (custo por quadro, perfil, padrão, estado/estratégia/utilidade/papel de cada inimigo) |
 | F4 | Com o F3 aberto: liga/desliga campo de visão, linha de visão, rotas e última posição conhecida dos inimigos |
@@ -539,7 +553,7 @@ simula os 8 perfis de jogador do documento (programas com `main`, fora da suíte
 | `scripts\build.bat` | verifica Java 17+ e Maven → `mvn clean package` (testes) → `target\DungeonZero.jar`; para em qualquer erro |
 | `scripts\run.bat` | executa o JAR; avisa se o JAR ou o Java não existirem |
 | `scripts\package-windows.bat` | verifica `jpackage` e Windows 64 bits → build → `jpackage --type app-image` com runtime → `target\dist\DungeonZero\` + `target\DungeonZero-Windows-x64-Portable.zip` |
-| `scripts\package-installer.bat` | verifica WiX → build → `jpackage --type exe` → `target\installer\DungeonZero-Setup.exe` (menu Iniciar, atalho opcional na Área de Trabalho, desinstalação) |
+| `scripts\package-installer.bat` | (1.0.7) verifica o Inno Setup 6.3+ → usa a versão portátil → `target\installer\DungeonZero-Setup.exe`: instala em `%LOCALAPPDATA%\Programs\Dungeon Zero` sem pedir administrador e **sem Windows Installer (MSI)**, atalhos no menu Iniciar e na Área de Trabalho, desinstalação pelo Windows; oferece remover a versão MSI antiga |
 
 Estrutura da versão portátil gerada pelo `jpackage`:
 ```
@@ -557,7 +571,7 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
 2. teste de fumaça do JAR (D03, D04, D09) e medição da IA no Windows (`AIBenchmark`, artefato `DungeonZero-ai-benchmark`);
 3. `scripts\package-windows.bat` (versão portátil);
 4. verificações D05 (runtime), D06/D07/D08 (EXE **sem Java no PATH**, copiado para fora do projeto, em pasta com espaços) e D10;
-5. instalador opcional com WiX (falha não interrompe o workflow);
+5. D11/D12 (atalho e salvar → fechar → continuar com o EXE real), instalador com Inno Setup e D13 (instala sem administrador, cria atalhos, abre e desinstala);
 6. artefatos para download: `DungeonZero-jar`, `DungeonZero-Windows-x64-Portable` e `DungeonZero-Setup`.
 
 ## Roteiro

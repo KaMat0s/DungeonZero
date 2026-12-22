@@ -10,7 +10,9 @@ import java.util.Map;
  * Efeitos temporários ativos no jogador (poções do Luke).
  * <ul>
  *   <li>Efeitos do mesmo tipo não acumulam: aplicar de novo apenas renova a duração.</li>
- *   <li>Tipos diferentes somam percentuais (Fúria + Abismo = +65% de ataque).</li>
+ *   <li>Tipos diferentes somam percentuais, com teto: ataque até +{@value #MAX_ATTACK_BONUS}, defesa até
+ *       +{@value #MAX_DEFENSE_BONUS} e velocidade até +{@value #MAX_SPEED_BONUS} (Fúria + Abismo = +50%, não
+ *       +65%): misturar poções ajuda, mas não acumula sem fim.</li>
  *   <li>O tempo só avança quando o GameManager chama {@link #update(double)}: fica congelado na pausa, no
  *       inventário, nas lojas e no Santuário.</li>
  *   <li>Ao expirar, nada precisa ser desfeito: os atributos são sempre recalculados a partir da base.</li>
@@ -46,6 +48,10 @@ public final class PlayerBuffs {
             return duration <= 0 ? 0 : remaining / duration;
         }
     }
+
+    public static final double MAX_ATTACK_BONUS = 0.5;
+    public static final double MAX_DEFENSE_BONUS = 0.4;
+    public static final double MAX_SPEED_BONUS = 0.3;
 
     private final Map<BuffType, Active> active = new EnumMap<>(BuffType.class);
     private double regenAccumulator;
@@ -111,15 +117,15 @@ public final class PlayerBuffs {
     }
 
     public double attackMultiplier() {
-        return Math.max(0.1, 1 + sum(BuffType::getAttackBonus));
+        return Math.max(0.1, 1 + Math.min(MAX_ATTACK_BONUS, sum(BuffType::getAttackBonus)));
     }
 
     public double defenseMultiplier() {
-        return Math.max(0.1, 1 + sum(BuffType::getDefenseBonus));
+        return Math.max(0.1, 1 + Math.min(MAX_DEFENSE_BONUS, sum(BuffType::getDefenseBonus)));
     }
 
     public double speedMultiplier() {
-        return 1 + sum(BuffType::getSpeedBonus);
+        return 1 + Math.min(MAX_SPEED_BONUS, sum(BuffType::getSpeedBonus));
     }
 
     /** Multiplicador da recarga da esquiva (0,75 com Reflexo). */

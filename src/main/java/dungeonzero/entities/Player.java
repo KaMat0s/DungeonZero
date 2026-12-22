@@ -98,7 +98,8 @@ public class Player extends Entity {
 
     /** Velocidade de caminhada atual (reduzida durante o bloqueio). */
     public double getCurrentSpeed() {
-        double base = attributes.value(Attribute.MOVE_SPEED);
+        double base = attributes.value(Attribute.MOVE_SPEED)
+                * (getWeapon() == null ? 1 : getWeapon().getWeaponCategory().getMoveSpeedFactor());
         return blocking ? base * (1 - GameConfig.BLOCK_SPEED_PENALTY) : base;
     }
 

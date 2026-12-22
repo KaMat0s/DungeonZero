@@ -286,6 +286,11 @@ public class ItemSystem {
         return ActionResult.DONE;
     }
 
+    /** Restaura a recarga da poção gravada na partida salva. */
+    public void restorePotionCooldown(double seconds) {
+        potionCooldown = Math.max(0, seconds);
+    }
+
     public double getPotionCooldown() {
         return potionCooldown;
     }

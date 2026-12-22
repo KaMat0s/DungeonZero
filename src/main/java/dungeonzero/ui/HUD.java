@@ -44,28 +44,49 @@ public class HUD {
     }
 
     public void render(Graphics2D g, GameView view) {
-        // Cada grupo de painéis fica quase transparente quando o personagem passa por baixo dele.
-        Composite old = HudFrame.fade(g, MARGIN, MARGIN - 2, LEFT_PANEL_WIDTH + 210, PANEL_HEIGHT);
-        drawStatusPanel(g, view.getPlayer());
-        drawExperience(g, view.getPlayer(), view.getXpToNext());
-        drawCorruption(g, view.getPlayer(), view.getFloorNumber());
-        g.setComposite(old);
-        old = HudFrame.fade(g, MARGIN, HudFrame.height() - MARGIN - 26, LEFT_PANEL_WIDTH, 26);
-        drawPotionPanel(g, view.getPlayer());
-        g.setComposite(old);
+        // Regiões reservadas nos cantos. Cada grupo fica quase transparente quando o personagem passa por baixo e
+        // deixa de ser desenhado se esconder um aviso de ataque (preparação, área anunciada, chefe).
+        int leftH = PANEL_HEIGHT;
+        if (!HudFrame.hidesTelegraph(MARGIN, MARGIN - 2, LEFT_PANEL_WIDTH + 210, leftH)) {
+            Composite old = HudFrame.fade(g, MARGIN, MARGIN - 2, LEFT_PANEL_WIDTH + 210, leftH);
+            drawStatusPanel(g, view.getPlayer());
+            drawExperience(g, view.getPlayer(), view.getXpToNext());
+            drawCorruption(g, view.getPlayer(), view.getFloorNumber());
+            g.setComposite(old);
+        }
+        if (!HudFrame.hidesTelegraph(MARGIN, HudFrame.height() - MARGIN - 26, LEFT_PANEL_WIDTH, 26)) {
+            Composite old = HudFrame.fade(g, MARGIN, HudFrame.height() - MARGIN - 26, LEFT_PANEL_WIDTH, 26);
+            drawPotionPanel(g, view.getPlayer());
+            g.setComposite(old);
+        }
         int buffs = view.getPlayer().getBuffs().getActive().size();
-        old = HudFrame.fade(g, MARGIN, MARGIN + PANEL_HEIGHT + 4, BUFF_PANEL_WIDTH, buffs * 34);
-        drawBuffs(g, view.getPlayer());
-        g.setComposite(old);
+        if (!HudFrame.isCompact() && !HudFrame.hidesTelegraph(MARGIN, MARGIN + PANEL_HEIGHT + 4, BUFF_PANEL_WIDTH,
+                buffs * 34)) {
+            Composite old = HudFrame.fade(g, MARGIN, MARGIN + PANEL_HEIGHT + 4, BUFF_PANEL_WIDTH, buffs * 34);
+            drawBuffs(g, view.getPlayer());
+            g.setComposite(old);
+        }
         int rightX = HudFrame.width() - RIGHT_PANEL_WIDTH - MARGIN;
-        old = HudFrame.fade(g, rightX, MARGIN - 2, RIGHT_PANEL_WIDTH, PANEL_HEIGHT + 6 + Minimap.HEIGHT);
-        drawFloorPanel(g, view.getFloor(), view.getPlayTimeSeconds(), view.getPlayer().getGold());
-        minimap.render(g, view.getFloor(), view.getCurrentRoom(), HudFrame.width() - MARGIN - Minimap.WIDTH,
-                MARGIN + PANEL_HEIGHT + 4);
-        g.setComposite(old);
-        old = HudFrame.fade(g, (HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20, BOSS_BAR_WIDTH + 20, 46);
-        drawBossBar(g, view.getCurrentRoom());
-        g.setComposite(old);
+        boolean map = HudFrame.showSecondary();
+        int rightH = PANEL_HEIGHT + (map ? 6 + Minimap.HEIGHT : 0);
+        if (!HudFrame.hidesTelegraph(rightX, MARGIN - 2, RIGHT_PANEL_WIDTH, PANEL_HEIGHT)) {
+            Composite old = HudFrame.fade(g, rightX, MARGIN - 2, RIGHT_PANEL_WIDTH, rightH);
+            drawFloorPanel(g, view.getFloor(), view.getPlayTimeSeconds(), view.getPlayer().getGold());
+            if (map && !HudFrame.hidesTelegraph(HudFrame.width() - MARGIN - Minimap.WIDTH, MARGIN + PANEL_HEIGHT + 4,
+                    Minimap.WIDTH, Minimap.HEIGHT)) {
+                minimap.render(g, view.getFloor(), view.getCurrentRoom(), HudFrame.width() - MARGIN - Minimap.WIDTH,
+                        MARGIN + PANEL_HEIGHT + 4);
+            }
+            g.setComposite(old);
+        }
+        // A barra do chefe fica no topo, fora da arena; sai se cobrir um aviso.
+        if (!HudFrame.hidesTelegraph((HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20,
+                BOSS_BAR_WIDTH + 20, 46)) {
+            Composite old = HudFrame.fade(g, (HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20,
+                    BOSS_BAR_WIDTH + 20, 46);
+            drawBossBar(g, view.getCurrentRoom());
+            g.setComposite(old);
+        }
         drawSaveIndicator(g, view.getSaveIndicator());
         drawInteractionHint(g, view.getPlayer(), view.getInteractionHint());
         drawMessage(g, view.getMessages());
@@ -186,8 +207,13 @@ public class HUD {
         String title = boss.getName();
         if (boss instanceof CavernBoss cb) {
             title += " — " + cb.getPhaseName(cb.getPhase());
+            String status = cb.getStatusLabel();
+            if (status != null) {
+                title += "  ·  " + status;
+            }
         } else if (boss instanceof DungeonKeeper k) {
             title += k.getPhase() == 1 ? " — O Guardião" : " — A Fúria do Guardião";
+            title += k.isOpen() ? "  ·  BRECHA!" : "  ·  carapaça";
         }
         shadowText(g, title, x, y - 4, Palette.UI_TEXT_GOLD);
         g.setColor(Palette.ENEMY_HP_BACK);

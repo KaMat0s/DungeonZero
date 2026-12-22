@@ -1,7 +1,8 @@
 # Dungeon Zero - distribuição Windows
 # Compila e testa com Maven (D01/D02), gera o JAR e o valida (D03/D04),
 # gera a versão portátil com runtime Java via jpackage e a valida (D05-D10),
-# gera o instalador opcional (WiX) e publica tudo como artefatos do workflow.
+# gera o instalador (Inno Setup) e publica tudo como artefatos do workflow, com o resumo dos testes
+# (JUnit) e a cobertura (JaCoCo) na página da execução.
 name: Windows release
 
 on:
@@ -23,10 +24,10 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: JDK 21 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -34,6 +35,47 @@ jobs:
 
       - name: D01/D02 - compilar, testar e gerar o JAR
         run: mvn -B -ntp clean verify
+
+      # Resumo dos testes na página da execução (lê os XML do Surefire; roda mesmo se algum teste falhar).
+      - name: Relatório dos testes e da cobertura
+        if: always()
+        run: |
+          $files = Get-ChildItem target\surefire-reports -Filter 'TEST-*.xml' -ErrorAction SilentlyContinue
+          $tests = 0; $fail = 0; $err = 0; $skip = 0
+          $lines = @('## Testes (JUnit)', '', '| Classe | Testes | Falhas | Erros | Ignorados | Tempo (s) |', '|---|---|---|---|---|---|')
+          foreach ($f in $files) {
+            [xml]$x = Get-Content $f.FullName
+            $t = $x.testsuite
+            $tests += [int]$t.tests; $fail += [int]$t.failures; $err += [int]$t.errors; $skip += [int]$t.skipped
+            $lines += "| $($t.name) | $($t.tests) | $($t.failures) | $($t.errors) | $($t.skipped) | $($t.time) |"
+          }
+          $head = "**$tests testes, $fail falhas, $err erros, $skip ignorados**"
+          $saves = @()
+          foreach ($f in $files) {
+            [xml]$x = Get-Content $f.FullName
+            foreach ($c in $x.testsuite.testcase) { if ($c.classname -like '*RunSave*') { $saves += $c } }
+          }
+          $saveFail = ($saves | Where-Object { $_.failure -or $_.error }).Count
+          $saveLine = "Salvamento (RunSave): $($saves.Count) testes, $saveFail com falha"
+          $cov = 'Cobertura: relatório indisponível'
+          if (Test-Path target\site\jacoco\jacoco.csv) {
+            $rows = Import-Csv target\site\jacoco\jacoco.csv
+            $missed = ($rows | Measure-Object -Property LINE_MISSED -Sum).Sum
+            $covered = ($rows | Measure-Object -Property LINE_COVERED -Sum).Sum
+            if (($missed + $covered) -gt 0) { $cov = ('Cobertura de linhas (JaCoCo): {0:N1}%' -f (100.0 * $covered / ($missed + $covered))) }
+          }
+          @($head, '', $saveLine, '', $cov, '') + $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          if ($files.Count -eq 0) { throw 'Nenhum relatório de teste encontrado' }
+
+      - name: Publicar relatórios dos testes e da cobertura
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: DungeonZero-test-reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+          if-no-files-found: warn
 
       - name: D03/D04 - JAR inicia, carrega assets e fecha normalmente
         run: |
@@ -115,37 +157,56 @@ jobs:
 
       # Publicados antes do instalador: o package-installer.bat roda "mvn clean", que apaga target\.
       - name: Publicar JAR
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: DungeonZero-jar
           path: target/DungeonZero.jar
           if-no-files-found: error
 
       - name: Publicar medição da IA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: DungeonZero-ai-benchmark
           path: ai-benchmark.txt
 
       - name: Publicar versão portátil
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: DungeonZero-Windows-x64-Portable
           path: target/DungeonZero-Windows-x64-Portable.zip
           if-no-files-found: error
 
-      - name: Instalador opcional (WiX 3)
+      - name: Instalador (Inno Setup)
         id: installer
-        continue-on-error: true
         shell: cmd
         run: |
-          choco install wixtoolset --no-progress -y
-          set "PATH=%PATH%;C:\Program Files (x86)\WiX Toolset v3.14\bin;C:\Program Files (x86)\WiX Toolset v3.11\bin"
+          if not exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" choco install innosetup --no-progress -y
           call scripts\package-installer.bat
 
+      - name: D13 - instalador instala sem administrador, cria atalhos, o jogo abre e desinstala
+        run: |
+          $setup = Resolve-Path 'target\installer\DungeonZero-Setup.exe'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Instalação falhou (código $($p.ExitCode))" }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Dungeon Zero'
+          foreach ($f in 'DungeonZero.exe','runtime\bin\java.dll','app\DungeonZero.jar','unins000.exe') {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "Faltando na instalação: $f" }
+          }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dungeon Zero.lnk'
+          if (-not (Test-Path $lnk)) { throw 'Atalho na Área de Trabalho não criado' }
+          $start = Join-Path ([Environment]::GetFolderPath('Programs')) 'Dungeon Zero.lnk'
+          if (-not (Test-Path $start)) { throw 'Atalho no menu Iniciar não criado' }
+          $g = Start-Process -FilePath (Join-Path $app 'DungeonZero.exe') -WorkingDirectory $app -ArgumentList '--smoke-test=5' -Wait -PassThru
+          if ($g.ExitCode -ne 0) { throw "Jogo instalado falhou no teste de fumaça (código $($g.ExitCode))" }
+          $u = Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          # O desinstalador se copia para a pasta temporária e termina depois: espera até 30 s.
+          for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $app 'DungeonZero.exe')); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path (Join-Path $app 'DungeonZero.exe')) { throw 'Desinstalação deixou o jogo para trás' }
+          if (Test-Path $lnk) { throw 'Desinstalação deixou o atalho' }
+          'Instalado em ' + $app + ', aberto e desinstalado sem administrador.'
+
       - name: Publicar instalador
-        if: steps.installer.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: DungeonZero-Setup
           path: target/installer/DungeonZero-Setup.exe

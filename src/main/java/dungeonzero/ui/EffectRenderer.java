@@ -49,6 +49,8 @@ public class EffectRenderer {
                 drawCracks(g, v);
             } else if (v.getKind() == EffectSystem.VisualKind.AFTERIMAGE) {
                 drawAfterimage(g, v);
+            } else if (v.getKind() == EffectSystem.VisualKind.CORPSE) {
+                drawCorpse(g, v);
             }
         }
     }
@@ -109,6 +111,17 @@ public class EffectRenderer {
             int py = (int) Math.round(y0 + (y1 - y0) * i / steps) & ~1;
             g.fillRect(px, py, 2, 2);
         }
+    }
+
+    /** Clipe de morte da espécie (dissolver, desmontar, fragmentar...), um quadro por fração da duração. */
+    private void drawCorpse(Graphics2D g, EffectSystem.VisualEffect v) {
+        dungeonzero.animation.AnimationSet set = dungeonzero.animation.AnimationLibrary.get(v.getSpriteKey());
+        dungeonzero.animation.AnimationClip death = set.clip("death");
+        boolean left = v.getX2() > 0.5;
+        int frame = death.frameAt(v.getProgress() * death.duration());
+        BufferedImage image = assets.animationFrame(set, death.row(), frame, left, false);
+        int ax = left ? set.getMirroredAnchorX() : set.getAnchorX();
+        g.drawImage(image, (int) Math.round(v.getX()) - ax, (int) Math.round(v.getY()) - set.getAnchorY(), null);
     }
 
     private void drawAfterimage(Graphics2D g, EffectSystem.VisualEffect v) {

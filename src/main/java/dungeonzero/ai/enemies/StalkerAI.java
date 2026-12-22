@@ -18,6 +18,10 @@ import dungeonzero.entities.caverns.CorruptedStalker;
 public final class StalkerAI extends BaseBehavior {
 
     public static final double RETREAT_URGE = 1.1;
+    /** Tempo de reação depois de ver a poção. */
+    public static final double POTION_REACTION = 0.35;
+    /** Janela em que o Stalker prefere atacar depois de ver a poção. */
+    public static final double POTION_WINDOW = 1.4;
 
     private static final Strategy[] STRATEGIES = {
             Strategy.CHASE, Strategy.ATTACK, Strategy.FLANK, Strategy.RETREAT, Strategy.REPOSITION, Strategy.WAIT,
@@ -28,6 +32,9 @@ public final class StalkerAI extends BaseBehavior {
     private boolean behind;
     private double retreatUrge;
     private boolean striking;
+    /** Viu o jogador beber uma poção há pouco (tempo de reação humano incluído): aproveita a pausa. */
+    private boolean potionOpening;
+    private int potionPunishes;
 
     @Override
     public Strategy[] strategies() {
@@ -43,7 +50,7 @@ public final class StalkerAI extends BaseBehavior {
     public double baseUtility(Strategy s, AIContext c) {
         double v = super.baseUtility(s, c);
         return switch (s) {
-            case ATTACK -> behind || c.playerRecovering() ? v + 0.35 : v - 0.3;
+            case ATTACK -> behind || c.playerRecovering() || potionOpening ? v + 0.35 : v - 0.3;
             case FLANK -> behind ? 0.1 : v + 0.45;
             case RETREAT -> retreatUrge > 0 ? 0.95 : v;
             case CHASE -> v * 0.8;
@@ -79,6 +86,15 @@ public final class StalkerAI extends BaseBehavior {
         behind = CorruptedStalker.isBehind(stalker.getCenterX(), stalker.getCenterY(), p.getCenterX(), p.getCenterY(),
                 f.getDx(), f.getDy());
         retreatUrge = Math.max(0, retreatUrge - dt);
+        // Resposta ao uso de consumível: só depois de ver a poção e de um tempo de reação (nunca antes do gole).
+        double sincePotion = ctl.getWitness().secondsSincePotion();
+        boolean opening = sincePotion >= POTION_REACTION && sincePotion <= POTION_REACTION + POTION_WINDOW
+                && ctl.isAware();
+        if (opening && !potionOpening) {
+            potionPunishes++;
+            ctl.requestDecision();
+        }
+        potionOpening = opening;
         if (stalker.isWindingUp()) {
             striking = true;
         } else if (striking) {
@@ -87,6 +103,10 @@ public final class StalkerAI extends BaseBehavior {
             ctl.requestDecision();
         }
         return false;
+    }
+
+    public int getPotionPunishes() {
+        return potionPunishes;
     }
 
     /** O Stalker está nas costas do jogador neste quadro. */

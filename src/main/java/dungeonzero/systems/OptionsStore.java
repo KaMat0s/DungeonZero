@@ -21,6 +21,7 @@ public final class OptionsStore {
     private static final String TUTORIAL = "tutorial.enabled";
     private static final String UI_SCALE = "ui.scale";
     private static final String REDUCE_SHAKE = "shake.reduced";
+    private static final String HUD_COMPACT = "hud.compact";
     private static final String FULLSCREEN = "display.fullscreen";
 
     private static final String[] RECORD_KEYS = {"runs", "victories", "deaths", "abandoned", "deepest.floor",
@@ -64,6 +65,7 @@ public final class OptionsStore {
         }
         options.setUiScale(readInt(props, UI_SCALE, 100));
         options.setReduceShake(Boolean.parseBoolean(props.getProperty(REDUCE_SHAKE, "false")));
+        options.setHudCompact(Boolean.parseBoolean(props.getProperty(HUD_COMPACT, "false")));
         options.setFullscreen(!"false".equalsIgnoreCase(props.getProperty(FULLSCREEN, "true")));
         return options;
     }
@@ -76,6 +78,7 @@ public final class OptionsStore {
         props.setProperty(TUTORIAL, String.valueOf(options.isTutorialEnabled()));
         props.setProperty(UI_SCALE, String.valueOf(options.getUiScale()));
         props.setProperty(REDUCE_SHAKE, String.valueOf(options.isReduceShake()));
+        props.setProperty(HUD_COMPACT, String.valueOf(options.isHudCompact()));
         props.setProperty(FULLSCREEN, String.valueOf(options.isFullscreen()));
         return write(file, props, "Dungeon Zero - opcoes");
     }

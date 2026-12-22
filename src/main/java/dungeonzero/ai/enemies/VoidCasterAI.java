@@ -1,5 +1,6 @@
 package dungeonzero.ai.enemies;
 
+import dungeonzero.ai.behavior.PlayerBehaviorTracker;
 import dungeonzero.ai.control.AIController;
 import dungeonzero.ai.control.AIWorld;
 import dungeonzero.ai.core.AIState;
@@ -18,6 +19,8 @@ import dungeonzero.entities.caverns.VoidCaster;
 public final class VoidCasterAI extends GoblinArcherAI {
 
     public static final double CAST_SECONDS = 0.55;
+    /** Recarga da área quando o jogador permanece numa mesma região (40% mais rápida). */
+    public static final double CAMPING_COOLDOWN_RATE = 1.4;
 
     private static final Strategy[] STRATEGIES = {
             Strategy.SHOOT, Strategy.LEAD_SHOT, Strategy.VOID_ZONE, Strategy.CHASE, Strategy.RETREAT,
@@ -28,6 +31,10 @@ public final class VoidCasterAI extends GoblinArcherAI {
     private double castTimer;
     private boolean casting;
     private int zones;
+    /** Áreas lançadas na região onde o jogador vinha permanecendo (negação de área adaptativa). */
+    private int campDenials;
+    private double campX = Double.NaN;
+    private double campY = Double.NaN;
 
     @Override
     public Strategy[] strategies() {
@@ -70,6 +77,7 @@ public final class VoidCasterAI extends GoblinArcherAI {
         castTimer = CAST_SECONDS;
         caster.faceToward(w.player().getCenterX(), w.player().getCenterY());
         caster.resetAttackCooldown();
+        caster.playSpecialAnimation();
         zoneCooldown = VoidCaster.ZONE_COOLDOWN;
         ctl.setState(AIState.WINDUP);
         ctl.setStrikeStrategy(s);
@@ -78,7 +86,11 @@ public final class VoidCasterAI extends GoblinArcherAI {
 
     @Override
     public boolean updateSpecial(AIController ctl, AIWorld w, double dt) {
-        zoneCooldown = Math.max(0, zoneCooldown - dt);
+        PlayerBehaviorTracker.CampingSpot camp = ctl.getWitness().campingSpot();
+        campX = camp == null ? Double.NaN : camp.x();
+        campY = camp == null ? Double.NaN : camp.y();
+        // Jogador fixo numa região: a área recarrega mais rápido para tirá-lo de lá.
+        zoneCooldown = Math.max(0, zoneCooldown - dt * (camp == null ? 1 : CAMPING_COOLDOWN_RATE));
         if (!casting) {
             return super.updateSpecial(ctl, w, dt);
         }
@@ -94,7 +106,14 @@ public final class VoidCasterAI extends GoblinArcherAI {
         }
         Player p = w.player();
         int damage = Math.max(1, (int) Math.round(caster.getRangedAttack() * 0.45));
-        w.room().getHazards().add(Hazard.voidZone(p.getCenterX(), p.getCenterY() + 4, VoidCaster.ZONE_RADIUS,
+        double zx = p.getCenterX();
+        double zy = p.getCenterY() + 4;
+        if (!Double.isNaN(campX) && Math.hypot(campX - p.getCenterX(), campY - p.getCenterY()) < 80) {
+            zx = campX; // nega a região inteira, não só o ponto onde o jogador está
+            zy = campY;
+            campDenials++;
+        }
+        w.room().getHazards().add(Hazard.voidZone(zx, zy, VoidCaster.ZONE_RADIUS,
                 VoidCaster.ZONE_WARNING, VoidCaster.ZONE_SECONDS, damage));
         zones++;
         casting = false;
@@ -105,6 +124,10 @@ public final class VoidCasterAI extends GoblinArcherAI {
     /** Conjurando uma área (pose de conjuração). */
     public boolean isCasting() {
         return casting;
+    }
+
+    public int getCampDenials() {
+        return campDenials;
     }
 
     public int getZones() {

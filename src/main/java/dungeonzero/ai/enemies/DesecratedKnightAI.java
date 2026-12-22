@@ -9,13 +9,23 @@ import dungeonzero.ai.decision.AIContext;
 import dungeonzero.dungeon.Hazard;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Player;
+import dungeonzero.entities.caverns.CavernBoss;
 import dungeonzero.entities.caverns.DesecratedKnight;
 import dungeonzero.utils.GameConfig;
 
 import java.util.Random;
 
 /**
- * Cavaleiro Profanado — os quatro ataques da folha oficial, liberados por fase:
+ * Cavaleiro Profanado — posturas de combate e os quatro ataques da folha oficial, liberados por fase.
+ * <p>Posturas ({@link DesecratedKnight.Stance}), trocadas com aviso de 0,7 s (guarda aberta durante a troca):</p>
+ * <ul>
+ *   <li>Vanguarda: golpes rápidos (preparação 0,4 s) e investidas; sem escudo. Assume quando o jogador mantém
+ *       distância ou depois de muito tempo no Baluarte;</li>
+ *   <li>Baluarte: escudo à frente (35% do dano passa), lento, contra-ataca quem insiste de frente
+ *       (preparação 0,35 s); aberto pelos lados e às costas. Assume quando o jogador está agressivo;</li>
+ *   <li>Ruína (fase 3, fixa): golpes pesados lentos e cristais; postura exposta depois de cada combinação.</li>
+ * </ul>
+ * Ataques por fase:
  * <ul>
  *   <li>Fase 1 (100–70%): ataque horizontal e ataque pesado (golpes de espada anunciados);</li>
  *   <li>Fase 2 (70–35%): investida e ataque de corrupção (linha de cristais que brotam do chão na direção do
@@ -33,8 +43,18 @@ public final class DesecratedKnightAI extends BossBehavior {
     };
     private static final Personality BIAS = new Personality(0.65, 0.95, 0.55, 0.3, 0.5, 0.6, 0.75);
 
+    /** Tempo mínimo numa postura antes de uma troca motivada pelo jogador (sem reagir a uma única ação). */
+    public static final double MIN_STANCE_SECONDS = 3.5;
+    public static final double COUNTER_WINDUP = 0.35;
+    public static final double COUNTER_COOLDOWN = 1.6;
+
     private boolean heavyWinding;
     private int spikeLines;
+    private double stanceTime;
+    private double counterCooldown;
+    private int counters;
+    private boolean wasShifting;
+    private DesecratedKnight.Stance currentStance = DesecratedKnight.Stance.VANGUARD;
 
     @Override
     public Strategy[] strategies() {
@@ -63,7 +83,7 @@ public final class DesecratedKnightAI extends BossBehavior {
     public boolean isAvailable(Strategy s, AIContext c) {
         int phase = c.phase();
         return switch (s) {
-            case CHARGE -> phase >= 2 && ready(s) && c.playerVisible() && c.canAttack() && c.distance() > 100
+            case CHARGE -> phase >= 2 && ready(s) && stanceOf(c) == DesecratedKnight.Stance.VANGUARD && c.playerVisible() && c.canAttack() && c.distance() > 100
                     && c.distance() < 340;
             case VOID_ZONE -> phase >= 2 && ready(s) && c.playerVisible() && c.canAttack() && c.distance() < 380;
             case SLAM -> phase >= 3 && ready(s) && c.playerVisible() && c.canAttack() && c.distance() < 110;
@@ -78,18 +98,25 @@ public final class DesecratedKnightAI extends BossBehavior {
             case CHARGE -> c.distance() > 140 ? 0.72 : 0.3;
             case VOID_ZONE -> c.distance() > 90 ? 0.66 : 0.4;
             case SLAM -> 0.82;
-            case HEAVY_ATTACK -> super.baseUtility(s, c) + 0.15;
+            case HEAVY_ATTACK -> super.baseUtility(s, c) + (stanceOf(c) == DesecratedKnight.Stance.RUIN ? 0.3 : 0.15);
             default -> super.baseUtility(s, c);
         };
     }
 
+    /** Tempos de preparação diferentes por postura: a leitura do golpe muda junto com a postura. */
     @Override
     public double windupSeconds(Strategy s, AIController ctl) {
-        boolean late = phaseOf(ctl) >= 3;
-        return switch (s) {
-            case HEAVY_ATTACK -> late ? 0.65 : 0.8;
-            default -> late ? 0.42 : 0.5;
+        DesecratedKnight.Stance stance = ((DesecratedKnight) ctl.getEnemy()).getStance();
+        return switch (stance) {
+            case VANGUARD -> s == Strategy.HEAVY_ATTACK ? 0.7 : 0.4;
+            case BULWARK -> s == Strategy.HEAVY_ATTACK ? 0.85 : 0.55;
+            case RUIN -> s == Strategy.HEAVY_ATTACK ? 0.8 : 0.5;
         };
+    }
+
+    /** Postura vista na última atualização (o contexto da decisão não carrega a entidade). */
+    private DesecratedKnight.Stance stanceOf(AIContext c) {
+        return currentStance;
     }
 
     @Override
@@ -179,6 +206,7 @@ public final class DesecratedKnightAI extends BossBehavior {
 
     @Override
     protected void tick(AIController ctl, AIWorld w, double dt) {
+        updateStance(ctl, w, dt);
         Enemy boss = ctl.getEnemy();
         if (boss.isWindingUp() && boss.getWindupKind() == Enemy.StrikeKind.HEAVY) {
             heavyWinding = true;
@@ -196,8 +224,71 @@ public final class DesecratedKnightAI extends BossBehavior {
         }
     }
 
+    /**
+     * Troca de postura pelo comportamento observado (histórico, não uma ação isolada) e contra-ataque do Baluarte.
+     */
+    private void updateStance(AIController ctl, AIWorld w, double dt) {
+        DesecratedKnight knight = (DesecratedKnight) ctl.getEnemy();
+        counterCooldown = Math.max(0, counterCooldown - dt);
+        currentStance = knight.getStance();
+        if (knight.isShiftingStance()) {
+            knight.setAttackCooldown(Math.max(knight.getAttackCooldown(), 0.25)); // não ataca durante a troca
+            knight.setPose(CavernBoss.Pose.CAST, 0.5); // ergue a lâmina: aviso visível da troca
+            wasShifting = true;
+            return;
+        }
+        if (wasShifting) {
+            wasShifting = false;
+            if (!isCasting()) {
+                knight.setPose(CavernBoss.Pose.NONE, 0);
+            }
+        }
+        stanceTime += dt;
+        if (!knight.isAlive() || knight.isStunned() || isCasting() || isCharging() || isTelegraphingCharge()
+                || knight.isWindingUp()) {
+            return;
+        }
+        DesecratedKnight.Stance current = knight.getStance();
+        if (current == DesecratedKnight.Stance.BULWARK && knight.consumeFrontalBlocks() > 0 && counterCooldown <= 0) {
+            knight.faceToward(w.player().getCenterX(), w.player().getCenterY());
+            knight.setAttackCooldown(0);
+            if (knight.beginWindup(Enemy.StrikeKind.NORMAL, COUNTER_WINDUP)) {
+                counters++;
+                counterCooldown = COUNTER_COOLDOWN;
+                ctl.setState(AIState.WINDUP);
+                ctl.setStrikeStrategy(Strategy.COUNTER);
+                return;
+            }
+        }
+        if (current == DesecratedKnight.Stance.RUIN || stanceTime < MIN_STANCE_SECONDS) {
+            return;
+        }
+        double aggression = ctl.getWitness().profile().aggression();
+        double distance = ctl.getWitness().getAverageDistance();
+        DesecratedKnight.Stance next = null;
+        if (current == DesecratedKnight.Stance.VANGUARD && (stanceTime > 10 || aggression > 0.55)) {
+            next = DesecratedKnight.Stance.BULWARK;
+        } else if (current == DesecratedKnight.Stance.BULWARK && (stanceTime > 8 || distance > 160)) {
+            next = DesecratedKnight.Stance.VANGUARD;
+        }
+        if (next != null) {
+            shift(ctl, w, next);
+        }
+    }
+
+    private void shift(AIController ctl, AIWorld w, DesecratedKnight.Stance next) {
+        DesecratedKnight knight = (DesecratedKnight) ctl.getEnemy();
+        if (knight.beginStanceShift(next)) {
+            stanceTime = 0;
+            w.events().onBossMechanic(ctl, "postura de " + next.getDisplayName());
+        }
+    }
+
     @Override
     protected void onPhase(AIController ctl, AIWorld w, int phase) {
+        if (phase == 3) {
+            shift(ctl, w, DesecratedKnight.Stance.RUIN);
+        }
         if (phase == 2) {
             // A profanação se espalha: regiões contaminadas na arena.
             Random r = ctl.getRandom();
@@ -209,6 +300,10 @@ public final class DesecratedKnightAI extends BossBehavior {
                 }
             }
         }
+    }
+
+    public int getCounters() {
+        return counters;
     }
 
     public int getSpikeLines() {

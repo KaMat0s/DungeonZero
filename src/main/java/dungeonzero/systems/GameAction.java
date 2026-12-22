@@ -25,5 +25,7 @@ public enum GameAction {
     /** R: beber a poção mais adequada (uso rápido). */
     USE_POTION,
     /** X: descartar o item selecionado no inventário. */
-    DISCARD
+    DISCARD,
+    /** H: HUD compacta (recolhe minimapa e efeitos temporários). */
+    TOGGLE_HUD
 }

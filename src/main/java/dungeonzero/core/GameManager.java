@@ -235,6 +235,11 @@ public class GameManager implements GameView {
         }
     }
 
+    /** HUD compacta (tecla H): minimapa e efeitos temporários recolhidos. */
+    public boolean isHudCompact() {
+        return menu != null && menu.getOptions().isHudCompact();
+    }
+
     /** Escala da interface escolhida nas opções (1,0 = 100%). */
     public double getUiScale() {
         return menu == null ? 1.0 : menu.getOptions().getUiScale() / 100.0;
@@ -315,6 +320,7 @@ public class GameManager implements GameView {
         RunSave.captureFloor(data, getFloor(), currentRoom, floorEnemies, player.getX(), player.getY(),
                 RunSave.encode(dungeon.getRandom()), lootLuck.getStreak(), lootLuck.getProtectedRolls(), shops,
                 getFloorNumber());
+        captureCombatState(data);
         autosaveTimer = 0;
         if (!saveWriter.isLastWriteOk() && !saveWarningShown) {
             saveWarningShown = true;
@@ -326,6 +332,103 @@ public class GameManager implements GameView {
         saveWriter.submit(data);
         saveIndicator = 1.6;
         return true;
+    }
+
+    /** Tipos que podem surgir durante a luta e precisam ser recriados ao carregar (invocações, cristais). */
+    private Enemy createSummon(String type, double x, double y) {
+        dungeonzero.entities.Difficulty d = levels.difficultyFor(getFloorNumber());
+        return switch (type) {
+            case "CorruptionCrystal" -> new dungeonzero.entities.caverns.CorruptionCrystal(x, y);
+            case "SporePod" -> new dungeonzero.entities.caverns.SporePod(x, y);
+            case "CrystalBug" -> new dungeonzero.entities.caverns.CrystalBug(x, y, d);
+            case "CorruptedSlime" -> new dungeonzero.entities.caverns.CorruptedSlime(x, y, d);
+            case "CorruptedSkeleton" -> new dungeonzero.entities.caverns.CorruptedSkeleton(x, y, d);
+            case "CorruptedGoblin" -> new dungeonzero.entities.caverns.CorruptedGoblin(x, y, d);
+            default -> null;
+        };
+    }
+
+    /**
+     * Estado de combate além do mapa: memória adaptativa da IA, estado completo de cada inimigo vivo (gerado ou
+     * invocado: vida, postura, preparação, recargas, fase vista do chefe), recargas do jogador e da poção,
+     * ressonâncias acumuladas e o efeito de corrupção em andamento.
+     */
+    private void captureCombatState(java.util.Properties data) {
+        ai.exportMemory(data);
+        List<Room> rooms = getFloor().getRooms();
+        for (int i = 0; i < rooms.size(); i++) {
+            Room room = rooms.get(i);
+            List<Enemy> generated = i < floorEnemies.size() ? floorEnemies.get(i) : List.of();
+            int spawned = 0;
+            for (Enemy e : room.getEnemies()) {
+                if (!e.isAlive()) {
+                    continue;
+                }
+                int index = indexOfSame(generated, e);
+                if (index >= 0) {
+                    ai.exportEnemy(e, "en." + i + "." + index + ".", data);
+                } else {
+                    String prefix = "sp." + i + "." + spawned + ".";
+                    data.setProperty(prefix + "type", e.getClass().getSimpleName());
+                    ai.exportEnemy(e, prefix, data);
+                    spawned++;
+                }
+            }
+            data.setProperty("sp." + i, String.valueOf(spawned));
+        }
+        dungeonzero.utils.FieldState.exportNamed(player, "pc.", data, "attackCooldown", "dodgeCooldown",
+                "invulnerabilityTimer");
+        data.setProperty("potionCooldown", String.valueOf(items.getPotionCooldown()));
+        dungeonzero.utils.FieldState.export(resonance, "res.", data, RESONANCE_PARTS);
+        dungeonzero.utils.FieldState.export(player.getCorruption(), "cor.", data);
+    }
+
+    private static final java.util.Set<Class<?>> RESONANCE_PARTS = java.util.Set.of(
+            dungeonzero.combat.ResonanceState.class, dungeonzero.combat.CombatActionTracker.class);
+
+    /** Restaura o que {@link #captureCombatState} gravou (formato 3; salvos antigos não têm estas chaves). */
+    private void restoreCombatState(java.util.Properties data) {
+        ai.importMemory(data);
+        ai.resumeRoom(currentRoom);
+        List<Room> rooms = getFloor().getRooms();
+        for (int i = 0; i < rooms.size(); i++) {
+            Room room = rooms.get(i);
+            boolean here = room == currentRoom;
+            List<Enemy> generated = i < floorEnemies.size() ? floorEnemies.get(i) : List.of();
+            for (int j = 0; j < generated.size(); j++) {
+                Enemy e = generated.get(j);
+                if (indexOfSame(room.getEnemies(), e) >= 0) {
+                    ai.importEnemy(e, "en." + i + "." + j + ".", data, here);
+                }
+            }
+            int spawned = Integer.parseInt(data.getProperty("sp." + i, "0"));
+            for (int k = 0; k < spawned; k++) {
+                String prefix = "sp." + i + "." + k + ".";
+                Enemy summon = createSummon(data.getProperty(prefix + "type", ""),
+                        Double.parseDouble(data.getProperty(prefix + "x", "0")),
+                        Double.parseDouble(data.getProperty(prefix + "y", "0")));
+                if (summon != null) {
+                    room.getEnemies().add(summon);
+                    ai.importEnemy(summon, prefix, data, here);
+                } else {
+                    RunSave.log(savePath, "criatura invocada de tipo desconhecido ignorada: "
+                            + data.getProperty(prefix + "type"));
+                }
+            }
+        }
+        dungeonzero.utils.FieldState.restore(player, "pc.", data);
+        items.restorePotionCooldown(Double.parseDouble(data.getProperty("potionCooldown", "0")));
+        dungeonzero.utils.FieldState.restore(resonance, "res.", data, RESONANCE_PARTS);
+        dungeonzero.utils.FieldState.restore(player.getCorruption(), "cor.", data);
+    }
+
+    private static int indexOfSame(List<Enemy> list, Enemy e) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == e) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** Espera as gravações agendadas terminarem (testes e antes de ler o arquivo). */
@@ -384,9 +487,8 @@ public class GameManager implements GameView {
             lootLuck.restore(Integer.parseInt(luck[0]), Integer.parseInt(luck[1]));
             progressRandom = RunSave.decode(data.getProperty("rng.progress"), Random.class);
             combat.setCritRandom(new Random(seed ^ 0xC217_1CA1L ^ floorNumber * 0x9E37_79B9L));
-            statistics = RunSave.decode(data.getProperty("stats.combat"), CombatStatistics.class);
-            shops.restoreStatistics(RunSave.decode(data.getProperty("stats.trade"),
-                    dungeonzero.shop.TradeStatistics.class));
+            statistics = RunSave.readCombatStatistics(data);
+            shops.restoreStatistics(RunSave.readTradeStatistics(data));
             RunSave.restoreLoadout(data, weaving.getLoadout());
             playTimeSeconds = Double.parseDouble(data.getProperty("playTime", "0"));
             sanctuaryVisits = Integer.parseInt(data.getProperty("sanctuaryVisits", "0"));
@@ -409,6 +511,21 @@ public class GameManager implements GameView {
             }
             RunSave.log(savePath, "carregado: andar " + floorNumber + ", tempo " + data.getProperty("playTime"));
             enterRoom(room);
+            if (data.getProperty("ai.floor") != null) {
+                restoreCombatState(data); // depois de entrar na sala: a IA retoma a luta nela
+            }
+            // Política de retomada: no meio de uma luta, a partida volta pausada (o jogador escolhe quando seguir).
+            boolean fighting = false;
+            for (Enemy e : room.getEnemies()) {
+                fighting |= e.isAlive() && !e.isStructure();
+            }
+            if (fighting && room.getType().isHostile()) {
+                startTransition(FLOOR_TRANSITION_SECONDS);
+                state = GameState.PAUSED;
+                menu.openPause();
+                announceFloor();
+                return true;
+            }
             startTransition(FLOOR_TRANSITION_SECONDS);
             state = GameState.PLAYING;
             announceFloor();
@@ -491,7 +608,7 @@ public class GameManager implements GameView {
         java.util.Properties data = RunSave.read(savePath);
         if (data != null) {
             try {
-                CombatStatistics saved = RunSave.decode(data.getProperty("stats.combat"), CombatStatistics.class);
+                CombatStatistics saved = RunSave.readCombatStatistics(data);
                 int collected = Integer.parseInt(data.getProperty("wallet", "0;0").split(";")[1]);
                 records.record(RunRecords.Outcome.ABANDONED, Integer.parseInt(data.getProperty("floor")),
                         saved.getEnemiesDefeated(), collected, Double.parseDouble(data.getProperty("playTime", "0")));
@@ -514,6 +631,14 @@ public class GameManager implements GameView {
         }
         if (input.wasPressed(GameAction.TOGGLE_AI_OVERLAY) && debugVisible) {
             aiOverlayVisible = !aiOverlayVisible;
+        }
+        if (input.wasPressed(GameAction.TOGGLE_HUD) && state != GameState.MENU) {
+            boolean saved = menu.toggleHudCompact();
+            messages.show(isHudCompact() ? "HUD compacta: minimapa e efeitos recolhidos (H para mostrar)"
+                    : "HUD completa (H para recolher)");
+            if (!saved) {
+                messages.show("Não foi possível salvar a opção do HUD; ela vale até fechar o jogo.");
+            }
         }
         if (input.wasPressed(GameAction.TOGGLE_FULLSCREEN) && !menu.toggleFullscreen()) {
             messages.show("Não foi possível salvar a opção de tela cheia; ela vale até fechar o jogo.");
@@ -680,6 +805,7 @@ public class GameManager implements GameView {
     /** Bônus que valem para as próximas frequências: equipamentos (segundos) e poções (fração). */
     private void applyEquipmentBonuses() {
         resonance.setFrequencyBonus(player.getInventory().getResonanceBonus().frequencySeconds());
+        resonance.setWeaponCategory(player.getWeapon() == null ? null : player.getWeapon().getWeaponCategory());
         resonance.setPotionFrequencyBonus(player.getBuffs().frequencyBonus());
         resonance.setEfficiency(player.getAttributes().value(Attribute.RESONANCE_EFFICIENCY)
                 - player.getCorruption().resonanceInstability());
@@ -973,6 +1099,11 @@ public class GameManager implements GameView {
         while (it.hasNext()) {
             Enemy enemy = it.next();
             if (!enemy.isAlive()) {
+                if (enemy.getAnimation() != null) { // a morte da espécie toca depois que o inimigo sai da sala
+                    dungeonzero.animation.AnimationSet set = enemy.getAnimation().getSet();
+                    effects.spawnCorpse(set.getName(), enemy.isFacingLeft(), Math.round(enemy.getCenterX()),
+                            Math.round(enemy.getY()) + enemy.getHeight() + 1, set.clip("death").duration());
+                }
                 int gold = enemy.rollGold(dungeon.getRandom());
                 if (enemy instanceof CorruptedSlime) {
                     currentRoom.getHazards().add(Hazard.pool(enemy.getCenterX(), enemy.getY() + enemy.getHeight(),

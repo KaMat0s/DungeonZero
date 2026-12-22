@@ -93,13 +93,13 @@ public final class ItemCatalog {
         weapon(GUARDIAN_SPEAR, "Lança do Guardião", "Mantém a morte a dois passos de distância.",
                 Rarity.UNCOMMON, 135, 11, WeaponCategory.SPEAR, 0.65, 85, WeaponEffect.NONE);
         weapon(TITANIC_HAMMER, "Martelo Titânico", "Lento como uma sentença e igualmente definitivo.",
-                Rarity.RARE, 180, 20, WeaponCategory.HAMMER, 1.10, 42, WeaponEffect.NONE);
+                Rarity.RARE, 180, 20, WeaponCategory.HAMMER, 1.10, 42, WeaponEffect.SHATTER);
         weapon(TWIN_FANGS, "Presas Gêmeas", "Duas lâminas curtas que nunca param de morder.",
                 Rarity.RARE, 170, 9, WeaponCategory.DUAL_BLADES, 0.20, 32, WeaponEffect.NONE);
         weapon(SPECTRAL_SCYTHE, "Foice Espectral", "A lâmina atravessa a névoa e o que estiver nela.",
-                Rarity.RARE, 220, 18, WeaponCategory.SCYTHE, 0.80, 72, WeaponEffect.NONE);
+                Rarity.RARE, 220, 18, WeaponCategory.SCYTHE, 0.80, 72, WeaponEffect.REAPER);
         weapon(ABYSS_BLADE, "Lâmina do Abismo", "Corta como se o próprio vazio tivesse fio.",
-                Rarity.LEGENDARY, 260, 24, WeaponCategory.SWORD, 0.60, 60, WeaponEffect.NONE);
+                Rarity.LEGENDARY, 260, 24, WeaponCategory.SWORD, 0.60, 60, WeaponEffect.SUNDER);
         weapon(RESONANCE_SWORD, "Espada da Ressonância", "Vibra com as frequências de quem a empunha.",
                 Rarity.LEGENDARY, 300, 16, WeaponCategory.SWORD, 0.50, 55, WeaponEffect.RESONANCE_FOCUS);
         weapon(CURSED_SWORD, "Espada amaldiçoada", "Sussurra o nome de quem a empunhou antes de você.",

@@ -18,6 +18,7 @@ public class CorruptedSkeleton extends Skeleton {
     public CorruptedSkeleton(double x, double y, Difficulty difficulty) {
         super(x, y, 18, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 108, 320, 0.68, 0.32,
                 18);
+        useAnimation("skeleton");
     }
 
     @Override

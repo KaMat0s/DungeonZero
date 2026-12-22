@@ -19,6 +19,7 @@ public class CorruptedSlime extends Slime {
 
     public CorruptedSlime(double x, double y, Difficulty difficulty) {
         super(x, y, 24, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK), 95, 300, 1.3, 0.42, 14);
+        useAnimation("slime");
     }
 
     @Override

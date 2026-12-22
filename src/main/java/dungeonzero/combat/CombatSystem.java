@@ -100,8 +100,9 @@ public class CombatSystem {
         }
         int raw = DamageCalculator.damage(attack.attack(), player.getDefense());
         if (block.isProtected(player, attack.sourceX(), attack.sourceY())) {
+            double factor = player.getWeapon() == null ? 1 : player.getWeapon().getWeaponCategory().getBlockFactor();
             int damage = player.takeBlockedDamage(block.reduce(raw,
-                    player.getAttributes().value(Attribute.BLOCK_EFFICIENCY)));
+                    Math.min(0.9, player.getAttributes().value(Attribute.BLOCK_EFFICIENCY) * factor)));
             pushBack(player, attack, room);
             listener.onAttackBlocked(attack.id(), damage, player.getCenterX(), player.getCenterY());
             return AttackOutcome.BLOCKED;
@@ -166,6 +167,10 @@ public class CombatSystem {
             if (enemy.isPostureBroken()) {
                 raw = (int) Math.round(raw * PostureRules.get().vulnerableMultiplier());
             }
+            if (weaponEffect(player) == dungeonzero.items.WeaponEffect.SHATTER
+                    && (enemy.isPostureBroken() || enemy.isStunned())) {
+                raw = (int) Math.round(raw * dungeonzero.items.WeaponEffect.SHATTER_MULTIPLIER);
+            }
             raw = Math.max(1, (int) Math.round(raw * enemy.incomingDamageFactor(player.getCenterX(),
                     player.getCenterY())));
             boolean guarded = enemy.guardCovers(player.getCenterX(), player.getCenterY());
@@ -181,7 +186,9 @@ public class CombatSystem {
                 listener.onEnemyGuarded(enemy, damage);
             }
             if (enemy.isAlive()) {
-                applyPressure(enemy, category, guarded, windingUp, listener);
+                applyPressure(enemy, category, guarded, windingUp, listener,
+                        weaponEffect(player) == dungeonzero.items.WeaponEffect.SUNDER
+                                ? dungeonzero.items.WeaponEffect.SUNDER_MULTIPLIER : 1);
             }
             applyKnockback(enemy, player.getCenterX(), player.getCenterY(), activeAttack.getCategory().getKnockback(),
                     room);
@@ -199,10 +206,14 @@ public class CombatSystem {
     }
 
     /** Postura e interrupção causadas por um golpe do jogador que acertou. */
+    private static dungeonzero.items.WeaponEffect weaponEffect(Player player) {
+        return player.getWeapon() == null ? dungeonzero.items.WeaponEffect.NONE : player.getWeapon().getEffect();
+    }
+
     private void applyPressure(Enemy enemy, WeaponCategory category, boolean guarded, boolean windingUp,
-                               CombatListener listener) {
+                               CombatListener listener, double effectMultiplier) {
         PostureRules rules = PostureRules.get();
-        double pressure = category.getPostureDamage() * (criticalSwing ? rules.critMultiplier() : 1)
+        double pressure = category.getPostureDamage() * effectMultiplier * (criticalSwing ? rules.critMultiplier() : 1)
                 * (guarded ? rules.guardMultiplier() : 1);
         if (enemy.addPosture(pressure)) {
             enemy.consumeBreakEvent();
