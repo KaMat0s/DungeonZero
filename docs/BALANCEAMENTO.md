@@ -1,5 +1,124 @@
 # Balanceamento
 
+## 1.4.2 — Polimento Final e Playtest (investigação das ressonâncias; nenhum valor de arma, armadura ou chefe mudou)
+
+**Simulação, não partidas humanas.** Mesmo bot e mesmo método da 1.4.1 (`BalanceBot`, andares 1–30, **20 seeds
+1001–1020**). Com 20 partidas, **diferenças de até ~15 pontos são ruído** (uma partida = 5 pontos). Dados:
+`docs/balanceamento-1.4.2-categorias.csv`, `-classica.csv` e `-checkpoints.csv` (uma linha por andar e partida).
+
+### O que mudou (só isto)
+
+| Valor | 1.4.1 | 1.4.2 | Onde |
+|---|---|---|---|
+| Dano da Ruptura Carmesim | 150% do ataque | **300%** | `ResonanceConfig.DEFAULT` |
+| Dano do Colapso Titânico | 130% do ataque | **260%** | `ResonanceConfig.DEFAULT` |
+| Melhoria de nível "Harmonia" | +8% duração das frequências e dano das habilidades | **+15%** | `balance.properties` (`upgrade.harmony`) |
+
+Alcance, área, duração, lentidão do Véu, quantidade de golpes/bloqueios para gerar frequências, janelas de esquiva e
+bloqueio perfeitos, raridades, armas, armaduras, vida e dano de inimigos e chefes: **iguais à 1.4.1**.
+
+### Investigação: por que "Ressonâncias intencionais" vencia 55% e "Evolução equilibrada" 95% (1.4.1)
+
+O documento pediu para separar estratégia do bot, custo das frequências, disponibilidade das combinações, eficiência
+das habilidades e exposição a dano. Método: o mesmo perfil com cada comportamento próprio desligado por vez
+(`-Dbot.res.off=…`, nova opção do bot) e um diagnóstico de dano por fonte (fora do repositório; contagens abaixo).
+
+**1) Estratégia do bot (ablação, perfil Ressonâncias, 20 seeds, código da 1.4.1):**
+
+| Variante | Vitórias | Andar médio | Vida média (andares 11–20) |
+|---|---|---|---|
+| Evolução equilibrada (referência) | 95% | 28.9 | 182 |
+| Ressonâncias (como na 1.4.1) | 55% | 25.1 | 144 |
+| sem as escolhas de nível próprias (Harmonia primeiro) | **95%** | 29.4 | 183 |
+| sem o critério de equipamento próprio | 60% | 25.6 | 144 |
+| sem bloquear de propósito / sem esperar o bloqueio perfeito | 65% / 65% | 24.4 / 25.6 | 144 / 139 |
+| sem segurar a habilidade / sem sobrecarga nos relés | 55% / 60% | 25.3 / 25.1 | 143 / 144 |
+| sem os 4 comportamentos de combate | 55% | 23.9 | 143 |
+| sem nível e equipamento próprios | 90% | 28.9 | 182 |
+
+A diferença inteira vinha das **escolhas de nível**: o perfil pegava Harmonia antes de Vitalidade e chegava ao meio da
+campanha com **~38 de vida a menos** (exposição a dano). Os comportamentos de combate (bloquear, esperar o perfeito,
+segurar a habilidade) ficaram dentro do ruído.
+
+**2) Custo das frequências e disponibilidade das combinações** (Evolução equilibrada, 20 partidas, ~578 andares):
+vermelha **8.489** (~14,7 por andar), azul **619** (~1,1), cinza **271** (~0,5). Habilidades preparadas: Ruptura 598,
+Colapso 255, **Véu Glacial 8** (azul + cinza quase nunca coincidem). Quase nenhuma habilidade expirou sem uso (1 Ruptura,
+1 Véu): o gargalo não é o tempo, é a raridade de azul/cinza — mudar isso exigiria mexer em esquiva/bloqueio perfeitos,
+que o documento manda preservar.
+
+**3) Eficiência das habilidades:** as habilidades eram **3,4% do dano total** (Evolução equilibrada) e 4,1% com o
+"domínio" das ressonâncias ligado (`-Dbot.res.combat=true`: o perfil equilibrado usando os comportamentos do perfil
+Ressonâncias). Dominar não trazia benefício medido: 95% = 95% de vitórias, mesma duração mediana de chefe (44,6 s ×
+44,4 s) e **mais** dano recebido no chefe (134 × 143).
+
+**4) Teste de multiplicadores** (mesmas seeds): Ruptura/Colapso 2,5/2,2 → parte das habilidades 4,4% (sem domínio) e
+6,0% (com domínio), chefe mediano 42,3 s × 40,3 s; 4,0/3,0 → 9,1% no perfil Ressonâncias. Escolhido o meio-termo
+**3,0/2,6** (o dobro da 1.4.1, abaixo do teto testado) mais Harmonia 15%, para que quem domina as ressonâncias ganhe
+tempo de luta sem tornar as habilidades a fonte principal de dano.
+
+### Resultado com os valores da 1.4.2 (Expedição Clássica)
+
+| Perfil | 1.4.1 | **1.4.2** | Andar médio 1.4.1 → 1.4.2 |
+|---|---|---|---|
+| Evolução equilibrada | 19/20 (95%) | **19/20 (95%)** | 28.9 → 29.4 |
+| Build ofensiva | 15/20 (75%) | **17/20 (85%)** | 26.4 → 28.1 |
+| Build defensiva | 14/20 (70%) | **17/20 (85%)** | 27.4 → 28.9 |
+| Build de mobilidade | 12/20 (60%) | **11/20 (55%)** | 23.9 → 24.5 |
+| Ressonâncias intencionais | 11/20 (55%) | **15/20 (75%)** | 25.1 → 27.6 |
+| Recompensas desfavoráveis | 0/20 (0%) | **1/20 (5%)** | 19.8 → 21.8 |
+| Raridade elevada | 19/20 (95%) | **20/20 (100%)** | 29.6 → 30.0 |
+| Espada inicial com forja | 1/20 (5%) | **1/20 (5%)** | 20.6 → 23.4 |
+| Espada inicial sem forja | 0/20 (0%) | **0/20 (0%)** | 12.2 → 13.9 |
+
+Duração mediana das lutas de chefe (s), andares 5/10/15/20/25/30:
+
+| Perfil | 1.4.1 | 1.4.2 |
+|---|---|---|
+| Evolução equilibrada | 26 / 40 / 46 / 55 / 37 / 68 | 25 / 35 / 41 / 55 / 37 / 67 |
+| Ressonâncias intencionais | 25 / 40 / 55 / 58 / 46 / 75 | **21 / 39 / 42 / 50 / 37 / 73** |
+
+Leitura honesta: o perfil Ressonâncias subiu de 55% para 75% e encurtou as lutas de chefe (Mantenedor −13 s,
+Malakar −8 s, Varkos −9 s). A distância que sobra para o equilibrado (20 pontos, perto do limite do ruído) continua
+vindo das escolhas de nível do próprio bot (Harmonia antes de Vitalidade), não das habilidades. Nenhuma categoria ou
+raridade foi enfraquecida.
+
+### Por categoria (perfil equilibrado com a categoria forçada)
+
+| Categoria | 1.4.1 | **1.4.2** | Andar médio 1.4.1 → 1.4.2 |
+|---|---|---|---|
+| Martelo | 18/20 (90%) | **19/20 (95%)** | 28.8 → 29.9 |
+| Espada | 19/20 (95%) | **19/20 (95%)** | 29.1 → 29.4 |
+| Lâminas duplas | 15/20 (75%) | **18/20 (90%)** | 28.5 → 28.5 |
+| Machado | 16/20 (80%) | **17/20 (85%)** | 28.1 → 27.9 |
+| Besta | 15/20 (75%) | **17/20 (85%)** | 27.6 → 28.9 |
+| Foice | 18/20 (90%) | **17/20 (85%)** | 28.6 → 28.9 |
+| Espadão | 19/20 (95%) | **16/20 (80%)** | 29.4 → 27.6 |
+| Alabarda | 16/20 (80%) | **15/20 (75%)** | 27.2 → 27.4 |
+| Adaga | 16/20 (80%) | **15/20 (75%)** | 28.7 → 27.9 |
+| Mangual | 13/20 (65%) | **14/20 (70%)** | 26.4 → 26.6 |
+| Lança | 14/20 (70%) | **14/20 (70%)** | 25.9 → 26.1 |
+| Rapier | 12/20 (60%) | **13/20 (65%)** | 25.6 → 26.1 |
+| Sabre | 15/20 (75%) | **13/20 (65%)** | 29.3 → 28.9 |
+| Manoplas | 13/20 (65%) | **12/20 (60%)** | 26.1 → 27.9 |
+
+Todas as variações estão dentro do ruído de 20 partidas (a maior queda, Espadão −15, é de 3 partidas; o andar médio de
+Manoplas subiu 1,8). Por isso nenhuma categoria foi mexida.
+
+### Campanha com checkpoints (recuperação com equipamento desfavorável)
+
+| Perfil | Vitórias limpas | Vitórias com retomada | Sem vitória | Retomadas médias |
+|---|---|---|---|---|
+| Evolução equilibrada | 18 | 2 | 0 | 0.2 |
+| Ressonâncias intencionais | 15 | 5 | 0 | 0.3 |
+| Raridade elevada | 20 | 0 | 0 | 0.0 |
+| Recompensas desfavoráveis | 1 | 11 | 8 | 3.9 |
+| Espada inicial com forja | 1 | 14 | 5 | 3.6 |
+| Espada inicial sem forja | 0 | 0 | 20 | 4.2 |
+
+Com checkpoints, as duas situações de equipamento desfavorável (recompensas só comuns; espada inicial com forja)
+terminam a campanha em 12/20 e 15/20 das partidas. A espada inicial **sem** forja continua sem vitória — é o caso
+extremo de propósito (sem trocar de arma e sem forjar), mantido como limite inferior.
+
 ## 1.4.1 — Identidade e Acabamento (controlado: nenhum valor de arma ou armadura mudou; chefes com padrões novos e a mesma vida)
 
 **Simulação, não partidas humanas.** Mesmo bot e mesmo método da 1.4 (`BalanceBot`, Expedição Clássica, andares 1–30),

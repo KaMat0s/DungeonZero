@@ -1,3 +1,46 @@
+# Relatório de testes — Dungeon Zero 1.4.2 "Polimento Final e Playtest"
+
+Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`), JNA 5.14.0 no
+classpath, executor compatível com JUnit 5 (o `mvn verify` roda no workflow do GitHub Actions, no Windows, depois do
+envio). **Nada da 1.4.2 foi executado no Windows, numa tela real nem com um controle físico neste ambiente**; as
+capturas e GIFs foram feitos com o renderizador do jogo numa tela virtual (Xvfb). **Nenhum teste com pessoas foi
+feito** — o roteiro está em `docs/PLAYTEST-1.4.2.md`.
+
+**Resultado: 753 testes automatizados, 753 aprovados, 0 falhas** (os 731 da 1.4.1 continuam lá; 22 novos).
+Verificação de dependências entre pacotes e subpacotes (`cycles.py`): nenhum ciclo.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Ferramenta de diagnóstico (só dev) | DD01–DD05 | `DevDiagnostics142Test` | pasta própria (`DungeonZero-dev`), recusa a pasta do jogador; andar escolhido com a progressão do bot, jogando e com vida cheia; sala do chefe (andar 5 → arena do Keeper); argumentos (chefe só em 5/10/15/20/25/30, andar fora de 1–30 recusado); ficha de áudio com os 6 critérios e CSV com `;` |
+| Interface de combate | UI01–UI05 | `CombatUi142Test` | troca de fase/tática do chefe vai para a barra do chefe, nunca para a faixa central; texto da nota sem o nome repetido; a nota some sozinha e os avisos da IA usam o aviso curto; dicas de tecla só até o andar 3 e com as dicas ligadas; entrar em sala de combate dá aviso curto embaixo |
+| Barra do chefe, arenas e leitura | VS01–VS06 | `Visual142Test` | título só com nome e fase, tática/estado na linha de baixo (nada sobreposto; texto longo encurtado com "…"); a faixa central some ao começar o combate (desvanece em < 0,5 s); círculo da arena só na sala do chefe e só nos ladrilhos de chão (sala comum intacta); andares 10/20/30 mais marcados que 5/15/25; Keeper maior que o herói e menor que Malakar com a mesma caixa 28×20; contorno dos inimigos translúcido e herói nunca invisível no piscar |
+| Herói (§3) | HR01–HR03 | `HeroAnim142Test` | vista esquerda sem quadro espelhado em golpes, especiais, bloqueio, aparo, contra-ataque, dano e recarga (271 quadros conferidos); corrida com quadros próprios (inclinação ≥ 1 px à frente, pés a ≤ 1,5 px do andar); tronco presente em todos os quadros do atlas (≤ 30 px transparentes fechados por quadro; o defeito da 1.4.1 deixava 35–157) |
+| Ressonâncias (§8) | RS01–RS03 | `ResonanceTuning142Test` | multiplicadores em vigor (Ruptura 300%, Colapso 260%) e o resto da configuração igual à 1.4.1; dano real da Ruptura com a configuração em vigor (ataque 10 → 30) e com a de referência (15); o aumento fica no máximo no dobro da referência |
+
+Ajustes intencionais em testes antigos (cada um muda porque o valor ou o comportamento esperado mudou por decisão
+documentada, sem esconder falha):
+
+- **Testes de mecânica das habilidades** (`ResonanceAbilitiesTest` R20, R24, R27; `WeavingTest` C05, C06, C12, C13,
+  C22; `ResonanceEquipmentTest` I27, I28): falharam quando os multiplicadores da Ruptura e do Colapso dobraram
+  (decisão do §8, com as simulações em `docs/BALANCEAMENTO.md`). Eles medem alvos alinhados, área, paredes,
+  imunidades, repulsão e bônus percentuais (+20%, +25%, −15%…) com números redondos; passaram a usar uma
+  configuração **explícita** de referência (`CombatTestSupport.REFERENCE` = Ruptura 150%, Colapso 130%, o resto igual
+  ao padrão) e continuam conferindo os mesmos números. Os valores em vigor são conferidos à parte em RS01–RS03.
+- `ResonanceIntegrationTest` "Ruptura Carmesim pelo teclado…": o dano esperado passou a ser calculado do
+  multiplicador em vigor (ataque 10 × multiplicador = 30 na 1.4.2; era 15).
+- `AssetManagerTest` "leftMirrorsRight": a 1.4.1 exigia que os golpes à esquerda fossem o espelho exato da direita; o
+  §3 da 1.4.2 pede o contrário (o espelho trocava a armadura assimétrica de lado). O teste agora confere que o golpe
+  à esquerda não usa quadro espelhado e que os quadros que continuam espelhados (esquiva, queda, poção,
+  conjuração) são o espelho exato.
+
+Ferramentas novas (não são testes da suíte, não vão para o jogo): `DevDiagnostics` e `AudioLab` (em `src/test`,
+empacotadas só no artefato **DungeonZero-DEV-diagnostico** do workflow; o passo D14 confere que o jogo não as
+contém e que a pasta de salvamento normal não muda); opção `-Dbot.res.off=…` do `BalanceBot` (desliga
+comportamentos do perfil Ressonâncias, para a ablação); captura `Scene142` (pasta de ferramentas do
+desenvolvimento).
+
+---
+
 # Relatório de testes — Dungeon Zero 1.4.1 "Identidade e Acabamento"
 
 Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`), JNA 5.14.0 no

@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** C01–C22 e E13: Tecelagem de Ressonâncias (modificações, encantamentos e limites). */
 class WeavingTest {
 
-    private static final ResonanceConfig CFG = ResonanceConfig.DEFAULT;
+    private static final ResonanceConfig CFG = CombatTestSupport.REFERENCE; // multiplicadores de referência (1.4.1)
     private static final int DEF = new CombatTestSupport.ResistantEnemy(0, 0).getDefense();
     private final ResonanceWeavingSystem weaving = new ResonanceWeavingSystem();
     private final Wallet wallet = new Wallet();

@@ -37,6 +37,14 @@ final class CombatTestSupport {
         return Room.fromLayout(RoomType.COMBAT, ARENA);
     }
 
+    /**
+     * Configuração de referência dos testes de mecânica das habilidades: os multiplicadores de dano da 1.3–1.4.1
+     * (Ruptura 150%, Colapso 130%). Esses testes medem alvos, área, paredes, imunidades e bônus percentuais com
+     * números redondos; os valores em vigor desde a 1.4.2 (300% e 260%, docs/BALANCEAMENTO.md) são verificados à
+     * parte em ResonanceTuning142Test.
+     */
+    static final ResonanceConfig REFERENCE = ResonanceConfig.DEFAULT.withAbilityDamage(1.5, 1.3);
+
     static CombatSystem combat(ResonanceConfig config) {
         CollisionSystem collision = new CollisionSystem();
         return new CombatSystem(collision, new DodgeSystem(collision), new BlockSystem(), config);

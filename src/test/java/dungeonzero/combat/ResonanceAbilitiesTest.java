@@ -33,7 +33,7 @@ class ResonanceAbilitiesTest {
 
     @BeforeEach
     void setUp() {
-        abilities = new ResonanceAbilities(ResonanceConfig.DEFAULT, CombatTestSupport.combat(ResonanceConfig.DEFAULT));
+        abilities = new ResonanceAbilities(CombatTestSupport.REFERENCE, CombatTestSupport.combat(CombatTestSupport.REFERENCE));
         room = CombatTestSupport.arena();
         player = new Player(64 + 6, 5 * 32 + 9); // linha 5, livre de pilares
     }

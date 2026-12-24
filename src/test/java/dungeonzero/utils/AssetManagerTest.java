@@ -39,10 +39,15 @@ class AssetManagerTest {
     }
 
     @Test
-    @DisplayName("Esquerda tem quadros próprios (armadura assimétrica da referência); golpes à esquerda são o espelho exato")
+    @DisplayName("Esquerda tem quadros próprios (armadura assimétrica da referência); golpes à esquerda sem espelho;"
+            + " quadros ainda espelhados são o espelho exato")
     void leftMirrorsRight() {
         // 1.4.1: a referência aprovada desenha a esquerda à parte (ombreira e cachecol trocam de lado),
-        // então a caminhada à esquerda NÃO é o espelho; os quadros de ação sem versão própria são espelhados.
+        // então a caminhada à esquerda NÃO é o espelho.
+        // 1.4.2 (§3 do documento): os golpes à esquerda também deixaram de ser o espelho da direita (que trocava a
+        // armadura assimétrica de lado) e usam os corpos da vista esquerda; o espelho ficou só na esquiva, na queda,
+        // na poção e na conjuração (HeroAnim142Test HR01 cobre os golpes). Aqui: os quadros espelhados que restam
+        // continuam sendo o espelho exato.
         BufferedImage right = assets.hero("right", 0);
         BufferedImage left = assets.hero("left", 0);
         boolean same = right.getWidth() == left.getWidth() && right.getHeight() == left.getHeight();
@@ -57,13 +62,16 @@ class AssetManagerTest {
         }
         assertFalse(same, "esquerda desenhada à parte");
         HeroAtlas atlas = assets.heroAtlas();
-        BufferedImage cut = atlas.body("cut_1").image();
-        BufferedImage mirrored = atlas.body("M:cut_1").image();
-        int w = cut.getWidth();
+        for (HeroAtlas.Frame f : atlas.clip("atk.SWORD.left.strikeA")) {
+            assertFalse(f.body().startsWith("M:"), "golpe à esquerda sem espelho: " + f.body());
+        }
+        BufferedImage dodge = atlas.body("dodge_1").image();
+        BufferedImage mirrored = atlas.body("M:dodge_1").image();
+        int w = dodge.getWidth();
         assertEquals(w, mirrored.getWidth());
-        for (int y = 0; y < cut.getHeight(); y++) {
+        for (int y = 0; y < dodge.getHeight(); y++) {
             for (int x = 0; x < w; x++) {
-                assertEquals(cut.getRGB(x, y), mirrored.getRGB(w - 1 - x, y));
+                assertEquals(dodge.getRGB(x, y), mirrored.getRGB(w - 1 - x, y));
             }
         }
     }

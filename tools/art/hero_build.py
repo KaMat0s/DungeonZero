@@ -62,6 +62,43 @@ def crouch(img, rows=2):
     return Image.fromarray(out)
 
 
+def run_frame(img, view, k):
+    """Corrida (1.4.2), derivada do andar da própria referência: tronco inclinado para a frente (até 3 px na cabeça,
+    os pés ficam), corpo 1 px mais baixo no apoio e 1 px mais alto na passagem. Devolve (imagem, (dx, dy) da mão
+    em função da altura) — a mão acompanha a inclinação."""
+    a = np.array(img)
+    out = np.zeros_like(a)
+    lean = {'right': 3, 'left': -3}.get(view, 0)
+    knee = AY - 8
+    for y in range(a.shape[0]):
+        f = max(0.0, (knee - y) / float(knee - 10)) if y < knee else 0.0
+        sh = int(round(lean * min(1.0, f)))
+        row = a[y]
+        if sh > 0:
+            out[y, sh:] = row[:-sh]
+        elif sh < 0:
+            out[y, :sh] = row[-sh:]
+        else:
+            out[y] = row
+    bob = 1 if k in (0, 2) else -1     # apoio desce, passagem sobe
+    final = np.zeros_like(out)
+    if bob > 0:
+        final[1:knee + 1] = out[0:knee]
+        final[knee + 1:] = out[knee + 1:]
+    else:
+        final[0:AY - 1] = out[1:AY]
+        final[AY - 1:] = out[AY - 1:]
+    return Image.fromarray(final), lean, bob
+
+
+def run_hand(hand, lean, bob):
+    if hand is None:
+        return None
+    knee = AY - 8
+    f = max(0.0, (knee - hand[1]) / float(knee - 10)) if hand[1] < knee else 0.0
+    return (hand[0] + lean * min(1.0, f), hand[1] + bob)
+
+
 def mirror_pt(p):
     return (CW - p[0], p[1]) if p else None
 
@@ -110,6 +147,11 @@ def build_frames():
         meta[f'idle_{v}_0'] = meta[base]
         h = meta[base][0]
         meta[f'idle_{v}_1'] = ((h[0], h[1] + 1) if h else None, None)
+    for v in VIEWS:
+        for k in range(4):
+            img, lean, bob = run_frame(frames[f'walk_{v}_{k}'], v, k)
+            frames[f'run_{v}_{k}'] = img
+            meta[f'run_{v}_{k}'] = (run_hand(meta[f'walk_{v}_{k}'][0], lean, bob), meta[f'walk_{v}_{k}'][1])
     for v in ('down', 'up'):
         for k in (1, 3):
             frames[f'crouch_{v}_{k}'] = crouch(frames[f'walk_{v}_{k}'])
@@ -181,9 +223,21 @@ THRUST = ('SPEAR', 'RAPIER', 'DAGGER', 'GAUNTLETS', 'CROSSBOW')
 
 
 def attack_clip(c, view, part, meta):
-    """Quadros de uma parte do ataque da categoria c na vista."""
+    """Quadros de uma parte do ataque da categoria c na vista.
+
+    1.4.2: a vista esquerda não espelha mais a direita (o espelho invertia a armadura assimétrica e a capa): usa o
+    corpo de quem anda para a esquerda, da própria referência, com a arma na coreografia da categoria (os ângulos
+    são os da direita refletidos, para a coreografia ser a mesma)."""
     if view == 'left':
-        return [e.mirrored() for e in attack_clip(c, 'right', part, meta)]
+        ref = attack_clip(c, 'right', part, meta)
+        out = []
+        for i, e in enumerate(ref):
+            kind = 'thrust' if part.startswith('strike') and c in THRUST else part.replace('A', '').replace('B', '')
+            kind = 'strike' if kind.startswith('strike') else kind
+            k = FRONT_BODIES[kind][min(i, len(FRONT_BODIES[kind]) - 1)]
+            out.append(entry_for('left', f'walk_left_{k}', meta, None if e.ang is None else mirror_ang(e.ang), c,
+                                 -e.dx, e.dy))
+        return out
     f = FACING[view]
     if part == 'windup':
         samples = [pose_windup(c, f, 0.5), pose_windup(c, f, 1.0)]
@@ -234,8 +288,6 @@ SPECIAL = {   # (ângulo relativo à frente, deslocamento para a frente, para ci
 
 
 def special_clip(c, view, meta):
-    if view == 'left':
-        return [e.mirrored() for e in special_clip(c, 'right', meta)]
     f = FACING[view]
     fx, fy = math.cos(math.radians(f)), math.sin(math.radians(f))
     bodies = ['cut_0', 'cut_1', 'cut_2', 'cut_3'] if view == 'right' else \
@@ -244,7 +296,7 @@ def special_clip(c, view, meta):
         bodies = ['block_0', 'cut_1', 'pose_thrust', 'cut_3']
     out = []
     for body, (rel, fwd, up) in zip(bodies, SPECIAL[c]):
-        ang = f + rel
+        ang = f + rel if view != 'left' else 180.0 - rel   # esquerda: a coreografia da direita refletida
         if view == 'right':
             e = entry_for(view, body, meta, ang, c, fwd, -up)
         else:
@@ -260,7 +312,7 @@ def loco_clip(group, view, kind, meta):
         bodies = [f'idle_{view}_0', f'idle_{view}_1']
         swing = [0, 2]
     else:
-        bodies = [f'walk_{view}_{k}' for k in range(4)]
+        bodies = [f'{"run" if kind == "run" else "walk"}_{view}_{k}' for k in range(4)]
         swing = [-6, 0, 6, 0] if kind == 'walk' else [-10, 0, 10, 0]
     out = []
     for b, s in zip(bodies, swing):
@@ -271,9 +323,7 @@ def loco_clip(group, view, kind, meta):
 
 
 def guard_clip(group, view, kind, meta):
-    """Bloqueio (2), bloqueio perfeito (2), contra-ataque (3)."""
-    if view == 'left':
-        return [e.mirrored() for e in guard_clip(group, 'right', kind, meta)]
+    """Bloqueio (2), bloqueio perfeito (2), contra-ataque (3). Esquerda (1.4.2): corpo da vista esquerda."""
     f = FACING[view]
     c = {'dual': 'DUAL_BLADES', 'fist': 'GAUNTLETS'}.get(group)
     if view == 'right':
@@ -328,11 +378,10 @@ def misc_clips(meta):
 
 def hurt_clip(group, view, meta):
     c = {'dual': 'DUAL_BLADES', 'fist': 'GAUNTLETS'}.get(group)
-    if view in ('right', 'left'):
+    if view == 'right':
         e = entry_for('right', 'hurt_1', meta, 60.0 if group != 'fist' else 0.0, c)
         e2 = entry_for('right', 'hurt_1', meta, 70.0 if group != 'fist' else 0.0, c, -1, 0)
-        seq = [e, e2]
-        return seq if view == 'right' else [x.mirrored() for x in seq]
+        return [e, e2]
     f = FACING[view]
     fx, fy = math.cos(math.radians(f)), math.sin(math.radians(f))
     rest = rest_angle(view, group)
@@ -341,8 +390,6 @@ def hurt_clip(group, view, meta):
 
 
 def reload_clip(view, meta):
-    if view == 'left':
-        return [e.mirrored() for e in reload_clip('right', meta)]
     if view == 'right':
         return [entry_for(view, 'block_0', meta, 50.0), entry_for(view, 'block_3', meta, 40.0)]
     return [entry_for(view, f'walk_{view}_1', meta, rest_angle(view, 'bow') + 25),

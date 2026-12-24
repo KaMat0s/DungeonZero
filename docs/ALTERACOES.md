@@ -1,3 +1,90 @@
+# Relatório de alterações — 1.4.1 → 1.4.2 "Polimento Final e Playtest"
+
+Testes em `docs/TESTES.md`; balanceamento em `docs/BALANCEAMENTO.md`; roteiro de playtest em
+`docs/PLAYTEST-1.4.2.md`; relatório de aceite em `docs/RELATORIO-1.4.2.md`. Sem história, sem NPC novo, sem andar
+além do 30, sem bioma, chefe, categoria de arma ou sistema novo; nenhuma vida ou dano de chefe alterado; checkpoints,
+salvamentos, ressonâncias e Cadência preservados; design do Modelo D preservado.
+
+## §2 — Envio da 1.4.1 e pipeline do Windows (autorizado)
+- Commits `f66a416` (1.3.0) e `f520b8d` (1.4.1, inclui a 1.4.0) enviados; execução 51619014582 do GitHub Actions toda
+  verde no Windows (731/731 testes, JAR, portátil, EXE sem Java no PATH e em pasta com espaços, instalador sem
+  administrador, desinstalação, salvar/continuar pela janela real).
+- Workflow: novo passo **D14** — confere que o `DungeonZero.jar` e o JAR do portátil **não** contêm a ferramenta de
+  diagnóstico nem o bot, monta `DungeonZero-DEV-diagnostico.jar` à parte, roda `--andar=10 --chefe --verificar` e
+  confere que `%APPDATA%\DungeonZero` não mudou; novo artefato **DungeonZero-DEV-diagnostico**.
+
+## §3 — Herói Modelo D (design preservado)
+- **Vista esquerda sem espelho** nos golpes de todas as 14 categorias, especiais, bloqueio, aparo, contra-ataque, dano
+  e recarga: os quadros usam os corpos da própria vista esquerda da referência (a ombreira e o cachecol ficam do lado
+  certo); os ângulos da arma são o espelho dos da direita (`tools/art/hero_build.py`).
+- **Corrida com quadros próprios** (`run_<vista>_<k>`, 16 quadros novos): derivados da caminhada aprovada com
+  inclinação de até 3 px à frente acima do joelho e 1 px de balanço; os pés ficam onde estavam.
+- **Piscar da invulnerabilidade:** o herói fica translúcido (35%) **junto com a arma**; antes o corpo sumia e a arma
+  ficava sozinha no ar.
+- Atlas: 63 quadros, 496 clipes; tronco presente em todos os quadros (HR03).
+- **Ainda espelhados à esquerda:** esquiva, queda, poção e conjuração — dependem da folha de referência "Animações D —
+  parte 2" (pedida); não foram redesenhados por conta própria para não alterar o design aprovado.
+
+## §4 — Inimigos: demonstração para aprovação
+- `docs/inimigos-demo-1.4.2.gif` (+ `-lento.gif` e `-quadros.png`): Esqueleto Corrompido, Golem Corrompido, Vigia de
+  Bronze e Prensador de Ferro, antes × depois, com preparação/golpe/recuperação/morte articulados (motor
+  `tools/art/rig142.py`, saída `tools/art/demo142.py`). **Nenhum asset do jogo foi trocado** — aguarda aprovação.
+
+## §5 — Chefes
+- **Escala do Keeper:** o primeiro chefe media 44 px (menor que o herói, 66 px, e do tamanho de um esqueleto comum).
+  A folha foi ampliada com Scale2x (`tools/art/keeper_scale142.py`, só repete cores existentes) para ~88 px; mesma
+  arte, quadros, tempos e caixa de colisão 28×20.
+- **Arenas:** círculo gravado no chão (runas, rachaduras nas Criptas/Cavernas, condutos com rebites na Fundição),
+  recortado aos ladrilhos de chão, e bordas escurecidas — a arena deixa de parecer uma sala comum maior
+  (`ArenaRenderer`, pintado uma vez por sala).
+- **Andares 10, 20 e 30:** círculo maior e mais marcado, selo no centro e aura pulsante no chão sob o chefe.
+- Vida e dano de todos os chefes: iguais.
+
+## §6 — Interface de combate
+- Troca de fase e de tática dos chefes vai para a **barra do chefe** (linha violeta com realce curto na borda); nada
+  de faixa grande no centro durante a luta.
+- Barra do chefe reorganizada: título só com nome e fase; tática/estado (postura do Cavaleiro, carapaça/BRECHA do
+  Keeper) à esquerda e janela de vulnerabilidade (GUARDA ABERTA, POSTURA QUEBRADA, NÚCLEO EXPOSTO) à direita numa
+  linha própria — antes os textos se sobrepunham (Keeper) ou passavam da barra (Cavaleiro).
+- A faixa central (nome do andar, "A Fundição se ajusta", evento) desvanece quando as portas se fecham.
+- Avisos da IA viram aviso curto; mensagens embaixo, pequenas e esmaecidas; nada desenhado sobre a apresentação do
+  chefe; dicas de tecla e de tutorial só até o andar 3 (e somem com as dicas desligadas).
+- Os avisos de perigo continuam com o mesmo tamanho e cor.
+
+## §7 — Ambiente
+- **Contorno de leitura dos inimigos:** 1 px claro e translúcido (30%) em volta da silhueta — frio nas Cavernas,
+  quente na Fundição — porque os inimigos (luminância 25–37) se confundiam com o chão (36–44). Os elites continuam
+  com o único contorno opaco, na cor do modificador.
+- Arenas com bordas escurecidas (profundidade) — ver §5.
+- Os 8 layouts novos da 1.4.1 ficaram iguais. Iluminação ambiente, obstáculos sólidos, variedade de decoração e
+  leitura dos perigos do chão **não** foram alterados nesta versão (ver limitações no relatório).
+
+## §8 — Ressonâncias
+- Investigação dos 55% × 95% (ablação do bot, contagem de frequências, parte do dano das habilidades) em
+  `docs/BALANCEAMENTO.md`. Causa principal: escolhas de nível do perfil do bot (Harmonia antes de Vitalidade, −38 de
+  vida). Ajuste com evidência: Ruptura 150% → 300%, Colapso 130% → 260%, Harmonia 8% → 15%. Nenhuma categoria ou
+  raridade foi enfraquecida.
+- Simulações refeitas com checkpoints, incluindo recompensas desfavoráveis e espada inicial.
+
+## §9 — Áudio
+- Ferramenta **Avaliação de áudio** (`AudioLab`, só no artefato de diagnóstico): tema e estado musical, tour de
+  transições, os 39 efeitos com descrição e ficha 1–5 dos 6 critérios do pedido, gravada em CSV.
+- **Nenhum som ou música foi alterado** (sem escuta real, sem evidência para mudar). As 13 trilhas e os 39 efeitos
+  continuam os mesmos.
+
+## §10 — Playtest
+- `docs/PLAYTEST-1.4.2.md` (instalação, menus, teclado, controle, remapeamento, checkpoints, fechamento inesperado e
+  recuperação, animações e colisão, inimigos, seis chefes, desempenho, visibilidade, som, ressonâncias), planilhas
+  `docs/playtest-1.4.2-roteiro.csv` (38 verificações) e `docs/playtest-1.4.2-problemas.csv`; gravidades crítico /
+  grave / moderado / cosmético e a ordem de correção.
+- **Ferramenta de diagnóstico** (`DevDiagnostics`, só dev): pular para qualquer andar ou chefe com a progressão do
+  bot, em pasta própria (`%APPDATA%\DungeonZero-dev`), sem tocar no salvamento normal; não vai no jogo.
+
+## §11 — Versão
+- Versão 1.4.2 (pom, scripts, instalador, manifesto). 753 testes.
+
+---
+
 # Relatório de alterações — 1.4.0 → 1.4.1 "Identidade e Acabamento"
 
 Resumo por marco. Testes em `docs/TESTES.md`; balanceamento em `docs/BALANCEAMENTO.md`; desempenho em

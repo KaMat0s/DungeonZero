@@ -1,3 +1,34 @@
+## Dungeon Zero 1.4.2 — Polimento Final e Playtest (versão de teste)
+
+**Downloads** (gerados pelo GitHub Actions no Windows, depois do envio autorizado; versão para playtest, não é uma
+Release definitiva)
+- `DungeonZero-Setup.exe` — instalador para Windows (sem administrador).
+- `DungeonZero-Windows-x64-Portable.zip` — versão portátil: extraia e abra `DungeonZero.exe` (já traz o Java).
+- `DungeonZero.jar` — para quem tem Java 17 ou mais novo: `java -jar DungeonZero.jar`.
+- `DungeonZero-DEV-diagnostico.jar` — **só para a equipe de teste** (pular para andares e chefes, avaliação de áudio);
+  não faz parte do jogo.
+
+**Novidades**
+- **Herói:** os golpes para a esquerda deixaram de ser o espelho da direita — a armadura assimétrica e a capa ficam do
+  lado certo em todas as 14 armas; corrida com quadros próprios; ao levar dano o herói pisca translúcido com a arma
+  (antes a arma ficava sozinha no ar).
+- **Combate mais limpo:** a troca de fase e de tática dos chefes aparece na própria barra do chefe; nada de faixas
+  grandes no meio da luta; mensagens pequenas embaixo; dicas só nos primeiros andares.
+- **Chefes:** o Dungeon Keeper agora é maior que o herói; arenas com círculo gravado no chão e bordas escuras; os
+  chefes dos andares 10, 20 e 30 ganham uma aura sob os pés. Nenhum chefe ganhou vida ou dano.
+- **Leitura:** contorno leve nos inimigos para não se perderem no chão escuro.
+- **Ressonâncias:** Ruptura Carmesim e Colapso Titânico causam o dobro do dano; a melhoria Harmonia passou de 8% para
+  15%.
+
+**Conhecido:** nenhuma sessão de playtest com pessoas foi feita (roteiro em `docs/PLAYTEST-1.4.2.md`); esquiva,
+queda, poção e conjuração ainda usam o espelho à esquerda; o controle físico, o som e o desempenho no Windows ainda
+não foram validados por pessoas.
+
+**Testes:** 753 testes automatizados aprovados no Linux (sem tela). A execução no Windows é a do GitHub Actions desta
+versão.
+
+---
+
 ## Dungeon Zero 1.4.1 — Identidade e Acabamento
 
 **Downloads** (gerados pelo GitHub Actions no Windows, depois do envio autorizado)

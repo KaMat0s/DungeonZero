@@ -1,5 +1,5 @@
 ==============================================================
-          DUNGEON ZERO — LICENÇAS DE TERCEIROS (1.4.1)
+          DUNGEON ZERO — LICENÇAS DE TERCEIROS (1.4.2)
 ==============================================================
 
 Arte, música, efeitos sonoros, textos e código do jogo são

@@ -359,12 +359,34 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
         particles.burst(keeper.getCenterX(), keeper.getCenterY() - 10, 40, 80, 220, 0.8, 3, Palette.FX_ARCANE, 0);
     }
 
-    /** Mensagem da IA na faixa de avisos. */
-    void showAINotice(String title, String subtitle, boolean keeper) {
-        messages.showBanner(title, subtitle, MessageSystem.Tone.AI);
+    /**
+     * Mensagem da IA (1.4.2): fase/tática do chefe vai para a barra do chefe; o aprendizado da masmorra vira um aviso
+     * curto junto do painel de Ressonância. Nenhuma das duas cobre mais o centro da arena.
+     *
+     * @param boss verdadeiro para fase ou tática de chefe (inclui o Guardião)
+     */
+    void showAINotice(String title, String subtitle, boolean keeper, boolean boss) {
+        if (boss) {
+            messages.showBossNote(bossNoteText(subtitle));
+        } else {
+            messages.showToast(AI_TOAST_SECONDS, title, subtitle, MessageSystem.Tone.AI);
+        }
         if (!keeper) {
             sound.play(SoundSystem.Sound.AI_NOTICE);
         }
+    }
+
+    /** Duração do aviso da IA junto do painel de Ressonância (1.4.2). */
+    static final double AI_TOAST_SECONDS = 2.6;
+
+    /** "Malakar — o colapso: …" → "o colapso: …" (o nome do chefe já está na barra). */
+    static String bossNoteText(String subtitle) {
+        if (subtitle == null) {
+            return "";
+        }
+        int dash = subtitle.indexOf(" — ");
+        String note = dash >= 0 ? subtitle.substring(dash + 3) : subtitle;
+        return note.isEmpty() ? note : Character.toUpperCase(note.charAt(0)) + note.substring(1);
     }
 
     // ---------- ResonanceListener ----------

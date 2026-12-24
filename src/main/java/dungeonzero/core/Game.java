@@ -47,6 +47,23 @@ public final class Game {
     }
 
     /**
+     * Abre a janela com uma partida já preparada (1.4.2). Usado só pela ferramenta de diagnóstico das builds de
+     * desenvolvimento ({@code DevDiagnostics}, que fica fora do pacote do jogo); a partida preparada já vem com a
+     * própria pasta de salvamento, separada da do jogador.
+     *
+     * @param prepared gerenciador com a partida pronta
+     * @param preparedInput entrada que o gerenciador usa (passa a receber o teclado da janela)
+     * @param title título da janela
+     */
+    public void startPrepared(GameManager prepared, InputHandler preparedInput, String title) {
+        SwingUtilities.invokeLater(() -> {
+            this.manager = prepared;
+            this.input = preparedInput;
+            createAndShow(title);
+        });
+    }
+
+    /**
      * Verificação do salvamento com a janela de verdade (usada no workflow do Windows):
      * <ul>
      *   <li>{@code write}: começa uma partida, anda alguns segundos com o personagem e fecha pela janela (mesmo
@@ -113,16 +130,20 @@ public final class Game {
     }
 
     private void createAndShow() {
-        AssetManager assets = new AssetManager();
         input = new InputHandler();
         manager = new GameManager(input, ResonanceConfig.DEFAULT, OptionsStore.forCurrentUser());
+        createAndShow(GameConfig.TITLE);
+    }
+
+    private void createAndShow(String title) {
+        AssetManager assets = new AssetManager();
         manager.setExitHandler(() -> SwingUtilities.invokeLater(this::shutdown));
 
         panel = new GamePanel(manager, assets);
         input.bind(panel);
         panel.bindMouse(input);
 
-        frame = new JFrame(GameConfig.TITLE);
+        frame = new JFrame(title);
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         icons = WindowIcons.load();
         frame.setIconImages(icons);

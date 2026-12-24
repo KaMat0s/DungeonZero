@@ -1,5 +1,32 @@
 # Desempenho
 
+## 1.4.2 — Polimento Final e Playtest
+
+**A medição completa da 1.4.1 (30 andares, duas configurações de heap) não foi refeita nesta versão.** O que mudou no
+custo de desenho e uma conferência rápida no mesmo ambiente (contêiner Linux, 2 vCPUs, OpenJDK 21, Xvfb, renderização
+por software). **O Windows não foi medido**; nada aqui permite dizer que o jogo mantém 60 FPS no Windows.
+
+| Mudança | Custo |
+|---|---|
+| Contorno de leitura dos inimigos | 4 `drawImage` pequenos por inimigo comum (a silhueta é gerada uma vez por quadro de animação e cor e reaproveitada, a mesma cache dos elites) |
+| Círculo e bordas da arena | pintados **uma vez** na imagem da sala ao entrar (nenhum custo por quadro) |
+| Aura dos chefes 10/20/30 | 2 elipses por quadro |
+| Piscar translúcido do herói | troca de `Composite` só nos quadros do piscar |
+| Keeper ampliado | folha com 4x os pixels (640×960 → 1280×1920); recortada ao carregar como as demais |
+
+Conferência (`Bench142`, ferramenta de desenvolvimento; 300 quadros de `GamePanel.renderFrame` em 1920×1080 depois
+de 120 de aquecimento, perfil "raridade elevada", semente 1001):
+
+| Cena | Inimigos | Mediana (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|
+| Andar 8, sala de combate | 5 | 8,75 | 9,38 | 13,78 |
+| Andar 23, sala de combate | 6 | 9,49 | 15,48 | 16,27 |
+| Andar 10, arena do Cavaleiro | 1 | 9,53 | 11,76 | 12,31 |
+| Andar 30, arena do Axioma | 1 | 10,76 | 11,57 | 12,96 |
+
+São números de referência de uma única rodada, sem a lógica do jogo no cronômetro, e não substituem a medição no
+Windows prevista no roteiro de playtest (`docs/PLAYTEST-1.4.2.md`, item K).
+
 ## 1.4.1 — Identidade e Acabamento
 
 **Medido, não estimado** — mesmo método e mesmo ambiente da 1.4 (bot "raridade elevada" com reação de 90% nos 30

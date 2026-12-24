@@ -14,6 +14,7 @@ import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Player;
 import dungeonzero.entities.Skeleton;
 import dungeonzero.systems.InputHandler;
+import dungeonzero.combat.ResonanceConfig;
 import dungeonzero.utils.GameConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -263,8 +264,10 @@ class ResonanceIntegrationTest {
         TrainingDummy dummy = new TrainingDummy(p.getX() + 80, p.getY());
         room.addEnemy(dummy);
         press(KeyEvent.VK_SPACE);
-        assertEquals(500 - 15, dummy.getHp());
-        assertEquals(15, game.getStatistics().getSpecialDamage());
+        // 1.4.2: o dano segue o multiplicador em vigor (ataque 10 x Ruptura; 150% até a 1.4.1, 300% desde a 1.4.2)
+        int expected = (int) Math.round(10 * ResonanceConfig.DEFAULT.ruptureDamageMultiplier());
+        assertEquals(500 - expected, dummy.getHp());
+        assertEquals(expected, game.getStatistics().getSpecialDamage());
         // Errando: nova habilidade, ninguém na frente.
         run((int) Math.ceil(GameConfig.PLAYER_ATTACK_COOLDOWN / DT) + 1);
         prepare(ResonanceType.RED, ResonanceType.BLUE);

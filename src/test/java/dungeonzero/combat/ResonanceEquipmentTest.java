@@ -52,8 +52,8 @@ class ResonanceEquipmentTest {
         Room room = CombatTestSupport.arena();
         CombatTestSupport.face(player, 1, 0);
         room.addEnemy(new CombatTestSupport.ResistantEnemy(player.getX() + 50, player.getY() - 3));
-        ResonanceAbilities abilities = new ResonanceAbilities(ResonanceConfig.DEFAULT,
-                CombatTestSupport.combat(ResonanceConfig.DEFAULT));
+        ResonanceAbilities abilities = new ResonanceAbilities(CombatTestSupport.REFERENCE,
+                CombatTestSupport.combat(CombatTestSupport.REFERENCE));
         return abilities.castCrimsonRupture(player, room).damage();
     }
 
@@ -114,8 +114,8 @@ class ResonanceEquipmentTest {
     @DisplayName("I30 — Talismã Glacial: Véu Glacial dura +1,5 s")
     void veilBonus() {
         AreaEffectSystem areas = new AreaEffectSystem();
-        ResonanceAbilities abilities = new ResonanceAbilities(ResonanceConfig.DEFAULT,
-                CombatTestSupport.combat(ResonanceConfig.DEFAULT));
+        ResonanceAbilities abilities = new ResonanceAbilities(CombatTestSupport.REFERENCE,
+                CombatTestSupport.combat(CombatTestSupport.REFERENCE));
         Player player = playerAt();
         player.getInventory().forceEquip(ItemCatalog.equipment(ItemCatalog.GLACIAL_TALISMAN));
         AreaEffectSystem.AreaEffect veil = abilities.castGlacialVeil(100, 100, areas,

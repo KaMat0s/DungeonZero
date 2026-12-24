@@ -61,6 +61,7 @@ public class HUD {
         }
         if (!HudFrame.hidesTelegraph(MARGIN, HudFrame.height() - MARGIN - 26, LEFT_PANEL_WIDTH, 26)) {
             Composite old = HudFrame.fade(g, MARGIN, HudFrame.height() - MARGIN - 26, LEFT_PANEL_WIDTH, 26);
+            hints = view.getTutorial() == null || view.getTutorial().showsHints(view.getFloorNumber());
             drawPotionPanel(g, view.getPlayer());
             g.setComposite(old);
         }
@@ -97,12 +98,14 @@ public class HUD {
             }
             g.setComposite(old);
         }
-        // A barra do chefe fica no topo, fora da arena; sai se cobrir um aviso.
+        // A barra do chefe fica no topo, fora da arena; sai se cobrir um aviso. 1.4.2: a fase e a tática do chefe
+        // aparecem numa linha da própria barra (antes eram uma faixa grande no meio da arena).
+        int bossH = view.getMessages().getBossNote() != null ? BOSS_BAR_HEIGHT + BOSS_NOTE_HEIGHT : BOSS_BAR_HEIGHT;
         if (!HudFrame.hidesTelegraph((HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20,
-                BOSS_BAR_WIDTH + 20, 46)) {
+                BOSS_BAR_WIDTH + 20, bossH)) {
             Composite old = HudFrame.fade(g, (HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20,
-                    BOSS_BAR_WIDTH + 20, 46);
-            drawBossBar(g, view.getCurrentRoom());
+                    BOSS_BAR_WIDTH + 20, bossH);
+            drawBossBar(g, view.getCurrentRoom(), view.getMessages());
             g.setComposite(old);
         }
         drawEventStatus(g, view.getEventStatus(), 62);
@@ -123,6 +126,7 @@ public class HUD {
     public void renderBossIntro(Graphics2D g, GameView view) {
         Enemy boss = roomBoss(view.getCurrentRoom());
         double intro = bossIntro.update(boss, view.getPlayTimeSeconds());
+        bossIntroShowing = intro >= 0;
         if (intro >= 0) {
             bossIntro.render(g, boss, view.getFloorNumber(), intro);
         }
@@ -234,7 +238,66 @@ public class HUD {
      * Barra do chefe no topo central: nome, vida com marcas das fases, fase atual, postura e estados especiais
      * (núcleo exposto, fortalecido por cristais).
      */
-    private void drawBossBar(Graphics2D g, Room room) {
+    /** Altura do painel da barra do chefe e da linha da nota de fase/tática (1.4.2). */
+    static final int BOSS_BAR_HEIGHT = 50;
+    static final int BOSS_NOTE_HEIGHT = 16;
+
+    /** Nome, fase e tática/estado do chefe: {nome, fase (ou null), estado (ou null)}. */
+    static String[] bossTitle(Enemy boss) {
+        String phase = null;
+        String state = null;
+        if (boss instanceof CavernBoss cb) {
+            phase = cb.getPhaseName(cb.getPhase());
+            state = cb.getStatusLabel();
+        } else if (boss instanceof DungeonKeeper k) {
+            phase = k.getPhase() == 1 ? "O Guardião" : "A Fúria do Guardião";
+            int plates = DungeonKeeper.PLATES - k.getPlatesLost();
+            state = k.isOpen() ? "BRECHA!" : "Carapaça " + plates + "/" + DungeonKeeper.PLATES;
+        }
+        return new String[]{boss.getName(), phase, state};
+    }
+
+    /** Janela de vulnerabilidade, no canto direito da linha de estado (null se não houver). */
+    static String vulnerability(Enemy boss) {
+        if (boss instanceof Malakar m) {
+            if (m.isCoreExposed()) {
+                return "NÚCLEO EXPOSTO";
+            }
+            return m.getEmpoweringCrystals() > 0 ? "Fortalecido por " + m.getEmpoweringCrystals() + " cristais" : null;
+        }
+        if (boss.isPostureBroken()) {
+            return "POSTURA QUEBRADA";
+        }
+        return boss.isPostureExposed() ? "GUARDA ABERTA" : null; // 1.4.1: toda janela de vulnerabilidade sinalizada
+    }
+
+    private static final Font FONT_BOSS_SMALL = new Font(Font.SERIF, Font.BOLD, 13);
+
+    /** Título "nome — fase" na largura da barra: fonte menor se preciso; por fim só o nome com a fase abreviada. */
+    private void drawFitted(Graphics2D g, String name, String phase, int x, int y, int w) {
+        String full = phase == null ? name : name + " — " + phase;
+        for (Font f : new Font[]{FONT_BOSS, FONT_BOSS_SMALL}) {
+            g.setFont(VisualComfort.font(f));
+            if (g.getFontMetrics().stringWidth(full) <= w) {
+                shadowText(g, full, x, y, Palette.UI_TEXT_GOLD);
+                return;
+            }
+        }
+        shadowText(g, ellipsize(full, g.getFontMetrics(), w), x, y, Palette.UI_TEXT_GOLD);
+    }
+
+    static String ellipsize(String text, FontMetrics fm, int width) {
+        if (fm.stringWidth(text) <= width) {
+            return text;
+        }
+        String t = text;
+        while (t.length() > 1 && fm.stringWidth(t + "…") > width) {
+            t = t.substring(0, t.length() - 1);
+        }
+        return t.stripTrailing() + "…";
+    }
+
+    private void drawBossBar(Graphics2D g, Room room, MessageSystem messages) {
         if (room == null) {
             return;
         }
@@ -251,21 +314,27 @@ public class HUD {
         int w = BOSS_BAR_WIDTH;
         int x = (HudFrame.width() - w) / 2;
         int y = BOSS_BAR_Y;
-        drawPanel(g, x - 10, y - 20, w + 20, 46);
-        g.setFont(VisualComfort.font(FONT_BOSS));
-        String title = boss.getName();
-        if (boss instanceof CavernBoss cb) {
-            title += " — " + cb.getPhaseName(cb.getPhase());
-            String status = cb.getStatusLabel();
-            if (status != null) {
-                title += "  ·  " + status;
+        String note = messages == null ? null : messages.getBossNote();
+        drawPanel(g, x - 10, y - 20, w + 20, note != null ? BOSS_BAR_HEIGHT + BOSS_NOTE_HEIGHT : BOSS_BAR_HEIGHT);
+        if (note != null) {
+            // realce curto da barra quando o chefe muda de fase ou de tática (o som de aviso acompanha)
+            double p = messages.getBossNoteProgress();
+            if (p < 0.18) {
+                int a = (int) Math.round(230 * (1 - p / 0.18));
+                g.setColor(new Color(240, 200, 110, a));
+                g.drawRect(x - 10, y - 20, w + 19, BOSS_BAR_HEIGHT + BOSS_NOTE_HEIGHT - 1);
+                g.drawRect(x - 9, y - 19, w + 17, BOSS_BAR_HEIGHT + BOSS_NOTE_HEIGHT - 3);
             }
-        } else if (boss instanceof DungeonKeeper k) {
-            title += k.getPhase() == 1 ? " — O Guardião" : " — A Fúria do Guardião";
-            int plates = DungeonKeeper.PLATES - k.getPlatesLost();
-            title += k.isOpen() ? "  ·  BRECHA!" : "  ·  carapaça " + plates + "/" + DungeonKeeper.PLATES;
+            g.setFont(VisualComfort.font(FONT_SMALL));
+            Color c = Palette.AI_VIOLET;
+            int a = (int) Math.round(255 * messages.getBossNoteAlpha());
+            g.setColor(new Color(0, 0, 0, a));
+            g.drawString(note, x + 1, y + 43);
+            g.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), a));
+            g.drawString(note, x, y + 42);
         }
-        shadowText(g, title, x, y - 4, Palette.UI_TEXT_GOLD);
+        String[] lines = bossTitle(boss);
+        drawFitted(g, lines[0], lines[1], x, y - 4, w);
         g.setColor(Palette.ENEMY_HP_BACK);
         g.fillRect(x, y, w, 10);
         g.setColor(Palette.BOSS_HP);
@@ -283,22 +352,18 @@ public class HUD {
             g.setColor(boss.isPostureImmune() ? Palette.UI_TEXT_MUTED : Palette.POSTURE_FILL);
             g.fillRect(x, y + 12, (int) Math.round(w * boss.getPosture() / boss.getMaxPosture()), 3);
         }
-        String status = null;
-        if (boss instanceof Malakar m) {
-            if (m.isCoreExposed()) {
-                status = "NÚCLEO EXPOSTO";
-            } else if (m.getEmpoweringCrystals() > 0) {
-                status = "Fortalecido por " + m.getEmpoweringCrystals() + " cristais";
-            }
-        } else if (boss.isPostureBroken()) {
-            status = "POSTURA QUEBRADA";
-        } else if (boss.isPostureExposed()) {
-            status = "GUARDA ABERTA"; // 1.4.1: toda janela de vulnerabilidade fica sinalizada na barra
+        // linha de estado abaixo das barras (1.4.2): tática à esquerda, janela de vulnerabilidade à direita; o título
+        // fica só com nome e fase, e nada se sobrepõe mesmo nos nomes longos
+        String state = lines[2];
+        String status = vulnerability(boss);
+        g.setFont(VisualComfort.font(FONT_SMALL));
+        FontMetrics fm = g.getFontMetrics();
+        int right = status == null ? 0 : fm.stringWidth(status);
+        if (state != null) {
+            shadowText(g, ellipsize(state, fm, w - right - (right > 0 ? 12 : 0)), x, y + 28, Palette.UI_TEXT);
         }
         if (status != null) {
-            g.setFont(VisualComfort.font(FONT_SMALL));
-            FontMetrics fm = g.getFontMetrics();
-            shadowText(g, status, x + w - fm.stringWidth(status), y - 4, Palette.CORRUPTION_TEXT);
+            shadowText(g, status, x + w - right, y + 28, Palette.CORRUPTION_TEXT);
         }
     }
 
@@ -331,6 +396,9 @@ public class HUD {
         }
     }
 
+    /** Lembretes de tecla nos painéis (1.4.2): só nos primeiros andares e com as dicas ligadas. */
+    private boolean hints = true;
+
     private void drawPotionPanel(Graphics2D g, Player player) {
         int x = MARGIN;
         int y = HudFrame.height() - MARGIN - 26;
@@ -341,8 +409,11 @@ public class HUD {
         g.drawImage(assets.get("potion_small"), x + 4, y - 3, 24, 24, null);
         g.setFont(VisualComfort.font(FONT_SMALL));
         shadowText(g, "x" + potions, x + 30, y + 17, potions > 0 ? Palette.UI_TEXT : Palette.UI_TEXT_MUTED);
-        PromptText.draw(g, ControlPrompts.tokens("[R] beber", pad), x + 58, y + 17, Palette.UI_TEXT_MUTED);
-        String bag = ControlPrompts.tokens("[I]", pad) + " itens " + player.getInventory().usedSlots() + "/12";
+        if (hints) {
+            PromptText.draw(g, ControlPrompts.tokens("[R] beber", pad), x + 58, y + 17, Palette.UI_TEXT_MUTED);
+        }
+        String bag = (hints ? ControlPrompts.tokens("[I]", pad) + " " : "") + "itens "
+                + player.getInventory().usedSlots() + "/12";
         PromptText.draw(g, bag, x + w - 10 - PromptText.width(g, bag), y + 17,
                 player.getInventory().freeSlots() == 0 ? Palette.DAMAGE_TO_PLAYER : Palette.UI_TEXT_MUTED);
     }
@@ -498,29 +569,36 @@ public class HUD {
         shadowText(g, rooms, x + RIGHT_PANEL_WIDTH - 12 - small.stringWidth(rooms), y + 36, roomsColor);
     }
 
+    /** O cartão do chefe está na tela (o aviso de baixo espera: os dois usariam a mesma faixa). */
+    private boolean bossIntroShowing;
+
     private void drawMessage(Graphics2D g, MessageSystem messages) {
         String text = messages.getText();
-        if (text == null) {
+        if (text == null || bossIntroShowing) {
             return;
         }
         int alpha = (int) Math.round(255 * messages.getAlpha());
-        g.setFont(VisualComfort.font(FONT_MESSAGE));
+        // 1.4.2: aviso discreto — letra menor, faixa baixa e encostada nos painéis de baixo; fica quase
+        // transparente se cobrir o herói, um inimigo, um projétil ou uma área de ataque.
+        g.setFont(VisualComfort.font(FONT_SMALL));
         FontMetrics fm = g.getFontMetrics();
-        int w = fm.stringWidth(text) + 40;
-        int h = 34;
+        int w = fm.stringWidth(text) + 24;
+        int h = fm.getHeight() + 8;
         int x = (HudFrame.width() - w) / 2;
-        // Acima dos painéis de baixo.
-        int y = HudFrame.height() - ResonanceHUD.PANEL_HEIGHT - h - 22;
-        g.setColor(new Color(16, 11, 22, Math.min(alpha, 210)));
+        int y = HudFrame.height() - MARGIN - h;
+        Composite old = HudFrame.fade(g, x, y, w, h);
+        g.setColor(new Color(16, 11, 22, Math.min(alpha, 180)));
         g.fillRect(x, y, w, h);
         Color gold = Palette.UI_BORDER_GOLD;
-        g.setColor(new Color(gold.getRed(), gold.getGreen(), gold.getBlue(), alpha));
-        g.drawRect(x, y, w - 1, h - 1);
+        g.setColor(new Color(gold.getRed(), gold.getGreen(), gold.getBlue(), alpha / 2));
+        g.drawLine(x, y, x + w - 1, y);
+        int base = y + (h + fm.getAscent() - fm.getDescent()) / 2;
         g.setColor(new Color(0, 0, 0, alpha));
-        g.drawString(text, x + 21, y + 24);
+        g.drawString(text, x + 13, base + 1);
         Color textColor = Palette.UI_TEXT;
         g.setColor(new Color(textColor.getRed(), textColor.getGreen(), textColor.getBlue(), alpha));
-        g.drawString(text, x + 20, y + 23);
+        g.drawString(text, x + 12, base);
+        g.setComposite(old);
     }
 
     /** Formata segundos como mm:ss. */

@@ -163,6 +163,34 @@ jobs:
           path: target/DungeonZero.jar
           if-no-files-found: error
 
+      # 1.4.2: ferramenta de diagnóstico (pular para andares e chefes) só na build de desenvolvimento.
+      - name: D14 - ferramenta de diagnóstico fora do jogo e com salvamento separado
+        run: |
+          foreach ($jar in @('target\DungeonZero.jar', 'target\dist\DungeonZero\app\DungeonZero.jar')) {
+            $entries = & jar tf $jar
+            if ($entries -match 'DevDiagnostics|BalanceBot') { throw "Ferramenta de desenvolvimento dentro de $jar" }
+          }
+          'O JAR do jogo e o da versão portátil não contêm a ferramenta de diagnóstico.'
+          Copy-Item target\DungeonZero.jar target\DungeonZero-DEV-diagnostico.jar
+          & jar --update --file target\DungeonZero-DEV-diagnostico.jar --main-class dungeonzero.core.DevDiagnostics -C target\test-classes dungeonzero
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao montar o JAR de diagnóstico' }
+          $normal = Join-Path $env:APPDATA 'DungeonZero'
+          $before = if (Test-Path $normal) { Get-ChildItem $normal -File | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } } else { @() }
+          $p = Start-Process -FilePath java -ArgumentList '-jar','target\DungeonZero-DEV-diagnostico.jar','--andar=10','--chefe','--verificar' `
+               -RedirectStandardOutput dev-check.txt -Wait -PassThru -NoNewWindow
+          Get-Content dev-check.txt
+          if ($p.ExitCode -ne 0) { throw "Ferramenta de diagnóstico falhou (código $($p.ExitCode))" }
+          $after = if (Test-Path $normal) { Get-ChildItem $normal -File | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } } else { @() }
+          if (Compare-Object @($before) @($after)) { throw 'A ferramenta de diagnóstico mexeu na pasta de salvamento normal' }
+          'Pasta normal intocada; pasta de desenvolvimento: ' + (Join-Path $env:APPDATA 'DungeonZero-dev')
+
+      - name: Publicar ferramenta de diagnóstico (só desenvolvimento)
+        uses: actions/upload-artifact@v6
+        with:
+          name: DungeonZero-DEV-diagnostico
+          path: target/DungeonZero-DEV-diagnostico.jar
+          if-no-files-found: error
+
       - name: Publicar medição da IA
         uses: actions/upload-artifact@v6
         with:

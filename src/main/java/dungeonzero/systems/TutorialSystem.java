@@ -83,6 +83,26 @@ public class TutorialSystem {
         return enabled;
     }
 
+    /** Até este andar as dicas fixas do HUD (teclas, "combine 2 frequências") aparecem (1.4.2). */
+    public static final int HINT_LAST_FLOOR = 3;
+
+    /**
+     * Dicas fixas do HUD (1.4.2): só com as dicas ligadas e nos primeiros andares — depois o espaço volta para a
+     * arena. A informação (poções, itens, habilidade pronta) continua; some só o lembrete das teclas.
+     */
+    public boolean showsHints(int floorNumber) {
+        return enabled && floorNumber <= HINT_LAST_FLOOR;
+    }
+
+    /** Novo andar (1.4.2): as dicas são do primeiro andar; nada que estava na fila atravessa a escada. */
+    public void floorChanged(int floorNumber) {
+        if (floorNumber != TUTORIAL_FLOOR) {
+            queue.clear();
+            current = null;
+            remaining = 0;
+        }
+    }
+
     public boolean wasShown(Tip tip) {
         return shown.contains(tip);
     }

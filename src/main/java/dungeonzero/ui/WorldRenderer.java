@@ -80,6 +80,7 @@ public class WorldRenderer {
     private dungeonzero.combat.ResonanceState currentResonance;
 
     private Room cachedRoom;
+    private int cachedFloor;
     private BufferedImage roomImage;
 
     public WorldRenderer(AssetManager assets) {
@@ -95,9 +96,10 @@ public class WorldRenderer {
         double time = view.getPlayTimeSeconds();
         Biome biome = Biome.of(view.getFloorNumber());
         boolean caverns = biome != Biome.CRYPTS; // luz dos perigos e dos inimigos (Cavernas e Fundição)
-        if (room != cachedRoom || biome != cachedBiome) {
+        if (room != cachedRoom || biome != cachedBiome || view.getFloorNumber() != cachedFloor) {
             cavernTiles = caverns;
             cachedBiome = biome;
+            cachedFloor = view.getFloorNumber();
             roomImage = buildRoomImage(room);
             cachedRoom = room;
         }
@@ -541,6 +543,9 @@ public class WorldRenderer {
         }
     }
 
+    /** Opacidade do herói nos quadros "apagados" do piscar de invulnerabilidade (1.4.2). */
+    static final float HERO_BLINK_ALPHA = 0.35f;
+
     private void drawPlayer(Graphics2D g, Player player, GameView view, double time) {
         drawShadow(g, player);
         drawPreparedAura(g, player, view, time);
@@ -563,19 +568,24 @@ public class WorldRenderer {
         int ay = (int) Math.round(player.getY()) + player.getHeight() + fr.dy();
         dungeonzero.items.Weapon weapon = player.getWeapon();
         String wid = weapon == null ? null : weapon.getId();
+        // 1.4.2: na invulnerabilidade o herói pisca translúcido com a arma junto (antes o corpo sumia e a arma
+        // ficava sozinha no ar; o herói nunca desaparece por completo)
+        java.awt.Composite blinkOld = g.getComposite();
+        if (blinkHidden) {
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, HERO_BLINK_ALPHA));
+        }
         if (fr.hasWeapon() && fr.back()) {
             drawHeroWeapon(g, atlas, wid, ax, ay, fr, false);
         }
-        if (!blinkHidden) {
-            dungeonzero.utils.HeroAtlas.Body body = atlas.body(fr.body());
-            g.drawImage(body.image(), ax + body.offX(), ay + body.offY(), null);
-        }
+        dungeonzero.utils.HeroAtlas.Body body = atlas.body(fr.body());
+        g.drawImage(body.image(), ax + body.offX(), ay + body.offY(), null);
         if (fr.hasWeapon() && !fr.back()) {
             drawHeroWeapon(g, atlas, wid, ax, ay, fr, true);
-            if (!blinkHidden && fr.handPatch() != null) {   // punho por cima do cabo
+            if (fr.handPatch() != null) {   // punho por cima do cabo
                 g.drawImage(fr.handPatch().image(), ax + fr.handPatch().offX(), ay + fr.handPatch().offY(), null);
             }
         }
+        g.setComposite(blinkOld);
         if (player.isBlocking()) {
             drawGuard(g, player, time);
         }
@@ -894,6 +904,10 @@ public class WorldRenderer {
     private void drawEnemy(Graphics2D g, Enemy enemy) {
         int ex = (int) Math.round(enemy.getX());
         int ey = (int) Math.round(enemy.getY());
+        if (enemy.isBoss()) {
+            ArenaRenderer.drawBossAura(g, enemy, cachedBiome, cachedFloor,
+                    enemy.getAnimation() != null ? enemy.getAnimation().getSet().getSourceWidth() : 48, ambientTime);
+        }
         drawShadow(g, enemy);
         AnimationController anim = enemy.getAnimation();
         BufferedImage sprite;
@@ -932,6 +946,8 @@ public class WorldRenderer {
         }
         if (enemy.isElite()) {
             drawEliteUnder(g, enemy, sprite, drawX, drawY);
+        } else {
+            drawRim(g, sprite, drawX, drawY);
         }
         g.drawImage(sprite, drawX, drawY, null);
         if (enemy.isWarded()) {
@@ -997,6 +1013,24 @@ public class WorldRenderer {
         g.drawImage(outline, sx, sy + 1, null);
     }
 
+    /**
+     * Contorno de leitura (1.4.2): 1 px claro e translúcido em volta da silhueta, para os inimigos escuros não se
+     * fundirem ao chão escuro das Cavernas e da Fundição. É bem mais fraco que o contorno colorido dos elites (que
+     * continua sendo o único contorno opaco) e não altera o sprite.
+     */
+    private void drawRim(Graphics2D g, BufferedImage sprite, int sx, int sy) {
+        int color = cachedBiome == Biome.FOUNDRY ? RIM_FOUNDRY : RIM_CAVERNS;
+        BufferedImage rim = outlines.computeIfAbsent(new OutlineKey(sprite, color), k -> silhouette(sprite, color));
+        g.drawImage(rim, sx - 1, sy, null);
+        g.drawImage(rim, sx + 1, sy, null);
+        g.drawImage(rim, sx, sy - 1, null);
+        g.drawImage(rim, sx, sy + 1, null);
+    }
+
+    /** Cores do contorno de leitura (ARGB com a opacidade embutida): frio nas Cavernas, quente na Fundição. */
+    static final int RIM_CAVERNS = 0x4CCFC6E6;
+    static final int RIM_FOUNDRY = 0x4CE6D6BE;
+
     private record OutlineKey(BufferedImage sprite, int color) {
         @Override
         public boolean equals(Object o) {
@@ -1012,10 +1046,11 @@ public class WorldRenderer {
     private static BufferedImage silhouette(BufferedImage sprite, int color) {
         BufferedImage out = new BufferedImage(sprite.getWidth(), sprite.getHeight(), BufferedImage.TYPE_INT_ARGB);
         int rgb = color & 0x00FFFFFF;
+        int alpha = color >>> 24 == 0 ? 0xFF : color >>> 24; // elites: cor sem alfa (opaca); contorno de leitura: alfa
         for (int y = 0; y < sprite.getHeight(); y++) {
             for (int x = 0; x < sprite.getWidth(); x++) {
                 if ((sprite.getRGB(x, y) >>> 24) > 40) {
-                    out.setRGB(x, y, 0xFF000000 | rgb);
+                    out.setRGB(x, y, alpha << 24 | rgb);
                 }
             }
         }
@@ -1295,6 +1330,7 @@ public class WorldRenderer {
                     drawTile(g, room, col, row);
                 }
             }
+            ArenaRenderer.paintFloor(g, room, cachedBiome, cachedFloor); // 1.4.2: arena gravada no piso
             for (int row = 0; row < room.getRows(); row++) {
                 for (int col = 0; col < room.getCols(); col++) {
                     drawContactShadows(g, room, col, row);
@@ -1312,6 +1348,7 @@ public class WorldRenderer {
                     }
                 }
             }
+            ArenaRenderer.paintVignette(g, room, cachedFloor);
         } finally {
             g.dispose();
         }

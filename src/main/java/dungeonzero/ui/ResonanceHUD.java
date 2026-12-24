@@ -48,8 +48,12 @@ public class ResonanceHUD {
 
     private dungeonzero.combat.ResonanceLoadout loadout;
 
+    /** Lembrete "combine 2 frequências" só nos primeiros andares e com as dicas ligadas (1.4.2). */
+    private boolean hints = true;
+
     public void render(Graphics2D g, GameView view) {
         loadout = view.getResonanceLoadout();
+        hints = view.getTutorial() == null || view.getTutorial().showsHints(view.getFloorNumber());
         int x = HudFrame.width() - PANEL_WIDTH - MARGIN; // canto inferior direito
         int y = HudFrame.height() - PANEL_HEIGHT - MARGIN;
         ResonanceState state = view.getResonanceState();
@@ -246,7 +250,9 @@ public class ResonanceHUD {
                 }
                 return;
             }
-            HUD.shadowText(g, "Combine 2 frequências diferentes", x, y + 8, DIM);
+            if (hints) {
+                HUD.shadowText(g, "Combine 2 frequências diferentes", x, y + 8, DIM);
+            }
             if (loadout != null && !loadoutSummary(loadout).isEmpty()) {
                 HUD.shadowText(g, loadoutSummary(loadout), x, y + 22, Palette.AI_VIOLET);
             }

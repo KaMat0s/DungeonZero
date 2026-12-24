@@ -187,13 +187,18 @@ public final class BalanceBot {
         this.profile = profile;
         this.seed = seed;
         this.checkpoints = true;
-        this.game = new GameManager(input, dungeonzero.combat.ResonanceConfig.DEFAULT,
+        this.game = new GameManager(input, resonanceConfig(),
                 new dungeonzero.systems.OptionsStore(dir.resolve("options.properties")));
         this.rnd = new Random(seed * 31 + profile.ordinal());
     }
 
     GameManager game() {
         return game;
+    }
+
+    /** Entrada que o gerenciador usa (a ferramenta de diagnóstico passa o teclado da janela para ela). */
+    InputHandler input() {
+        return input;
     }
 
     /** Joga só o andar atual (arena). */
@@ -218,7 +223,7 @@ public final class BalanceBot {
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        this.game = new GameManager(input, dungeonzero.combat.ResonanceConfig.DEFAULT, store);
+        this.game = new GameManager(input, resonanceConfig(), store);
         this.rnd = new Random(seed * 31 + profile.ordinal());
     }
 
@@ -254,7 +259,7 @@ public final class BalanceBot {
         hold(KeyEvent.VK_W, dy < -0.38);
     }
 
-    private void releaseAll() {
+    void releaseAll() {
         for (Integer k : new ArrayList<>(held)) {
             hold(k, false);
         }
@@ -378,7 +383,7 @@ public final class BalanceBot {
         if (c == null || c.isLocked()) {
             return null;
         }
-        boolean overload = profile == Profile.RESONANT && game.getResonanceState().getPrepared() != null;
+        boolean overload = resOn("overload") && game.getResonanceState().getPrepared() != null;
         dungeonzero.dungeon.ResonanceRelay best = null;
         double bestD = 260;
         Player p = game.getPlayer();
@@ -665,11 +670,11 @@ public final class BalanceBot {
                 break;
             }
         }
-        boolean preferBlock = profile == Profile.RESONANT && threat != null
+        boolean preferBlock = resOn("preferblock") && threat != null
                 && threat.getWindupKind() == Enemy.StrikeKind.NORMAL && p.getHp() > p.getMaxHp() * 0.6
                 && game.getResonanceState().isActive(dungeonzero.combat.ResonanceType.RED)
                 && !game.getResonanceState().isActive(dungeonzero.combat.ResonanceType.GRAY);
-        boolean perfectBlocker = profile == Profile.RESONANT || profile == Profile.DEFENSIVE;
+        boolean perfectBlocker = resOn("perfectwait") || profile == Profile.DEFENSIVE;
         boolean waitingBlock = false;
         boolean blockable = threat != null && threat.getWindupKind() != Enemy.StrikeKind.SLAM;
         if (perfectBlocker && blockable && threat.getWindupRemaining() > Player.PERFECT_BLOCK_WINDOW * 0.7
@@ -923,7 +928,7 @@ public final class BalanceBot {
      * forte ou dois inimigos por perto. Os outros perfis só disparam o que sair das próprias ações.
      */
     private boolean holdAbility(Room room, Player p, Enemy target) {
-        if (profile != Profile.RESONANT) {
+        if (!resOn("hold")) {
             return false;
         }
         dungeonzero.combat.ResonanceCombination prepared = game.getResonanceState().getPrepared();
@@ -996,7 +1001,8 @@ public final class BalanceBot {
             case OFFENSIVE -> List.of("might", "wrath", "ferocity", "precision", "haste", "vitality");
             case DEFENSIVE -> List.of("vitality", "guard", "titan", "bulwark", "purity", "might");
             case MOBILITY -> List.of("swift", "reflex", "haste", "might", "vitality", "precision");
-            case RESONANT -> List.of("harmony", "precision", "might", "vitality", "reflex", "guard");
+            case RESONANT -> resOn("levelups") ? List.of("harmony", "precision", "might", "vitality", "reflex", "guard")
+                    : List.of("vitality", "might", "guard", "haste", "precision", "reflex", "titan", "wrath");
             default -> List.of("vitality", "might", "guard", "haste", "precision", "reflex", "titan", "wrath");
         };
     }
@@ -1095,8 +1101,9 @@ public final class BalanceBot {
                     - e.getAttributeBonus(Attribute.DODGE_RECOVERY) * 30
                     + (e instanceof Weapon w && (w.getWeaponCategory() == WeaponCategory.DUAL_BLADES
                     || w.getWeaponCategory() == WeaponCategory.DAGGER) ? 4 : 0);
-            case RESONANT -> atk + def * 1.2 + hp * 0.3
-                    + (e instanceof Accessory acc && !acc.getResonanceBonus().describe().isEmpty() ? 12 : 0);
+            case RESONANT -> resOn("equip") ? atk + def * 1.2 + hp * 0.3
+                    + (e instanceof Accessory acc && !acc.getResonanceBonus().describe().isEmpty() ? 12 : 0)
+                    : atk * 1.2 + def * 1.5 + hp * 0.3;
             default -> atk * 1.2 + def * 1.5 + hp * 0.3;
         };
         return s + e.getRarity().getTier() * 0.5;
@@ -1107,6 +1114,37 @@ public final class BalanceBot {
      * até a raridade da arma que a partida já teria (nunca acima de rara antes do andar 11 nem épica antes do 21),
      * para comparar categorias com a mesma progressão.
      */
+    /**
+     * Ablação do perfil de ressonâncias (1.4.2), para separar o que pesa na taxa de vitória dele:
+     * {@code -Dbot.res.off=levelups,equip,preferblock,perfectwait,hold,overload} (lista separada por vírgula) troca
+     * cada comportamento próprio do perfil pelo da evolução equilibrada.
+     */
+    static final java.util.Set<String> RES_OFF = new java.util.HashSet<>(java.util.Arrays.asList(
+            System.getProperty("bot.res.off", "").split(",")));
+
+    /** {@code -Dbot.res.combat=true}: os comportamentos de combate do perfil de ressonâncias em qualquer perfil. */
+    static final boolean RES_COMBAT_ALL = Boolean.getBoolean("bot.res.combat");
+
+    private boolean resOn(String behavior) {
+        boolean combat = !behavior.equals("levelups") && !behavior.equals("equip");
+        return (profile == Profile.RESONANT || (RES_COMBAT_ALL && combat)) && !RES_OFF.contains(behavior);
+    }
+
+    /**
+     * Configuração da Ressonância usada pelo bot: a do jogo, ou (experimento) com os multiplicadores de dano das
+     * habilidades trocados por {@code -Dbot.res.rupture=2.5 -Dbot.res.collapse=2.2}.
+     */
+    static dungeonzero.combat.ResonanceConfig resonanceConfig() {
+        dungeonzero.combat.ResonanceConfig d = dungeonzero.combat.ResonanceConfig.DEFAULT;
+        String r = System.getProperty("bot.res.rupture");
+        String c = System.getProperty("bot.res.collapse");
+        if (r == null && c == null) {
+            return d;
+        }
+        return d.withAbilityDamage(r == null ? d.ruptureDamageMultiplier() : Double.parseDouble(r),
+                c == null ? d.collapseDamageMultiplier() : Double.parseDouble(c));
+    }
+
     static final WeaponCategory FORCED_CATEGORY = System.getProperty("bot.category") == null ? null
             : WeaponCategory.valueOf(System.getProperty("bot.category"));
 

@@ -39,12 +39,16 @@ public record ResonanceConfig(
         double collapseDamageMultiplier,
         double collapseKnockback) {
 
-    /** Valores iniciais do documento de expansão. */
+    /**
+     * Valores do jogo. 1.4.2: dano da Ruptura 1,5 → 3,0 e do Colapso 1,3 → 2,6 × ataque — medido com o bot, as
+     * habilidades eram 3,4–5,1% do dano total (uma habilidade valia um golpe comum, embora pedisse duas frequências
+     * diferentes) e jogar buscando ressonâncias não dava vantagem nenhuma. Ver {@code docs/BALANCEAMENTO.md}, 1.4.2.
+     */
     public static final ResonanceConfig DEFAULT = new ResonanceConfig(
             3, 2.0, 0.15, 2, 5.0, 8.0, 10.0,
-            1.5, 120, 28,
+            3.0, 120, 28,
             64, 4.0, 0.45,
-            96, 1.3, 40);
+            96, 2.6, 40);
 
     public ResonanceConfig {
         if (redHitsRequired < 1 || grayBlocksRequired < 1) {
@@ -57,6 +61,13 @@ public record ResonanceConfig(
         if (veilSlow < 0 || veilSlow >= 1) {
             throw new IllegalArgumentException("Lentidão deve estar em [0, 1)");
         }
+    }
+
+    /** Cópia com outros multiplicadores de dano da Ruptura Carmesim e do Colapso Titânico (1.4.2). */
+    public ResonanceConfig withAbilityDamage(double rupture, double collapse) {
+        return new ResonanceConfig(redHitsRequired, redMaxInterval, perfectDodgeWindow, grayBlocksRequired, grayWindow,
+                frequencyDuration, abilityDuration, rupture, ruptureRange, ruptureWidth,
+                veilRadius, veilDuration, veilSlow, collapseRadius, collapse, collapseKnockback);
     }
 
     /** Cópia com outra janela de esquiva perfeita. */

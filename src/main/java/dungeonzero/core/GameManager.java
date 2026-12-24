@@ -282,7 +282,8 @@ public class GameManager implements GameView {
         events.attach(ai);
         events.attach(sound);
         ai.setNoticeSink((notice, subtitle) -> events.showAINotice(notice.getText(), subtitle,
-                notice == AINotices.Notice.KEEPER));
+                notice == AINotices.Notice.KEEPER, notice == AINotices.Notice.KEEPER
+                        || notice == AINotices.Notice.BOSS || notice == AINotices.Notice.MECHANIC));
         ai.setPhaseListener((keeper, phase) -> {
             events.onKeeperPhase(keeper, phase);
             musicPhasePending = true; // a música marca a troca de fase
@@ -837,9 +838,19 @@ public class GameManager implements GameView {
     /** Registra uma conquista do Legado do Zero (só a primeira vez vale; anuncia o que muda nas próximas). */
     private void grantLegacy(dungeonzero.systems.LegacyProgression.Unlock u) {
         if (legacy.unlock(u)) {
-            messages.showBanner("LEGADO DO ZERO: " + u.getTitle().toUpperCase(),
-                    u.getItemName() + " aparece nas próximas expedições", MessageSystem.Tone.AI, 4.0);
+            String title = "LEGADO DO ZERO: " + u.getTitle().toUpperCase();
+            String sub = u.getItemName() + " aparece nas próximas expedições";
+            if (inCombat()) {
+                messages.showToast(4.0, title, sub, MessageSystem.Tone.AI); // 1.4.2: nada grande no meio da luta
+            } else {
+                messages.showBanner(title, sub, MessageSystem.Tone.AI, 4.0);
+            }
         }
+    }
+
+    /** Sala hostil ainda com inimigos vivos (1.4.2: avisos grandes esperam ou viram aviso curto). */
+    boolean inCombat() {
+        return currentRoom != null && currentRoom.getType().isHostile() && !currentRoom.isCleared();
     }
 
     public dungeonzero.systems.LegacyProgression getLegacy() {
@@ -1936,6 +1947,7 @@ public class GameManager implements GameView {
         if (!room.getType().isHostile() || room.isCleared()) {
             return;
         }
+        messages.dismissBanner(); // 1.4.2: nenhuma faixa central durante o combate
         List<String> eventNotes = firstVisit && room.getType() == RoomType.COMBAT
                 ? decisions.onCombatRoomEntered(room, statistics) : List.of();
         roomDamageMark = player.getDamageTaken();
@@ -1944,11 +1956,11 @@ public class GameManager implements GameView {
         } else if (firstVisit && room.getType() == RoomType.BOSS) {
             events.onBossIntro(room.getEnemies().isEmpty() ? null : room.getEnemies().get(0), getFloorNumber());
         } else if (firstVisit) {
-            messages.show("As portas se fecham! Derrote os inimigos.");
+            messages.show("As portas se fecham.");
             tutorial.trigger(TutorialSystem.Tip.DODGE, getFloorNumber());
         }
         if (!eventNotes.isEmpty()) {
-            messages.show("As portas se fecham! " + String.join(" · ", eventNotes), 4.0);
+            messages.show("As portas se fecham · " + String.join(" · ", eventNotes), 4.0);
         }
     }
 
@@ -2043,6 +2055,7 @@ public class GameManager implements GameView {
         Player placed = Player.atTile(spawn.x, spawn.y);
         player.setPosition(placed.getX(), placed.getY());
         enterRoom(floor.getStartRoom());
+        tutorial.floorChanged(floor.getNumber()); // 1.4.2: dica do 1º andar não atravessa a escada
         startTransition(FLOOR_TRANSITION_SECONDS);
         announceFloor();
         saveNow(false);
