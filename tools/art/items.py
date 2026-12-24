@@ -234,6 +234,12 @@ POTIONS = {
     'elixir_resonance': (FLASK_ELIXIR, 0xA65CFF, 'G'),
     'elixir_abyss': (FLASK_ELIXIR, 0x6A34A0, 'x'),
     'potion_purity': (FLASK_ROUND, 0xBFF4FF, 'b'),
+    # 1.3: poções novas do Luke
+    'potion_resistance': (FLASK_ROUND, 0xC9A25A, 'T'),
+    'potion_impulse': (FLASK_TALL, 0x6CE3E8, 'z'),
+    'potion_stability': (FLASK_ROUND, 0x8C9CC8, 'a'),
+    'potion_posture': (FLASK_TALL, 0xD8B040, 'B'),
+    'potion_conduction': (FLASK_ELIXIR, 0x4CC8A8, 'o'),
 }
 
 

@@ -29,5 +29,7 @@ public enum GameAction {
     /** H: HUD compacta (recolhe minimapa e efeitos temporários). */
     TOGGLE_HUD,
     /** N: nova expedição (tela de derrota). */
-    NEW_RUN
+    NEW_RUN,
+    /** F: habilidade da arma equipada (1.3). */
+    WEAPON_SKILL
 }

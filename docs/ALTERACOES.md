@@ -1,3 +1,107 @@
+# Relatório de alterações — 1.2.0 → 1.3.0 "Domínio das Ressonâncias"
+
+Resumo por marco. Testes em `docs/TESTES.md`; números do bot em `docs/BALANCEAMENTO.md`; desempenho em
+`docs/DESEMPENHO.md`; relatório de aceite em `docs/RELATORIO-1.3.0.md`. Sem história nova e sem andares além do 30.
+
+## Marco 1 — Checkpoints em todos os andares
+
+- **Todo andar é checkpoint** (`CheckpointManager`): ao entrar num andar, o estado é gravado (gravação assíncrona
+  com `SaveWriter` próprio, soma SHA-256 e reserva, como na 1.2). Derrota marca o checkpoint como "retentar" e
+  grava na hora.
+- **Tela de derrota nova** (`GameOverScreen`): andar e bioma, quem derrotou, região, derrotas neste andar e na
+  expedição, ouro; opções **Retentar andar**, **Estatísticas da tentativa**, **Menu principal** e **Nova campanha**
+  (com confirmação). Sem checkpoint (Clássica), a ordem vira Nova campanha / Estatísticas / Menu.
+- Retentar restaura o andar do zero (inimigos, chefe, arena, mercadores), sem contar a derrota duas vezes.
+- **Salvamento automático** também ao entrar em sala, pegar equipamento, comprar/vender e vencer chefe
+  (`requestAutosave`; captura medida < 40 ms no teste).
+- **Migração:** salvos da 1.2 sem checkpoint (ou com checkpoint mais antigo que o andar salvo) ganham um checkpoint
+  do andar atual, marcado como migrado, com aviso. Nada é apagado.
+- Causa da derrota registrada (`Player.killedBy`, nome do inimigo ou do perigo; chefe nomeado na arena).
+
+## Marco 2 — Arsenal
+
+- **5 categorias novas:** rapier, alabarda, mangual, manoplas e besta (14 no total), cada uma com forma de golpe,
+  velocidade, alcance, postura, perfuração, recuo e bloqueio próprios.
+- **20 armas novas** (Criptas, Cavernas e Fundição; Martelo de Varkos lendário no 26+), com ícones próprios
+  gerados por `tools/art/arsenal_items.py` (nenhum PNG antigo alterado).
+- **Combos** (`ComboSystem`): sequência de golpes por categoria, janela de 0,45 s; o último golpe é finalizador.
+- **Habilidade da arma [F]** (`WeaponAbility`, `WeaponAbilitySystem`): 14 habilidades (investida, giro, estocada
+  longa, aparar, disparo carregado...), com recarga, golpes temporizados e janelas de aparar/contra-ataque.
+- **Besta:** pente de virotes (5 com o Tambor), recarga automática visível, queda de dano acima de 170 px,
+  virotes perfurantes.
+- 17 efeitos novos de arma (`WeaponEffect` + `WeaponEffectRules`).
+
+## Marco 3 — Profundidade das ressonâncias
+
+- **Forma por arma** (`ResonanceForm`): 16 manifestações das combinações conforme a categoria (ex.: Ruptura vira
+  estocada longa na lança e investida dupla nas adagas; Colapso vira giro no mangual).
+- **Bloqueio perfeito** (janela de 0,20 s): sem dano, cinza estável na hora, abre **contra-ataque** (×1,5 dano e
+  postura por 1,2 s), como a esquiva perfeita, a interrupção e o erro de inimigo pesado.
+- **Cadência** (`CadenceSystem`): ações variadas enchem a barra; repetir rende pouco; cheia, dá um pulso de
+  ressonância (recarga 12 s). Barra fina no HUD.
+- **Interações com o cenário** (`EnvironmentalResonance`): selos das Criptas, cristais das Cavernas (refração,
+  estilhaço, congelamento) e máquinas da Fundição (relé, prensa, eco, calor).
+
+## Marco 4 — Builds, mercadores e recuperação
+
+- **Chrys:** 6 técnicas com vantagem e desvantagem (`BuildTuning`): Eco da Cadência, Passo Exato, Guarda Exata,
+  Domínio do Terreno, Quebra-Postura, Sintonia do Cenário.
+- **Sinergias de equipamento** (ligadas ou desligadas, sem pilha): armadura pesada → contra-ataque +20%; média →
+  abertura de 2 s (+15% de dano) depois de quebrar postura; leve + arma rápida → esquiva perfeita mais fácil;
+  acessório de ressonância → pulso da Cadência mais frequente; arma aprimorada ≥3/≥5 → habilidade −15%/−25%.
+- **Chloe:** fundir equipamento em **crédito da forja** (60% do valor, teto 600), encomenda da build (sempre uma
+  arma da categoria em uso, sem lendária antes do 14).
+- **Garantia de recompensa** (`RewardGuarantee`): depois de 2 armas inúteis seguidas, a seguinte vira arma da
+  categoria em uso (sem subir a raridade).
+- **Luke:** poções de resistência, impulso, estabilidade, postura e condução (esta só na Fundição).
+- Martelo do Núcleo ganhou traço lendário (pulso de cristal a cada 3 acertos).
+
+## Marco 5 — IA e chefes
+
+- **Leitura da arma** (`WeaponStyle`, `WeaponAdaptation`): o inimigo só reconhece o estilo depois de ver 2 golpes
+  com a mesma arma, entregues depois do tempo de reação. Pesada → recua e pune a recuperação; rápida → guarda e
+  reposiciona; alcance → entra por dentro e flanqueia; besta → aproxima e ataca durante a recarga **vista** (só
+  depois do tempo de reação). Passa pelo limite de adaptação do andar.
+- Jogador defensivo: quebra de guarda limitada a uma a cada 4 s por inimigo.
+- **Memória da masmorra:** a Fundição também ajusta encontros pela arma preferida (limitado e anunciado), quando o
+  estilo de jogo não decide.
+- **Dungeon Keeper redesenhado:** defesa direcional (frente ×0,2, lados/costas ×0,6), **3 placas** arrancadas por
+  quebra de postura (cada uma abre 2,5 s de brecha e afina a frente), **réplica** contra quem golpeia a carapaça
+  sem parar, **sequência** de golpes com tempos diferentes (e golpe retardado na fúria), **estacas de osso** na
+  fúria, investida contra a parede deixa atordoado. Estado salvo no meio da luta.
+- Chefes: execução e dano secundário das armas novas pela metade; os 6 chefes recomeçam do zero ao retentar.
+
+## Marco 6 — Animação, iluminação, interface, som e controle
+
+- **Herói com a arma na mão**, pose por categoria (`HeroPose`, `WeaponSprites`): preparação e golpe com peso
+  próprio (martelo ergue e amassa o corpo, adaga estoca curto, alabarda varre, mangual gira, manoplas alternam as
+  mãos, besta mira e recua), bloqueio, rolamento, recuo ao apanhar, queda na derrota. É animação procedural sobre o
+  ícone da arma; **não é arte desenhada quadro a quadro**.
+- Inimigos: o ciclo de passos acompanha a velocidade real (sem patinar); Prensador e Arpoador usam o clipe
+  especial que não era tocado.
+- **Iluminação:** opção de brilho (padrão 60 ≈ 35% menos escuridão que a 1.2), luz do herói maior, brilho fraco nos
+  inimigos das Criptas e da Fundição.
+- **Opções:** volume geral, brilho, partículas (baixas/médias/altas), tamanho da janela (960×640 a 1920×1080),
+  **troca de teclas** (com troca automática de conflito; setas, ENTER, ESC e F3/F4/F11 fixos), zona morta do
+  controle.
+- **Controle:** camada completa (zona morta radial, histerese, mapeamento de botões, navegação de menus), testada com
+  um controle virtual. **A leitura de um controle físico não está incluída**: precisaria de uma biblioteca nativa
+  que não pôde ser baixada nem testada aqui.
+- **Inventário:** comparação de armas (dano, golpes/s, alcance, postura, perfuração, habilidade) com cores.
+- **HUD:** painel da habilidade [F] com recarga/virotes, barra da Cadência, losango de checkpoint no painel do
+  andar; "Jogo salvo" não sobrepõe mais o painel da habilidade.
+- **Sons de combate** (sintetizados, originais): lâmina, estocada, arma pesada, corrente, soco, besta, acerto em
+  carne e em metal, bloqueio, bloqueio perfeito, esquiva perfeita. Tocados numa única thread de áudio, com limite de
+  repetição e de vozes.
+
+## Marco 7 — Validação
+
+- BalanceBot atualizado (habilidade [F], besta, bloqueio perfeito nos perfis defensivo e de ressonâncias, fusão
+  na Chloe, checkpoints por andar, novas métricas e experimento por categoria de arma). Resultados em
+  `docs/BALANCEAMENTO.md`.
+
+---
+
 # Relatório de alterações — 1.1.0 → 1.2.0 "A Fundição das Frequências"
 
 Resumo por marco. Testes em `docs/TESTES.md`; números do bot em `docs/BALANCEAMENTO.md`; música em

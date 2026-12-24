@@ -1,3 +1,38 @@
+# Relatório de testes — Dungeon Zero 1.3.0 "Domínio das Ressonâncias"
+
+Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`). Maven Central
+bloqueado aqui: os testes rodam num executor compatível com JUnit 5 (mesmo código de teste); o `mvn verify` roda no
+workflow do GitHub Actions (Windows). **Nada foi executado no Windows nem numa tela real neste ambiente.**
+
+**Resultado: 647 testes automatizados, 647 aprovados, 0 falhas** (os 561 da 1.2.0 continuam lá).
+Verificação de dependências entre pacotes (`cycles.py`): nenhum ciclo.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Checkpoints por andar | CP01–CP19 | `CheckpointTest` | checkpoint em todos os 30 andares; retentar em cada andar; tela de derrota (opções, ordem sem checkpoint, confirmação da nova campanha); persistência depois de reabrir; menu mantém o progresso; migração de salvos sem checkpoint; captura do autosave < 40 ms; registros; **os 6 chefes recomeçam do zero** (vida, fase, invocações, perigos, projéteis, placas do Keeper) |
+| Arsenal | AR01–AR15 | `ArsenalTest` | 14 categorias com combo próprio; habilidade [F] por categoria; besta (pente, recarga, queda de dano, perfuração, **mira assistida** que não acerta quem está atrás); efeitos novos (giro do mangual, onda de prensa, alfinete, etc.) |
+| Ressonância | RD01–RD12 | `ResonanceDepthTest` | formas por arma; bloqueio perfeito (sem dano, cinza estável); contra-ataque ×1,5; Cadência (repetição rende pouco, pulso com recarga); selos, cristais e máquinas |
+| Builds | BD01–BD12 | `BuildTest` | fundição em crédito (60%, teto); garantia de recompensa (achou e corrigiu um erro de raridade); encomenda da Chloe por categoria e andar; 5 poções novas e o estoque do Luke; 6 técnicas da Chrys com vantagem e desvantagem medidas no combate; sinergias; abertura da armadura média; traço do Martelo do Núcleo |
+| Salvamento | SV22–SV23 | `RunSaveTest` | crédito da forja, garantia e técnica voltam ao reabrir; Keeper no meio da luta (vida, fase, placas) |
+| Leitura da arma pela IA | WA01–WA09 | `WeaponAdaptationTest` | estilo por categoria; reconhecimento só depois de 2 golpes e do tempo de reação; respostas por estilo; limite de adaptação do andar; quebra de guarda limitada contra jogador defensivo; recarga da besta vista com atraso; memória da masmorra pela arma; seis inimigos se espalham sem se amontoar |
+| Keeper | K03–K09 | `KeeperDesignTest` | defesa direcional; 3 placas; réplica contra insistência (e não contra golpes espaçados ou pelas costas); réplica anunciada ≥ 0,3 s; sequência com tempos diferentes; estacas de osso só na fúria; investida contra a parede |
+| Opções e controle | ST01–ST10 | `SettingsTest` | 15 linhas cabem e o mouse acerta; volume geral, brilho, partículas, janela e zona morta gravam; brilho (25 = 1.2); partículas; troca de teclas vale na hora e é relida; conflito troca de lugar, teclas reservadas recusadas, restaurar padrão; ESC cancela; zona morta radial; mapeamento do controle; **controle virtual no jogo** (anda, ataca, pausa) |
+| Pose do herói | HP01–HP05 | `HeroPoseTest` | 14 trajetórias diferentes; peso (martelo × adaga); estocadas e giro; esquiva/derrota/recuo; todas as armas com cabo e ponta detectados |
+| Sons de combate | CS01–CS03 | `CombatSoundTest` | 11 sons curtos, sem saturação, distintos; um som por material para cada categoria; silêncio sem saída de áudio |
+| Passo dos inimigos | GA01–GA02 | `GaitTest` | ciclo de passos acompanha a velocidade; limites |
+
+Ajustes intencionais em testes antigos (cada um muda porque o comportamento esperado mudou, sem esconder falha):
+`CheckpointTest` (reescrito para checkpoint em todo andar), `MenuTest` M06/M12/M15 (opções novas e tela de
+derrota), `RunSaveTest` SV02, `PostureTest` e `MemoryTest` (o combo tem recuperação: o teste espera a janela),
+`EconomyTest` L03 (armas novas com andar mínimo; mais uma verificação de vazamento), `RefinementTest` RF04 (a
+carapaça agora é direcional: o golpe de teste vem da frente, e as costas ganharam verificação própria),
+`SoundSystemTest` (sons de combate são curtos de propósito; duração verificada no `CombatSoundTest`).
+
+**Não testado aqui:** janela real, Windows, controle físico, som saindo de um alto-falante, aparência das animações
+em movimento.
+
+---
+
 # Relatório de testes — Dungeon Zero 1.2.0 "A Fundição das Frequências"
 
 Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`). Maven Central

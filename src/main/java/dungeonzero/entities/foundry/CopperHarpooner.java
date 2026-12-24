@@ -46,6 +46,7 @@ public class CopperHarpooner extends GoblinArcher {
         if (hit) {
             hits++;
             reelTimer = REEL_SECONDS;
+            playSpecialAnimation(); // recolhe a corrente
         } else {
             misses++;
             exposePosture(MISS_EXPOSED);

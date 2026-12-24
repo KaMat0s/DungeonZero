@@ -35,9 +35,12 @@ class MemoryTest {
     private static void aggressiveCombat(Arena arena, double seconds) {
         AITestSupport.face(arena.player, 1, 0);
         int frames = (int) (seconds * 60);
+        int next = 0;
         for (int i = 0; i < frames; i++) {
-            if (i % 30 == 0) {
-                arena.player.beginAttack();
+            // um golpe a cada meio segundo; se a recuperação do fim da sequência (1.3) ainda corre, tenta no quadro
+            // seguinte
+            if (i >= next && arena.player.beginAttack()) {
+                next = i + 30;
             }
             arena.step();
         }

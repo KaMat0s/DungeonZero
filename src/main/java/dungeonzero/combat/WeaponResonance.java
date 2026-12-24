@@ -20,9 +20,9 @@ public final class WeaponResonance {
     /** Frequência favorecida pela categoria (null = equilíbrio). */
     public static ResonanceType affinity(WeaponCategory category) {
         return switch (category) {
-            case DAGGER, DUAL_BLADES, SABER -> ResonanceType.BLUE;
-            case AXE, SCYTHE, GREATSWORD -> ResonanceType.RED;
-            case HAMMER, SPEAR -> ResonanceType.GRAY;
+            case DAGGER, DUAL_BLADES, SABER, RAPIER, CROSSBOW -> ResonanceType.BLUE;
+            case AXE, SCYTHE, GREATSWORD, GAUNTLETS -> ResonanceType.RED;
+            case HAMMER, SPEAR, HALBERD, FLAIL -> ResonanceType.GRAY;
             case SWORD -> null;
         };
     }

@@ -59,6 +59,12 @@ public class HUD {
             drawPotionPanel(g, view.getPlayer());
             g.setComposite(old);
         }
+        if (view.getPlayer().getWeapon() != null && !HudFrame.hidesTelegraph(MARGIN,
+                HudFrame.height() - MARGIN - 58, LEFT_PANEL_WIDTH, 28)) {
+            Composite old = HudFrame.fade(g, MARGIN, HudFrame.height() - MARGIN - 58, LEFT_PANEL_WIDTH, 28);
+            drawAbilityPanel(g, view.getPlayer());
+            g.setComposite(old);
+        }
         int buffs = view.getPlayer().getBuffs().getActive().size();
         if (!HudFrame.isCompact() && !HudFrame.hidesTelegraph(MARGIN, MARGIN + PANEL_HEIGHT + 4, BUFF_PANEL_WIDTH,
                 buffs * 34)) {
@@ -72,6 +78,13 @@ public class HUD {
         if (!HudFrame.hidesTelegraph(rightX, MARGIN - 2, RIGHT_PANEL_WIDTH, PANEL_HEIGHT)) {
             Composite old = HudFrame.fade(g, rightX, MARGIN - 2, RIGHT_PANEL_WIDTH, rightH);
             drawFloorPanel(g, view.getFloor(), view.getPlayTimeSeconds(), view.getPlayer().getGold());
+            if (view.hasFloorCheckpoint()) {
+                // checkpoint do andar: losango dourado ao lado do tempo (contextual, sem texto fixo)
+                int cx = HudFrame.width() - MARGIN - 70;
+                int cy = MARGIN + 11;
+                g.setColor(Palette.UI_TEXT_GOLD);
+                g.fillPolygon(new int[]{cx, cx + 5, cx, cx - 5}, new int[]{cy - 6, cy, cy + 6, cy}, 4);
+            }
             if (map && !HudFrame.hidesTelegraph(HudFrame.width() - MARGIN - Minimap.WIDTH, MARGIN + PANEL_HEIGHT + 4,
                     Minimap.WIDTH, Minimap.HEIGHT)) {
                 minimap.render(g, view.getFloor(), view.getCurrentRoom(), HudFrame.width() - MARGIN - Minimap.WIDTH,
@@ -215,7 +228,8 @@ public class HUD {
             }
         } else if (boss instanceof DungeonKeeper k) {
             title += k.getPhase() == 1 ? " — O Guardião" : " — A Fúria do Guardião";
-            title += k.isOpen() ? "  ·  BRECHA!" : "  ·  carapaça";
+            int plates = DungeonKeeper.PLATES - k.getPlatesLost();
+            title += k.isOpen() ? "  ·  BRECHA!" : "  ·  carapaça " + plates + "/" + DungeonKeeper.PLATES;
         }
         shadowText(g, title, x, y - 4, Palette.UI_TEXT_GOLD);
         g.setColor(Palette.ENEMY_HP_BACK);
@@ -253,6 +267,34 @@ public class HUD {
     }
 
     /** Indicador de poções (quantidade e tecla de uso rápido) e atalho do inventário. */
+    /** Habilidade da arma (F) com a recarga e, na besta, os virotes da carga (1.3). */
+    private void drawAbilityPanel(Graphics2D g, Player player) {
+        int x = MARGIN;
+        int y = HudFrame.height() - MARGIN - 58;
+        int w = LEFT_PANEL_WIDTH;
+        int h = 26;
+        drawPanel(g, x, y, w, h);
+        dungeonzero.items.WeaponAbility ability = dungeonzero.items.WeaponAbility.of(player.getWeaponCategory());
+        double cd = player.getAbilityCooldown();
+        g.setFont(FONT_SMALL);
+        boolean ready = cd <= 0 && !player.isUsingAbility();
+        shadowText(g, "[F] " + ability.getDisplayName(), x + 8, y + 17, ready ? Palette.UI_TEXT_GOLD
+                : Palette.UI_TEXT_MUTED);
+        FontMetrics fm = g.getFontMetrics();
+        String right;
+        if (player.getWeaponCategory().isRanged()) {
+            right = player.isReloading() ? "recarregando" : "virotes " + player.getBolts() + "/" + player.getMagazine();
+        } else {
+            right = ready ? "pronta" : String.format(java.util.Locale.ROOT, "%.1f s", Math.max(0, cd));
+        }
+        shadowText(g, right, x + w - 10 - fm.stringWidth(right), y + 17, Palette.UI_TEXT_MUTED);
+        if (!ready && ability.getCooldown() > 0) {
+            double frac = 1 - Math.min(1, cd / ability.getCooldown());
+            g.setColor(new Color(214, 162, 58, 160));
+            g.fillRect(x + 6, y + h - 5, (int) Math.round((w - 12) * frac), 2);
+        }
+    }
+
     private void drawPotionPanel(Graphics2D g, Player player) {
         int x = MARGIN;
         int y = HudFrame.height() - MARGIN - 26;
@@ -298,15 +340,22 @@ public class HUD {
     private static final int BUFF_PANEL_WIDTH = 196;
 
     /** Ícone de cada efeito: o frasco da poção correspondente. */
-    private static final java.util.Map<dungeonzero.items.BuffType, String> BUFF_ICONS = java.util.Map.of(
-            dungeonzero.items.BuffType.FURY, dungeonzero.items.ItemCatalog.POTION_FURY,
-            dungeonzero.items.BuffType.FORTITUDE, dungeonzero.items.ItemCatalog.POTION_FORTITUDE,
-            dungeonzero.items.BuffType.AGILITY, dungeonzero.items.ItemCatalog.POTION_AGILITY,
-            dungeonzero.items.BuffType.REFLEX, dungeonzero.items.ItemCatalog.POTION_REFLEX,
-            dungeonzero.items.BuffType.REGENERATION, dungeonzero.items.ItemCatalog.POTION_REGENERATION,
-            dungeonzero.items.BuffType.RESONANCE, dungeonzero.items.ItemCatalog.ELIXIR_RESONANCE,
-            dungeonzero.items.BuffType.ABYSS, dungeonzero.items.ItemCatalog.ELIXIR_ABYSS,
-            dungeonzero.items.BuffType.PURITY, dungeonzero.items.ItemCatalog.POTION_PURITY);
+    private static final java.util.Map<dungeonzero.items.BuffType, String> BUFF_ICONS = java.util.Map.ofEntries(
+            java.util.Map.entry(dungeonzero.items.BuffType.FURY, dungeonzero.items.ItemCatalog.POTION_FURY),
+            java.util.Map.entry(dungeonzero.items.BuffType.FORTITUDE, dungeonzero.items.ItemCatalog.POTION_FORTITUDE),
+            java.util.Map.entry(dungeonzero.items.BuffType.AGILITY, dungeonzero.items.ItemCatalog.POTION_AGILITY),
+            java.util.Map.entry(dungeonzero.items.BuffType.REFLEX, dungeonzero.items.ItemCatalog.POTION_REFLEX),
+            java.util.Map.entry(dungeonzero.items.BuffType.REGENERATION,
+                    dungeonzero.items.ItemCatalog.POTION_REGENERATION),
+            java.util.Map.entry(dungeonzero.items.BuffType.RESONANCE, dungeonzero.items.ItemCatalog.ELIXIR_RESONANCE),
+            java.util.Map.entry(dungeonzero.items.BuffType.ABYSS, dungeonzero.items.ItemCatalog.ELIXIR_ABYSS),
+            java.util.Map.entry(dungeonzero.items.BuffType.PURITY, dungeonzero.items.ItemCatalog.POTION_PURITY),
+            java.util.Map.entry(dungeonzero.items.BuffType.RESISTANCE, dungeonzero.items.ItemCatalog.POTION_RESISTANCE),
+            java.util.Map.entry(dungeonzero.items.BuffType.IMPULSE, dungeonzero.items.ItemCatalog.POTION_IMPULSE),
+            java.util.Map.entry(dungeonzero.items.BuffType.STABILITY, dungeonzero.items.ItemCatalog.POTION_STABILITY),
+            java.util.Map.entry(dungeonzero.items.BuffType.POSTURE, dungeonzero.items.ItemCatalog.POTION_POSTURE),
+            java.util.Map.entry(dungeonzero.items.BuffType.CONDUCTION,
+                    dungeonzero.items.ItemCatalog.POTION_CONDUCTION));
 
     /** "Jogo salvo" discreto acima do painel de poções, sumindo aos poucos depois de cada gravação. */
     /** Prova, risco ou efeito de evento em andamento (Fundição): só aparece quando existe. */
@@ -334,7 +383,7 @@ public class HUD {
         Composite old = g.getComposite();
         g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
         g.setFont(FONT_SMALL);
-        shadowText(g, "\u2713 Jogo salvo", MARGIN + 4, HudFrame.height() - MARGIN - 34, Palette.HEAL_TEXT);
+        shadowText(g, "\u2713 Jogo salvo", MARGIN + 4, HudFrame.height() - MARGIN - 64, Palette.HEAL_TEXT); // acima do painel da habilidade
         g.setComposite(old);
     }
 
@@ -422,7 +471,30 @@ public class HUD {
         return String.format("%02d:%02d", total / 60, total % 60);
     }
 
+    /** Painéis desenhados uma vez por tamanho e reaproveitados (o preenchimento translúcido alocava por quadro). */
+    private static final java.util.Map<Long, java.awt.image.BufferedImage> PANELS = new java.util.HashMap<>();
+
     static void drawPanel(Graphics2D g, int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        long key = ((long) w << 32) | h;
+        java.awt.image.BufferedImage img = PANELS.get(key);
+        if (img == null) {
+            if (PANELS.size() > 256) {
+                PANELS.clear();
+            }
+            img = new java.awt.image.BufferedImage(w + 2, h + 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            Graphics2D pg = img.createGraphics();
+            pg.translate(1, 1);
+            paintPanel(pg, 0, 0, w, h);
+            pg.dispose();
+            PANELS.put(key, img);
+        }
+        g.drawImage(img, x - 1, y - 1, null);
+    }
+
+    private static void paintPanel(Graphics2D g, int x, int y, int w, int h) {
         g.setColor(Palette.UI_PANEL);
         g.fillRect(x, y, w, h);
         g.setColor(Palette.UI_BORDER_DARK);

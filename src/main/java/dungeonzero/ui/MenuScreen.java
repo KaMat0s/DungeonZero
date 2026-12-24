@@ -23,6 +23,7 @@ import java.util.List;
 public class MenuScreen {
 
     private static final Font HEADER = new Font(Font.SERIF, Font.BOLD, 40);
+    private static final Font HEADER_SMALL = new Font(Font.SERIF, Font.BOLD, 32);
     private static final Font ITEM = new Font(Font.MONOSPACED, Font.BOLD, 18);
     private static final Font SMALL = new Font(Font.MONOSPACED, Font.PLAIN, 12);
     private static final Color PAUSE_OVERLAY = new Color(6, 3, 10, 200);
@@ -91,6 +92,10 @@ public class MenuScreen {
                 overlay(g);
                 renderOptions(g, menu);
             }
+            case KEYS -> {
+                overlay(g);
+                renderKeys(g, menu);
+            }
             case CONFIRM_NEW_GAME -> {
                 overlay(g);
                 g.setFont(HEADER);
@@ -104,7 +109,7 @@ public class MenuScreen {
                 g.setFont(HEADER);
                 centered(g, "Escolha o modo da expedição", 214, Palette.UI_TEXT_GOLD);
                 g.setFont(SMALL);
-                centered(g, "Expedição: checkpoints nos andares 1, 6, 11, 16, 21 e 26 — retome depois de uma derrota.",
+                centered(g, "Expedição: checkpoint em todos os andares — retente o andar depois de uma derrota.",
                         246, Palette.UI_TEXT_MUTED);
                 centered(g, "Clássica: morte permanente. As duas salvam ao fechar o jogo; estatísticas separadas.",
                         266, Palette.UI_TEXT_MUTED);
@@ -212,8 +217,8 @@ public class MenuScreen {
     private void renderOptions(Graphics2D g, MenuView menu) {
         Rectangle p = MenuLayout.OPTIONS_PANEL;
         HUD.drawPanel(g, p.x, p.y, p.width, p.height);
-        g.setFont(HEADER);
-        centered(g, "OPÇÕES", p.y + 44, Palette.UI_TEXT_GOLD);
+        g.setFont(HEADER_SMALL);
+        centered(g, "OPÇÕES", p.y + 40, Palette.UI_TEXT_GOLD);
         List<String> items = menu.getItems();
         for (int i = 0; i < items.size(); i++) {
             Rectangle row = MenuLayout.optionRow(i);
@@ -231,14 +236,55 @@ public class MenuScreen {
                 case 4 -> value(g, i, menu.isReduceShake() ? "Reduzido" : "Normal", selected);
                 case 5 -> value(g, i, menu.isFullscreen() ? "Ligada" : "Janela", selected);
                 case 6 -> value(g, i, menu.isReduceFlashes() ? "Reduzidos" : "Normais", selected);
+                case 7 -> volume(g, i, menu.getMasterVolume(), selected);
+                case 8 -> volume(g, i, menu.getBrightness(), selected);
+                case 9 -> value(g, i, menu.getParticlesLabel(), selected);
+                case 10 -> value(g, i, menu.getWindowLabel(), selected);
+                case 11 -> {
+                    g.setFont(SMALL);
+                    HUD.shadowText(g, "ENTER para trocar", MenuLayout.VALUE_LEFT, baseline - 2,
+                            Palette.UI_TEXT_MUTED);
+                }
+                case 12 -> value(g, i, menu.getDeadzoneLabel(), selected);
                 default -> {
                     // "Como jogar" e "Voltar": só o rótulo.
                 }
             }
         }
         g.setFont(SMALL);
-        centered(g, "◄ ► ajustam · ENTER confirma · ESC volta · F11 tela cheia", p.y + p.height - 16,
+        String pad = menu.getGamepadStatus();
+        centered(g, "◄ ► ajustam · ENTER confirma · ESC volta"
+                + (pad.isEmpty() ? " · F11 tela cheia" : " · Controle: " + pad), p.y + p.height - 12,
                 Palette.UI_TEXT_MUTED);
+    }
+
+    /** Tela de teclas (1.3): ação, tecla atual; ENTER espera a nova tecla. */
+    private void renderKeys(Graphics2D g, MenuView menu) {
+        Rectangle p = MenuLayout.OPTIONS_PANEL;
+        HUD.drawPanel(g, p.x, p.y, p.width, p.height);
+        g.setFont(HEADER_SMALL);
+        centered(g, "TECLAS", p.y + 40, Palette.UI_TEXT_GOLD);
+        List<String> items = menu.getItems();
+        List<String> keys = menu.getKeyNames();
+        for (int i = 0; i < items.size(); i++) {
+            Rectangle row = MenuLayout.optionRow(i);
+            boolean selected = i == menu.getSelected();
+            button(g, row, selected);
+            g.setFont(ITEM);
+            FontMetrics fm = g.getFontMetrics();
+            int baseline = row.y + (row.height + fm.getAscent()) / 2 - 3;
+            HUD.shadowText(g, items.get(i), row.x + 18, baseline, selected ? Palette.UI_TEXT_GOLD : Palette.UI_TEXT);
+            if (i < keys.size()) {
+                String key = keys.get(i);
+                boolean waiting = menu.isCapturingKey() && selected;
+                HUD.shadowText(g, key, MenuLayout.VALUE_RIGHT - fm.stringWidth(key), baseline,
+                        waiting ? Palette.UI_TEXT_GOLD : Palette.HEAL_TEXT);
+            }
+        }
+        g.setFont(SMALL);
+        String feedback = menu.getFeedback();
+        centered(g, feedback.isEmpty() ? "ENTER troca a tecla · ESC cancela/volta · setas, ENTER e ESC são fixos"
+                : feedback, p.y + p.height - 12, feedback.isEmpty() ? Palette.UI_TEXT_MUTED : Palette.UI_TEXT_GOLD);
     }
 
     private void volume(Graphics2D g, int row, int value, boolean selected) {

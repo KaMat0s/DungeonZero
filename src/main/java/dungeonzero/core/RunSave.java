@@ -74,6 +74,7 @@ final class RunSave {
             + "java.util.HashMap;java.util.Map$Entry;java.lang.Integer;java.lang.Number;java.lang.Enum;"
             + "dungeonzero.combat.CombatStatistics;dungeonzero.combat.ResonanceType;"
             + "dungeonzero.combat.ResonanceCombination;dungeonzero.combat.ResonanceModifier;"
+            + "dungeonzero.items.WeaponAbility;dungeonzero.combat.ResonanceForm;"
             + "dungeonzero.shop.TradeStatistics;dungeonzero.shop.MerchantId;maxdepth=12;maxrefs=4000;!*";
 
     private RunSave() {
@@ -113,6 +114,7 @@ final class RunSave {
         Wallet w = player.getWallet();
         p.setProperty("wallet", w.getAvailable() + ";" + w.getCollected() + ";" + w.getSalesIncome() + ";"
                 + w.getSpent());
+        p.setProperty("wallet.forgeCredit", String.valueOf(w.getForgeCredit()));
         Inventory inv = player.getInventory();
         for (int i = 0; i < Inventory.SIZE; i++) {
             ItemStack stack = inv.get(i);
@@ -169,6 +171,7 @@ final class RunSave {
         String[] w = required(p, "wallet").split(";");
         player.getWallet().restore(Integer.parseInt(w[0]), Integer.parseInt(w[1]), Integer.parseInt(w[2]),
                 Integer.parseInt(w[3]));
+        player.getWallet().restoreForgeCredit(Integer.parseInt(p.getProperty("wallet.forgeCredit", "0")));
         player.getBuffs().clear();
         for (BuffType type : BuffType.values()) {
             String v = p.getProperty("buff." + type.name());
@@ -229,6 +232,13 @@ final class RunSave {
                 chests.append(chest.isOpened() ? '1' : '0');
             }
             p.setProperty(key + ".chests", chests.toString());
+            if (!room.getSeals().isEmpty()) {
+                StringBuilder seals = new StringBuilder();
+                for (dungeonzero.dungeon.CryptSeal seal : room.getSeals()) {
+                    seals.append(seal.isUsed() ? '1' : '0');
+                }
+                p.setProperty(key + ".seals", seals.toString());
+            }
             if (room.getFountain() != null) {
                 p.setProperty(key + ".fountain", room.getFountain().isUsed() ? "1" : "0");
             }
@@ -320,6 +330,10 @@ final class RunSave {
             }
             if ("1".equals(p.getProperty(key + ".fountain")) && room.getFountain() != null) {
                 room.getFountain().markUsed();
+            }
+            String seals = p.getProperty(key + ".seals", "");
+            for (int si = 0; si < room.getSeals().size() && si < seals.length(); si++) {
+                room.getSeals().get(si).restoreUsed(seals.charAt(si) == '1');
             }
             if (room.getEvent() != null) {
                 room.getEvent().choose(Integer.parseInt(p.getProperty(key + ".event", "-1")));

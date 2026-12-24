@@ -25,7 +25,18 @@ public enum WeaponCategory {
     HAMMER("Martelo", HitboxShape.FRONT, 44, 0.28, 36, 3, false, 0.18, 28, 3, 0.50),
     SCYTHE("Foice", HitboxShape.ARC, 170, 0.24, 14, Integer.MAX_VALUE, false, 0.08, 12, 1, 0.0),
     DUAL_BLADES("Lâminas duplas", HitboxShape.FRONT, 24, 0.09, 6, 1, true, 0.00, 3, 0, 0.0),
-    GREATSWORD("Espadão", HitboxShape.ARC, 120, 0.26, 22, 4, false, 0.16, 22, 2, 0.20);
+    GREATSWORD("Espadão", HitboxShape.ARC, 120, 0.26, 22, 4, false, 0.16, 22, 2, 0.20),
+    // 1.3: categorias novas
+    /** Estocadas estreitas e precisas: ignoram parte da armadura, um alvo só. */
+    RAPIER("Rapier", HitboxShape.LINE, 10, 0.11, 6, 1, false, 0.00, 6, 1, 0.30),
+    /** Haste longa: varre em arco e, na sequência, estoca à distância. */
+    HALBERD("Alabarda", HitboxShape.ARC, 140, 0.22, 14, 3, false, 0.08, 16, 2, 0.15),
+    /** Bola com corrente: giro quase circular em volta do corpo, recuperação longa. */
+    FLAIL("Mangual", HitboxShape.ARC, 300, 0.30, 18, Integer.MAX_VALUE, false, 0.14, 20, 2, 0.35),
+    /** Socos encouraçados: alcance curto, sequências rápidas e muita postura no fim. */
+    GAUNTLETS("Manoplas", HitboxShape.FRONT, 22, 0.08, 7, 1, true, 0.00, 9, 1, 0.20),
+    /** Disparo à distância com virotes e recarga; o corpo a corpo fica para as outras armas. */
+    CROSSBOW("Besta", HitboxShape.LINE, 12, 0.12, 10, 1, false, 0.10, 8, 1, 0.25);
 
     private final String displayName;
     private final HitboxShape shape;
@@ -117,6 +128,11 @@ public enum WeaponCategory {
             case AXE -> 0.95;
             case GREATSWORD -> 0.93;
             case HAMMER -> 0.92;
+            case RAPIER -> 1.05;
+            case GAUNTLETS -> 1.06;
+            case HALBERD -> 0.95;
+            case FLAIL -> 0.94;
+            case CROSSBOW -> 0.97;
         };
     }
 
@@ -131,7 +147,16 @@ public enum WeaponCategory {
             case SCYTHE -> 0.90;
             case DAGGER -> 0.85;
             case DUAL_BLADES -> 0.80;
+            case RAPIER, HALBERD -> 1.05;
+            case GAUNTLETS -> 0.95;
+            case FLAIL -> 0.85;
+            case CROSSBOW -> 0.80;
         };
+    }
+
+    /** Arma de disparo: o golpe comum é um virote (sistema de projéteis do jogador e recarga). */
+    public boolean isRanged() {
+        return this == CROSSBOW;
     }
 
     /** Descrição curta da área atingida (comparação de armas). */

@@ -134,10 +134,18 @@ public final class BalanceBot {
         int relaysUsed;
         int eventsChosen;
         int trialsWon;
+        /** Andares em que morreu antes de retomar (uma entrada por derrota). */
+        final List<Integer> deathFloors = new ArrayList<>();
+        int weaponAbilities;
+        int perfectBlocks;
+        int perfectDodges;
+        int counters;
+        int cadencePulses;
+        int salvaged;
     }
 
     /** Retomadas máximas por expedição no modo com checkpoints (a simulação desiste depois disso). */
-    static final int MAX_RESUMES = 4;
+    static final int MAX_RESUMES = 6;
 
     private final Profile profile;
     private final double skill;
@@ -244,6 +252,12 @@ public final class BalanceBot {
         try {
             return playFloors(result, lastFloor);
         } finally {
+            result.weaponAbilities = game.getStatistics().getWeaponAbilityUses();
+            result.perfectBlocks = game.getStatistics().getPerfectBlocks();
+            result.perfectDodges = game.getStatistics().getPerfectDodges();
+            result.counters = game.getStatistics().getCounterAttacks();
+            result.cadencePulses = game.getStatistics().getCadencePulses();
+            result.salvaged = salvaged;
             result.relaysUsed = game.getFoundryActivations();
             result.eventsChosen = game.getEventsChosen();
             result.trialsWon = game.getTrialsWon();
@@ -262,6 +276,7 @@ public final class BalanceBot {
                 releaseAll();
                 if (game.resumeFromCheckpoint()) {
                     result.resumes++;
+                    result.deathFloors.add(floor);
                     game.forceState(GameState.PLAYING);
                     while (result.floors.size() >= game.getFloorNumber()) {
                         result.floors.remove(result.floors.size() - 1);
@@ -293,6 +308,9 @@ public final class BalanceBot {
                 game.forceState(GameState.PLAYING);
                 if (profile == Profile.HIGH_RARITY) {
                     equipBestOfRarity(game.getFloorNumber());
+                }
+                if (FORCED_CATEGORY != null) {
+                    equipCategory(game.getFloorNumber());
                 }
             } else {
                 break;
@@ -526,6 +544,7 @@ public final class BalanceBot {
         double mx = 0;
         double my = 0;
         boolean attack = false;
+        boolean ability = false;
         boolean block = false;
         boolean dodge = false;
         boolean inDanger = false;
@@ -610,6 +629,22 @@ public final class BalanceBot {
                 && threat.getWindupKind() == Enemy.StrikeKind.NORMAL && p.getHp() > p.getMaxHp() * 0.6
                 && game.getResonanceState().isActive(dungeonzero.combat.ResonanceType.RED)
                 && !game.getResonanceState().isActive(dungeonzero.combat.ResonanceType.GRAY);
+        boolean perfectBlocker = profile == Profile.RESONANT || profile == Profile.DEFENSIVE;
+        boolean waitingBlock = false;
+        boolean blockable = threat != null && threat.getWindupKind() != Enemy.StrikeKind.SLAM;
+        if (perfectBlocker && blockable && threat.getWindupRemaining() > Player.PERFECT_BLOCK_WINDOW * 0.7
+                && (preferBlock || !p.canDodge())) {
+            // 1.3: espera o golpe chegar para bloquear na janela perfeita (sem dano, cinza estável, contra-ataque);
+            // não começa golpe nenhum enquanto espera (golpeando não dá para bloquear)
+            threat = null;
+            mx = 0;
+            my = 0;
+            waitingBlock = true;
+        } else if (perfectBlocker && blockable && threat.getWindupRemaining() > 0 && react(threat.getStrikeId())
+                && (preferBlock || !p.canDodge())) {
+            block = true;
+            threat = null;
+        }
         if (threat != null && react(threat.getStrikeId())) {
             if (preferBlock) {
                 block = true; // de propósito: o bloqueio gera o cinza e prepara o Colapso Titânico
@@ -643,12 +678,31 @@ public final class BalanceBot {
             }
         }
         // 3) Ataque: aproximar do alvo e golpear no alcance.
-        if (target != null && !dodge && Math.hypot(mx, my) < 0.1) {
+        if (target != null && !dodge && !waitingBlock && Math.hypot(mx, my) < 0.1) {
             double dx = target.getCenterX() - px;
             double dy = target.getCenterY() - py;
             double d = Math.hypot(dx, dy);
-            double reach = Math.max(28, p.getAttackReach() * 0.85);
-            if (d > reach) {
+            boolean ranged = p.getWeaponCategory().isRanged();
+            double reach = ranged ? RANGED_REACH : Math.max(28, p.getAttackReach() * 0.85);
+            boolean los = !ranged || dungeonzero.systems.LineOfSight.isClear(room, px, py, target.getCenterX(),
+                    target.getCenterY());
+            if (ranged && d < RANGED_KITE && los && !p.isReloading() && p.getBolts() > 0) {
+                // besta: perto demais, atira mesmo assim (recua só recarregando)
+                mx = dx * 0.01;
+                my = dy * 0.01;
+                attack = p.canAttack();
+                ability = useAbility(p, d);
+            } else if (ranged && d < RANGED_REACH * 0.75 && (p.isReloading() || p.getBolts() == 0)) {
+                // recarregando: abre distância (de lado quando a parede está atrás)
+                mx = -dx;
+                my = -dy;
+                double bx = px - dx / Math.max(1, d) * 40;
+                double by = py - dy / Math.max(1, d) * 40;
+                if (room.isSolid((int) Math.floor(bx / 32), (int) Math.floor(by / 32))) {
+                    mx = -dy;
+                    my = dx;
+                }
+            } else if (d > reach || !los) {
                 boolean clear = dungeonzero.systems.LineOfSight.isClear(room, px, py, target.getCenterX(),
                         target.getCenterY());
                 if (clear) {
@@ -679,6 +733,7 @@ public final class BalanceBot {
                 mx = dx * 0.01;
                 my = dy * 0.01;
                 attack = p.canAttack() && !holdAbility(room, p, target);
+                ability = !attack && useAbility(p, d);
             }
         }
         if (Math.hypot(patchX, patchY) > 0.1 && !dodge && Math.hypot(mx, my) < 0.1 && !attack) {
@@ -741,6 +796,10 @@ public final class BalanceBot {
         if (attack) {
             tap(KeyEvent.VK_SPACE);
         }
+        if (ability) {
+            tap(KeyEvent.VK_F);
+            weaponAbilities++;
+        }
         if (useRelay) {
             tap(KeyEvent.VK_E);
         }
@@ -750,6 +809,20 @@ public final class BalanceBot {
             potionsUsed++;
         }
         game.update(DT);
+    }
+
+    /** Alcance de tiro da besta e distância em que o bot prefere recuar enquanto recarrega. */
+    static final double RANGED_REACH = 190;
+    static final double RANGED_KITE = 60;
+    private int weaponAbilities;
+
+    /** Habilidade da arma [F]: pronta e com o alvo no alcance dela (a besta usa o disparo carregado de longe). */
+    private boolean useAbility(Player p, double distance) {
+        if (!p.canUseAbility() || p.isAttacking()) {
+            return false;
+        }
+        double reach = p.getWeaponCategory().isRanged() ? RANGED_REACH : Math.max(40, p.getAttackReach() * 1.4);
+        return distance <= reach;
     }
 
     private double abilityHold;
@@ -909,7 +982,14 @@ public final class BalanceBot {
                 continue;
             }
             p.getInventory().takeOne(slot);
-            p.addGold((int) Math.round(eq.getBasePrice() * 0.4));
+            int credit = ForgeSystem.salvageValue(eq);
+            if (profile != Profile.STARTER_RAW && credit > 0
+                    && p.getWallet().getForgeCredit() + credit <= dungeonzero.items.Wallet.MAX_FORGE_CREDIT) {
+                p.getWallet().addForgeCredit(credit); // 1.3: fundir rende 60% em crédito da forja
+                salvaged++;
+            } else {
+                p.addGold((int) Math.round(eq.getBasePrice() * 0.4));
+            }
         }
     }
 
@@ -930,6 +1010,38 @@ public final class BalanceBot {
             default -> atk * 1.2 + def * 1.5 + hp * 0.3;
         };
         return s + e.getRarity().getTier() * 0.5;
+    }
+
+    /**
+     * Experimento por categoria de arma ({@code -Dbot.category=HAMMER}): a cada andar, a melhor arma da categoria
+     * até a raridade da arma que a partida já teria (nunca acima de rara antes do andar 11 nem épica antes do 21),
+     * para comparar categorias com a mesma progressão.
+     */
+    static final WeaponCategory FORCED_CATEGORY = System.getProperty("bot.category") == null ? null
+            : WeaponCategory.valueOf(System.getProperty("bot.category"));
+
+    private void equipCategory(int floor) {
+        Player p = game.getPlayer();
+        Rarity cap = floor <= 5 ? Rarity.UNCOMMON : floor <= 10 ? Rarity.RARE : floor <= 20 ? Rarity.EPIC
+                : Rarity.LEGENDARY;
+        Weapon best = null;
+        for (Rarity r : Rarity.values()) {
+            if (r.ordinal() > cap.ordinal()) {
+                break;
+            }
+            for (String id : ItemCatalog.equipmentIds(r, floor)) {
+                if (ItemCatalog.create(id) instanceof Weapon w && w.getWeaponCategory() == FORCED_CATEGORY
+                        && (best == null || w.getAttackBonus() > best.getAttackBonus())) {
+                    best = w;
+                }
+            }
+        }
+        Weapon current = p.getWeapon();
+        if (best != null && (current == null || current.getWeaponCategory() != FORCED_CATEGORY
+                || !current.getId().equals(best.getId()))) {
+            p.getInventory().forceEquip(best);
+            p.onEquipmentChanged();
+        }
     }
 
     private void equipBestOfRarity(int floor) {
@@ -962,6 +1074,9 @@ public final class BalanceBot {
             buyFromChloe(p, floor);
         }
         int beforeForge = p.getWallet().getSpent();
+        if (profile != Profile.STARTER_RAW) {
+            salvageBackpack(p); // 1.3: equipamento sem uso vira crédito da forja (Chloe)
+        }
         if (profile != Profile.STARTER_RAW && p.getWeapon() != null) {
             while (ForgeSystem.upgrade(p.getWeapon(), floor, p.getWallet()) == ForgeSystem.Result.UPGRADED) {
                 p.onEquipmentChanged();
@@ -984,6 +1099,26 @@ public final class BalanceBot {
             }
         }
     }
+
+    /** Funde na Chloe o equipamento da mochila que não é melhor que o equipado. */
+    private void salvageBackpack(Player p) {
+        for (int slot = 0; slot < 12; slot++) {
+            ItemStack st = p.getInventory().get(slot);
+            if (st == null || !(st.getItem() instanceof Equipment eq)) {
+                continue;
+            }
+            Equipment current = p.getInventory().getEquipped(eq.getSlot());
+            int value = ForgeSystem.salvageValue(eq);
+            if (current != null && score(eq) <= score(current) && value > 0
+                    && p.getWallet().getForgeCredit() + value <= dungeonzero.items.Wallet.MAX_FORGE_CREDIT) {
+                p.getInventory().takeOne(slot);
+                p.getWallet().addForgeCredit(value);
+                salvaged++;
+            }
+        }
+    }
+
+    private int salvaged;
 
     /**
      * Recompensas desfavoráveis: sem achados melhores que comuns, o caminho de recuperação é a loja da Chloe
@@ -1053,10 +1188,11 @@ public final class BalanceBot {
             profiles.addAll(List.of(Profile.values()));
         }
         boolean withCheckpoints = args.length > 4 && args[4].equals("--checkpoints");
+        int firstSeed = args.length > 5 ? Integer.parseInt(args[5]) : 1; // 1.3: dividir as seeds entre processos
         long t0 = System.nanoTime();
         List<RunResult> results = new ArrayList<>();
         for (Profile profile : profiles) {
-            for (int s = 1; s <= seeds; s++) {
+            for (int s = firstSeed; s < firstSeed + seeds; s++) {
                 results.add(new BalanceBot(profile, 1000L + s, profile.skill, withCheckpoints).play(last));
             }
             System.out.printf(Locale.ROOT, "%s: %d partidas (%.0f s acumulados)%n", profile.label, seeds,
@@ -1128,6 +1264,20 @@ public final class BalanceBot {
                 current.eventsChosen = Integer.parseInt(c.get(28));
                 current.trialsWon = Integer.parseInt(c.get(29));
             }
+            if (c.size() > 37) {
+                current.weaponAbilities = Integer.parseInt(c.get(30));
+                current.perfectBlocks = Integer.parseInt(c.get(31));
+                current.perfectDodges = Integer.parseInt(c.get(32));
+                current.counters = Integer.parseInt(c.get(33));
+                current.cadencePulses = Integer.parseInt(c.get(34));
+                current.salvaged = Integer.parseInt(c.get(35));
+                current.deathFloors.clear();
+                for (String d : c.get(36).split(";")) {
+                    if (!d.isBlank()) {
+                        current.deathFloors.add(Integer.parseInt(d));
+                    }
+                }
+            }
             current.floors.add(f);
             if (f.died || f.timeout) {
                 current.deathFloor = f.floor;
@@ -1139,16 +1289,20 @@ public final class BalanceBot {
     static String csv(List<RunResult> results) {
         StringBuilder sb = new StringBuilder("profile,seed,victory,floor,died,timeout,death_room,level,attack,defense,"
                 + "max_hp,weapon,category,combat_s,rooms,kills,damage,potions,boss_s,boss_damage,posture_breaks,"
-                + "abilities,gold_in,gold_spent,forge_spent,mode,resumes,relays,events,trials\n");
+                + "abilities,gold_in,gold_spent,forge_spent,mode,resumes,relays,events,trials,weapon_abilities,"
+                + "perfect_blocks,perfect_dodges,counters,cadence_pulses,salvaged,death_floors,forced_category\n");
         for (RunResult r : results) {
             for (FloorStats f : r.floors) {
-                sb.append(String.format(Locale.ROOT, "%s,%d,%b,%d,%b,%b,\"%s\",%d,%d,%d,%d,\"%s\",%s,%.1f,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d%n",
+                sb.append(String.format(Locale.ROOT, "%s,%d,%b,%d,%b,%b,\"%s\",%d,%d,%d,%d,\"%s\",%s,%.1f,%d,%d,%d,%d,%.1f,%d,%d,%d,%d,%d,%d,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n",
                         r.profile.name(), r.seed, r.victory, f.floor, f.died, f.timeout, f.deathRoom.replace('"', '\''),
                         f.level, f.attack, f.defense, f.maxHp, f.weapon, f.weaponCategory, f.combatSeconds, f.rooms,
                         f.enemiesKilled, f.damageTaken, f.potionsUsed, f.bossSeconds, f.bossDamage, f.postureBreaks,
                         f.abilities, f.goldCollected, f.goldSpent, f.forgeSpent,
                         r.checkpoints ? "checkpoints" : "classica", r.resumes, r.relaysUsed, r.eventsChosen,
-                        r.trialsWon));
+                        r.trialsWon, r.weaponAbilities, r.perfectBlocks, r.perfectDodges, r.counters,
+                        r.cadencePulses, r.salvaged,
+                        r.deathFloors.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(";")),
+                        FORCED_CATEGORY == null ? "-" : FORCED_CATEGORY.name()));
             }
         }
         return sb.toString();

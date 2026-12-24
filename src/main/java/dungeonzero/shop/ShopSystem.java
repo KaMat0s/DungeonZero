@@ -39,10 +39,23 @@ public final class ShopSystem {
         statistics = new TradeStatistics();
     }
 
-    /** Estoque do mercador no andar (gerado na primeira consulta e mantido depois). */
+    /** Categoria da arma em uso, para a encomenda da Chloe (1.3); null = sem arma. */
+    private java.util.function.Supplier<dungeonzero.items.WeaponCategory> preferred = () -> null;
+
+    public void setPreferredCategory(java.util.function.Supplier<dungeonzero.items.WeaponCategory> supplier) {
+        this.preferred = supplier == null ? () -> null : supplier;
+    }
+
+    /**
+     * Estoque do mercador no andar (gerado na primeira consulta e mantido depois). A Chloe sempre tem ao menos uma
+     * arma da categoria em uso (1.3): se o sorteio não trouxe, ela encomenda a melhor liberada no andar.
+     */
     public ShopInventory stockFor(MerchantId merchant, int floor) {
         return stocks.computeIfAbsent(merchant, m -> new HashMap<>())
-                .computeIfAbsent(floor, f -> StockGenerator.generate(seed, merchant, f));
+                .computeIfAbsent(floor, f -> {
+                    ShopInventory inv = StockGenerator.generate(seed, merchant, f);
+                    return merchant == MerchantId.CHLOE ? StockGenerator.withBuildOrder(inv, preferred.get(), f) : inv;
+                });
     }
 
     /** Estoque do mercador no andar se já foi gerado (sem gerar), ou null. */

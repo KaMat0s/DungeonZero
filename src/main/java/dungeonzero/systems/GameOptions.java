@@ -25,6 +25,89 @@ public final class GameOptions {
     /** Tela cheia sem bordas (padrão); desligada = janela de 960×640. */
     private boolean fullscreen = true;
 
+    // ---------- 1.3 ----------
+    public static final int DEFAULT_MASTER = 100;
+    /** Brilho de 0 a 100 (passo 10); 60 = mais claro que a 1.2 (que equivale a ~25). */
+    public static final int DEFAULT_BRIGHTNESS = 60;
+    /** Partículas: 0 baixo, 1 médio, 2 alto (padrão: tudo). */
+    public static final String[] PARTICLE_LEVELS = {"Baixas", "Médias", "Altas"};
+    public static final double[] PARTICLE_DENSITY = {0.35, 0.65, 1.0};
+    /** Tamanhos da janela (modo janela). */
+    public static final int[][] WINDOW_SIZES = {{960, 640}, {1280, 720}, {1600, 900}, {1920, 1080}};
+    /** Zona morta do controle (fração do curso do analógico). */
+    public static final double[] DEADZONES = {0.10, 0.15, 0.20, 0.25, 0.30, 0.35};
+    public static final int DEFAULT_DEADZONE = 2;
+
+    private int masterVolume = DEFAULT_MASTER;
+    private int brightness = DEFAULT_BRIGHTNESS;
+    private int particles = 2;
+    private int windowSize;
+    private int deadzone = DEFAULT_DEADZONE;
+    /** Teclas trocadas pelo jogador (ação → código da tecla); o resto usa o padrão. */
+    private final java.util.EnumMap<GameAction, Integer> keyOverrides = new java.util.EnumMap<>(GameAction.class);
+
+    public int getMasterVolume() {
+        return masterVolume;
+    }
+
+    public void setMasterVolume(int value) {
+        masterVolume = clamp(value);
+    }
+
+    /** Volume efetivo (0–100) depois do volume geral. */
+    public int effectiveMusic() {
+        return Math.round(musicVolume * masterVolume / 100f);
+    }
+
+    public int effectiveEffects() {
+        return Math.round(effectsVolume * masterVolume / 100f);
+    }
+
+    public int getBrightness() {
+        return brightness;
+    }
+
+    public void setBrightness(int value) {
+        brightness = clamp(value);
+    }
+
+    public int getParticles() {
+        return particles;
+    }
+
+    public void setParticles(int level) {
+        particles = Math.max(0, Math.min(PARTICLE_LEVELS.length - 1, level));
+    }
+
+    public int getWindowSize() {
+        return windowSize;
+    }
+
+    public void setWindowSize(int index) {
+        windowSize = Math.max(0, Math.min(WINDOW_SIZES.length - 1, index));
+    }
+
+    public int getDeadzone() {
+        return deadzone;
+    }
+
+    public void setDeadzone(int index) {
+        deadzone = Math.max(0, Math.min(DEADZONES.length - 1, index));
+    }
+
+    public double deadzoneValue() {
+        return DEADZONES[deadzone];
+    }
+
+    public java.util.Map<GameAction, Integer> getKeyOverrides() {
+        return java.util.Collections.unmodifiableMap(keyOverrides);
+    }
+
+    public void setKeyOverrides(java.util.Map<GameAction, Integer> overrides) {
+        keyOverrides.clear();
+        keyOverrides.putAll(overrides);
+    }
+
     public int getMusicVolume() {
         return musicVolume;
     }
@@ -116,6 +199,12 @@ public final class GameOptions {
         reduceFlashes = other.reduceFlashes;
         fullscreen = other.fullscreen;
         hudCompact = other.hudCompact;
+        masterVolume = other.masterVolume;
+        brightness = other.brightness;
+        particles = other.particles;
+        windowSize = other.windowSize;
+        deadzone = other.deadzone;
+        setKeyOverrides(other.keyOverrides);
     }
 
     /** Volume arredondado ao passo e limitado a 0–100. */

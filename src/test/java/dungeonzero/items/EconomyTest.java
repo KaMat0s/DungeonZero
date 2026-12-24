@@ -67,7 +67,13 @@ class EconomyTest {
     void cavernItemsGated() {
         for (Rarity r : Rarity.values()) {
             for (String id : ItemCatalog.equipmentIds(r, 5)) {
-                assertEquals(1, ItemCatalog.minFloor(id), id + " apareceria nas Criptas");
+                // 1.3: armas novas das Criptas entram nos andares 1–3; nada das Cavernas (6+) aparece antes
+                assertTrue(ItemCatalog.minFloor(id) <= 5, id + " apareceria nas Criptas");
+            }
+            for (String id : ItemCatalog.ids()) {
+                if (ItemCatalog.minFloor(id) >= 6) {
+                    assertFalse(ItemCatalog.equipmentIds(r, 5).contains(id), id + " vazaria para as Criptas");
+                }
             }
         }
         assertFalse(ItemCatalog.equipmentIds(Rarity.LEGENDARY, 13).contains(ItemCatalog.CORE_HAMMER));

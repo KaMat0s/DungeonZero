@@ -228,9 +228,11 @@ public abstract class Enemy extends Entity {
             return;
         }
         boolean running = isContactAttackActive() || (moving && measuredSpeed > speed * 1.35 && speed > 0);
+        double nominal = running ? speed * 1.6 : speed;
+        double gait = nominal > 0 && moving && !isContactAttackActive() ? measuredSpeed / nominal : 1.0;
         animation.update(deltaSeconds, new AnimationInput(isAlive(), moving, running, isWindingUp(),
                 getWindupProgress(), windupKind == StrikeKind.FEINT, hurtSignal, isStunned() || isPostureBroken(),
-                isHoldingSpecialPose(), facingX, facingY));
+                isHoldingSpecialPose(), facingX, facingY, gait));
         hurtSignal = false;
     }
 
@@ -315,8 +317,30 @@ public abstract class Enemy extends Entity {
         return true;
     }
 
+    /**
+     * Continuação de uma sequência (chefes, 1.3): prepara o próximo golpe logo depois do anterior, sem esperar a
+     * recarga normal. O aviso continua valendo (mínimo de {@link #MIN_WINDUP_SECONDS}).
+     */
+    public boolean chainWindup(StrikeKind kind, double seconds) {
+        if (!isAlive() || isWindingUp() || isGuarding() || isStunned() || kind == StrikeKind.FEINT) {
+            return false;
+        }
+        double duration = Math.max(MIN_WINDUP_SECONDS, seconds);
+        windupKind = kind;
+        windupTimer = duration;
+        windupTotal = duration;
+        feintCompleted = false;
+        resetAttackCooldown();
+        return true;
+    }
+
     public boolean isWindingUp() {
         return windupTimer > 0;
+    }
+
+    /** Segundos até o golpe anunciado sair (0 fora da preparação). */
+    public double getWindupRemaining() {
+        return windupTimer;
     }
 
     public StrikeKind getWindupKind() {

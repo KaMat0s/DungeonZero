@@ -91,20 +91,81 @@ public class ResonanceAbilities {
      * dano causado a inimigos vivos, até 15% da vida máxima. O feixe nunca atravessa paredes.
      */
     public Result castCrimsonRupture(Player player, Room room, ResonanceModifier modifier) {
+        ResonanceForm form = formFor(ResonanceCombination.CRIMSON_RUPTURE, player);
+        lastForm = form;
+        if (form.getDash() > 0) {
+            Direction d = player.getFacing();
+            combat.getCollision().move(player, d.getDx() * form.getDash(), d.getDy() * form.getDash(), room);
+        }
+        if (form == ResonanceForm.ADVANCE_IMPACT) {
+            // manoplas, martelo e mangual: o feixe vira um impacto curto em volta do ponto de chegada
+            int power = (int) Math.round(abilityPower(player, config.ruptureDamageMultiplier(), modifier)
+                    * form.getDamage());
+            Result r = collapseWave(room, player.getCenterX(), player.getCenterY(),
+                    config.collapseRadius() * form.getRadius(), power, false, form);
+            return heal(player, modifier, r);
+        }
+        Result first = ruptureBeam(player, room, modifier, form);
+        if (form == ResonanceForm.DASH_SEQUENCE) {
+            // adagas: segundo corte depois do avanço, do novo ponto (inimigos já atingidos recebem de novo)
+            Direction d = player.getFacing();
+            combat.getCollision().move(player, d.getDx() * form.getDash(), d.getDy() * form.getDash(), room);
+            Result second = ruptureBeam(player, room, modifier, form);
+            List<Hit> hits = new ArrayList<>(first.hits());
+            hits.addAll(second.hits());
+            List<Enemy> killed = new ArrayList<>(first.killed());
+            killed.addAll(second.killed());
+            first = new Result(Collections.unmodifiableList(hits), Collections.unmodifiableList(killed),
+                    first.damage() + second.damage(), first.startX(), first.startY(), second.endX(), second.endY(),
+                    first.healed() + second.healed());
+        }
+        return first;
+    }
+
+    /** Forma da combinação com a arma em mãos (sem arma: a forma original). */
+    static ResonanceForm formFor(ResonanceCombination combination, Player player) {
+        return ResonanceForm.of(combination, player.getWeapon() == null ? null : player.getWeaponCategory());
+    }
+
+    private ResonanceForm lastForm;
+    /** Encantamento e sinergias (1.3): tamanho e duração do véu e dano das combinações. */
+    private BuildTuning tuning = BuildTuning.NEUTRAL;
+
+    public void setTuning(BuildTuning tuning) {
+        this.tuning = tuning == null ? BuildTuning.NEUTRAL : tuning;
+    }
+
+    /** Forma usada na última Ruptura ou no último Colapso (efeitos visuais e estatísticas). */
+    public ResonanceForm getLastForm() {
+        return lastForm;
+    }
+
+    private Result heal(Player player, ResonanceModifier modifier, Result r) {
+        if (modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.LIFESTEAL && r.damage() > 0) {
+            int cap = (int) Math.floor(player.getMaxHp() * ResonanceModifier.LIFESTEAL_CAP);
+            int healed = player.heal(Math.min(cap, (int) Math.round(r.damage() * ResonanceModifier.LIFESTEAL_FRACTION)));
+            return new Result(r.hits(), r.killed(), r.damage(), r.startX(), r.startY(), r.endX(), r.endY(), healed);
+        }
+        return r;
+    }
+
+    private Result ruptureBeam(Player player, Room room, ResonanceModifier modifier, ResonanceForm form) {
         Direction dir = player.getFacing();
         double startX = player.getCenterX();
         double startY = player.getCenterY() - Attack.BODY_OFFSET_Y;
-        double range = config.ruptureRange() * (modifier == null ? 1 : modifier.getSizeMultiplier());
+        double range = config.ruptureRange() * (modifier == null ? 1 : modifier.getSizeMultiplier())
+                * form.getLength();
         double reach = reachUntilWall(room, startX, startY, dir, range);
         double endX = startX + dir.getDx() * reach;
         double endY = startY + dir.getDy() * reach;
-        double half = config.ruptureWidth() / 2.0;
+        double half = config.ruptureWidth() * form.getWidth() / 2.0;
         Rectangle2D.Double area = new Rectangle2D.Double(
                 Math.min(startX, endX) - (dir.getDx() == 0 ? half : 0),
                 Math.min(startY, endY) - (dir.getDy() == 0 ? half : 0),
                 Math.abs(endX - startX) + (dir.getDx() == 0 ? half * 2 : 0),
                 Math.abs(endY - startY) + (dir.getDy() == 0 ? half * 2 : 0));
-        int power = abilityPower(player, config.ruptureDamageMultiplier(), modifier);
+        int power = (int) Math.round(abilityPower(player, config.ruptureDamageMultiplier(), modifier)
+                * form.getDamage() * tuning.comboDamage());
         List<Hit> hit = new ArrayList<>();
         List<Enemy> killed = new ArrayList<>();
         int total = 0;
@@ -120,6 +181,8 @@ public class ResonanceAbilities {
                 total += damage;
                 if (!enemy.isAlive()) {
                     killed.add(enemy);
+                } else if (form.getPosture() > 0) {
+                    enemy.addPosture(form.getPosture());
                 }
             }
         }
@@ -155,14 +218,22 @@ public class ResonanceAbilities {
      * de repelir (respeita paredes e imunidades). Ecoante: 60% agora e 40% no mesmo local depois de 0,6 s.
      */
     public Result castTitanicCollapse(Player player, Room room, ResonanceModifier modifier) {
+        ResonanceForm form = formFor(ResonanceCombination.TITANIC_COLLAPSE, player);
+        lastForm = form;
         double cx = player.getCenterX();
         double cy = player.getCenterY();
-        double radius = collapseRadius(modifier);
+        double radius = collapseRadius(modifier) * form.getRadius();
         boolean echo = modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.ECHO;
-        int fullPower = abilityPower(player, config.collapseDamageMultiplier(), modifier);
+        int fullPower = (int) Math.round(abilityPower(player, config.collapseDamageMultiplier(), modifier)
+                * form.getDamage() * tuning.comboDamage());
         int power = echo ? (int) Math.round(fullPower * ResonanceModifier.ECHO_FIRST) : fullPower;
         boolean pull = modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.PULL;
-        Result result = collapseWave(room, cx, cy, radius, power, pull);
+        Result result = collapseWave(room, cx, cy, radius, power, pull, form);
+        if (form.getSecondWave() > 0) {
+            // martelo e mangual: segunda onda mais larga logo depois (metade da potência)
+            pendingWaves.add(new PendingWave(room, cx, cy, radius * form.getSecondWave(), (int) Math.round(fullPower
+                    * 0.5), 0.3));
+        }
         if (modifier != null && modifier.getBehavior() == ResonanceModifier.Behavior.STABILIZE) {
             if (room.getCircuit() != null) {
                 room.getCircuit().setStabilizedTimer(Math.max(room.getCircuit().getStabilizedTimer(),
@@ -191,6 +262,11 @@ public class ResonanceAbilities {
 
     /** Uma onda do Colapso: cada inimigo no raio (sem parede no caminho) é atingido no máximo uma vez. */
     private Result collapseWave(Room room, double cx, double cy, double radius, int power, boolean pull) {
+        return collapseWave(room, cx, cy, radius, power, pull, null);
+    }
+
+    private Result collapseWave(Room room, double cx, double cy, double radius, int power, boolean pull,
+                                ResonanceForm form) {
         List<Hit> hit = new ArrayList<>();
         List<Enemy> killed = new ArrayList<>();
         List<Enemy> pulled = new ArrayList<>();
@@ -213,7 +289,11 @@ public class ResonanceAbilities {
                             pulled.add(enemy);
                         }
                     } else {
-                        combat.applyKnockback(enemy, cx, cy, config.collapseKnockback(), room);
+                        combat.applyKnockback(enemy, cx, cy, config.collapseKnockback()
+                                * (form == null ? 1 : form.getKnockback()), room);
+                    }
+                    if (form != null && form.getPosture() > 0) {
+                        enemy.addPosture(form.getPosture());
                     }
                     // Impacto pesado: pressiona a postura (a quebra é anunciada pelo jogo no mesmo quadro).
                     enemy.addPosture(PostureRules.get().collapsePressure());
@@ -317,11 +397,26 @@ public class ResonanceAbilities {
      */
     public AreaEffectSystem.AreaEffect castGlacialVeil(double x, double y, AreaEffectSystem areas, double extraSeconds,
                                                        ResonanceModifier modifier) {
-        double sizeMult = modifier == null ? 1 : modifier.getSizeMultiplier();
-        double durationFraction = modifier == null ? 0 : modifier.getDurationMultiplier() - 1;
+        return castGlacialVeil(x, y, areas, extraSeconds, modifier, ResonanceForm.VEIL);
+    }
+
+    /** Véu Glacial na forma da arma (tamanho, duração e lentidão próprios; os limites de 2x continuam). */
+    public AreaEffectSystem.AreaEffect castGlacialVeil(double x, double y, AreaEffectSystem areas, double extraSeconds,
+                                                       ResonanceModifier modifier, ResonanceForm form) {
+        ResonanceForm f = form == null ? ResonanceForm.VEIL : form;
+        lastForm = f;
+        double sizeMult = (modifier == null ? 1 : modifier.getSizeMultiplier()) * f.getRadius() * tuning.veilRadius();
+        double durationFraction = (modifier == null ? 0 : modifier.getDurationMultiplier() - 1)
+                + (f.getVeilDuration() - 1) + (tuning.veilDuration() - 1);
         double duration = WeavingLimits.duration(config.veilDuration(), extraSeconds, durationFraction);
-        double slow = Math.max(0.05, config.veilSlow() + (modifier == null ? 0 : modifier.getSlowDelta()));
+        double slow = Math.min(0.85, Math.max(0.05, config.veilSlow() + (modifier == null ? 0 : modifier.getSlowDelta())
+                + f.getVeilSlow()));
         return areas.add(AreaEffectSystem.Kind.GLACIAL_VEIL, x, y, config.veilRadius() * sizeMult, duration, slow);
+    }
+
+    /** Forma do véu com a arma do jogador. */
+    public static ResonanceForm veilForm(Player player) {
+        return formFor(ResonanceCombination.GLACIAL_VEIL, player);
     }
 
     /**

@@ -160,6 +160,9 @@ public class DungeonGenerator {
             if (dresser != null) {
                 dresser.dress(room, floorNumber, random); // cenário e mecanismos de todas as salas do bioma
             }
+            if (Biome.of(floorNumber) == Biome.CRYPTS && room.getType() == RoomType.COMBAT) {
+                CryptSeal.place(room, floorNumber, cell.x, cell.y); // sorteio próprio: não muda o resto do andar
+            }
             rooms.put(cell, room);
             roomList.add(room);
         }

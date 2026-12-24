@@ -73,6 +73,14 @@ public class ResonanceHUD {
             i++;
         }
         drawAbilityLine(g, x + 10, y + 66, state);
+        double cadence = view.getCadenceFraction();
+        if (cadence > 0.02) {
+            // Cadência de Combate: só um fio no topo do painel, sem tirar a atenção da luta
+            g.setColor(new java.awt.Color(20, 16, 24, 200));
+            g.fillRect(x + 8, y + 2, PANEL_WIDTH - 16, 3);
+            g.setColor(cadence >= 0.95 ? Palette.UI_TEXT_GOLD : new java.awt.Color(200, 204, 222, 200));
+            g.fillRect(x + 8, y + 2, (int) Math.round((PANEL_WIDTH - 16) * Math.min(1, cadence)), 3);
+        }
         g.setComposite(old);
         drawBanner(g, view.getMessages());
     }

@@ -1,3 +1,178 @@
+# Balanceamento 1.3.0 — simulação com bot, 30 andares
+
+**Simulação, não partidas humanas.** Nenhum teste humano foi feito neste ambiente (sem tela real). Os números
+comparam perfis, modos e categorias entre si; as estratégias do bot pesam nos resultados.
+
+Dados por partida e andar: `docs/balanceamento-1.3.0-classica.csv`, `docs/balanceamento-1.3.0-checkpoints.csv` e
+`docs/balanceamento-1.3.0-categorias.csv`. Programa: `src/test/java/dungeonzero/core/BalanceBot.java`; tabelas
+geradas a partir dos CSV.
+
+## Método
+
+- **60 seeds por perfil** (1001–1060), 9 perfis, **os mesmos 30 andares**, mesma reação (0,70), mesmas condições
+  iniciais, nos dois modos: **Clássica** (morte permanente) e **com checkpoint em todo andar** (até 6 retomadas por
+  partida; depois disso a simulação desiste). 1 080 partidas.
+- **Experimento por categoria de arma:** perfil equilibrado, 20 seeds, uma categoria forçada por vez (14 × 20 = 280
+  partidas).
+- **O que o bot passou a usar na 1.3:** combos (golpes seguidos na janela), habilidade da arma [F] quando pronta e
+  com o alvo no alcance, besta (dispara de longe, recua recarregando), **bloqueio perfeito** nos perfis defensivo e de
+  ressonâncias (espera o golpe chegar e bloqueia nos últimos ~0,14 s — sem dano, em vez de bloquear cedo e vazar
+  dano), contra-ataques (ataca na janela aberta), Cadência (efeito automático das ações variadas), fusão de
+  equipamento na Chloe (crédito da forja) e retomada pelo checkpoint de cada andar.
+- **Perfil de ressonâncias** não toma dano de propósito: o bloqueio que gera o cinza é o perfeito (0 de dano).
+- **Comparação com a 1.2:** a 1.2 mediu 20 seeds por perfil nos mesmos 30 andares (Clássica) e checkpoints só nos
+  andares 1/6/11/16/21/26. As taxas de vitória dos 30 andares podem ser comparadas entre si; **não compare com as
+  campanhas de 20 andares** de versões anteriores.
+
+| Perfil | Vitórias 1.2.0 (20 seeds) | Vitórias 1.3.0 (60 seeds) |
+|---|---|---|
+| Espada inicial sem forja | 0% | 0% |
+| Espada inicial com forja | 0% | 2% |
+| Evolução equilibrada | 55% | 72% |
+| Build ofensiva | 55% | 52% |
+| Build defensiva | 50% | 75% |
+| Build de mobilidade | 25% | 53% |
+| Ressonâncias intencionais | 10% | 53% |
+| Recompensas desfavoráveis | 0% | 0% |
+| Raridade elevada | 25% | 98% |
+
+## Resultado — Expedição Clássica (60 seeds por perfil, 1001–1060)
+
+| Perfil | Vitórias (30) | Andar médio | Tempo de combate (vitórias) | Poções/partida | Ressonâncias/partida | Habilidade [F]/partida | Bloqueios perfeitos | Contra-ataques | Pulsos da Cadência | Quebras de postura |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Espada inicial sem forja | 0/60 (0%) | 13,1 | — | 30,2 | 30 | 118 | 9 | 149 | 9 | 59 |
+| Espada inicial com forja | 1/60 (2%) | 18,0 | 39 min | 41,5 | 38 | 168 | 11 | 160 | 12 | 53 |
+| Evolução equilibrada | 43/60 (72%) | 27,3 | 30 min | 49,0 | 44 | 212 | 12 | 165 | 28 | 62 |
+| Build ofensiva | 31/60 (52%) | 23,5 | 27 min | 37,6 | 31 | 147 | 9 | 118 | 20 | 46 |
+| Build defensiva | 45/60 (75%) | 27,8 | 34 min | 53,1 | 52 | 243 | 19 | 182 | 33 | 75 |
+| Build de mobilidade | 32/60 (53%) | 23,7 | 30 min | 41,4 | 35 | 167 | 9 | 141 | 21 | 58 |
+| Ressonâncias intencionais | 32/60 (53%) | 25,4 | 31 min | 52,0 | 49 | 191 | 30 | 137 | 30 | 67 |
+| Recompensas desfavoráveis | 0/60 (0%) | 18,8 | — | 43,9 | 39 | 176 | 11 | 168 | 13 | 51 |
+| Raridade elevada | 59/60 (98%) | 30,0 | 35 min | 39,6 | 34 | 198 | 12 | 178 | 37 | 186 |
+
+## Resultado — Expedição com checkpoint em todo andar (60 seeds, até 6 retomadas)
+
+**Vitórias sem nenhuma derrota e conclusões depois de retomadas ficam em colunas separadas e não são somadas.**
+
+| Perfil | Vitórias limpas | Concluídas após retomada | Sem conclusão | Retomadas médias | Andar médio |
+|---|---|---|---|---|---|
+| Espada inicial sem forja | 0 (0%) | 0 (0%) | 60 | 5,8 | 16,8 |
+| Espada inicial com forja | 1 (2%) | 2 (3%) | 57 | 5,8 | 23,6 |
+| Evolução equilibrada | 46 (77%) | 10 (17%) | 4 | 0,6 | 29,4 |
+| Build ofensiva | 31 (52%) | 24 (40%) | 5 | 1,4 | 29,1 |
+| Build defensiva | 44 (73%) | 11 (18%) | 5 | 0,8 | 29,1 |
+| Build de mobilidade | 30 (50%) | 23 (38%) | 7 | 1,4 | 28,7 |
+| Ressonâncias intencionais | 33 (55%) | 18 (30%) | 9 | 1,4 | 28,5 |
+| Recompensas desfavoráveis | 0 (0%) | 3 (5%) | 57 | 5,7 | 24,1 |
+| Raridade elevada | 59 (98%) | 1 (2%) | 0 | 0,0 | 30,0 |
+
+## Mortes por andar
+
+Clássica: andar onde a partida acabou. Checkpoints: cada derrota antes de retentar conta (mesmo andar pode aparecer várias vezes).
+
+| Andar | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Clássica | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 6 | 12 | 11 | 7 | 7 | 24 | 25 | 13 | 16 | 27 | 34 | 34 | 19 | 12 | 3 | 8 | 6 | 3 | 6 | 1 | 9 | 5 | 7 |
+| Checkpoints | 0 | 0 | 0 | 0 | 0 | 4 | 1 | 7 | 16 | 41 | 22 | 13 | 72 | 113 | 51 | 76 | 123 | 163 | 219 | 116 | 99 | 38 | 48 | 39 | 47 | 85 | 71 | 52 | 38 | 30 |
+
+## Causa das derrotas (Clássica, todos os perfis)
+
+| Causa | Derrotas |
+|---|---|
+| sala comum (16–20) | 116 |
+| sala comum (11–15) | 71 |
+| sala comum (21–25) | 28 |
+| sala comum (26–30) | 21 |
+| sala comum (6–10) | 20 |
+| Malakar | 14 |
+| Cavaleiro Profanado | 11 |
+| Axioma | 7 |
+| Mantenedor Fúngico | 4 |
+| Varkos | 3 |
+| tempo esgotado | 2 |
+
+## Chefes (Clássica, todos os perfis)
+
+| Chefe (andar) | Lutas | Vencidas | Tempo médio | Dano médio recebido |
+|---|---|---|---|---|
+| Keeper (5) | 540 | 540 (100%) | 14,9 s | 81 |
+| Cavaleiro Profanado (10) | 520 | 509 (98%) | 46,2 s | 127 |
+| Mantenedor Fúngico (15) | 438 | 433 (99%) | 42,8 s | 51 |
+| Malakar (20) | 317 | 303 (96%) | 52,4 s | 158 |
+| Varkos (25) | 274 | 271 (99%) | 29,2 s | 196 |
+| Axioma (30) | 250 | 243 (97%) | 66,7 s | 214 |
+
+## Por categoria de arma (experimento, perfil equilibrado, 20 seeds por categoria)
+
+A partir do andar 2, a cada andar o bot recebe a melhor arma da categoria até a raridade da faixa (incomum até o 5, rara até o 10, épica até o 20, lendária depois); achados de outras categorias podem trocar a arma no meio do andar. Besta: só existe a partir do andar 9.
+
+| Categoria | Vitórias | Andar médio | Poções/partida | Habilidade [F]/partida |
+|---|---|---|---|---|
+| GAUNTLETS | 20/20 (100%) | 30,0 | 33,5 | 162 |
+| DUAL_BLADES | 19/20 (95%) | 29,4 | 45,4 | 167 |
+| HAMMER | 19/20 (95%) | 29,7 | 39,4 | 174 |
+| SABER | 19/20 (95%) | 29,8 | 42,2 | 232 |
+| SCYTHE | 19/20 (95%) | 30,0 | 54,4 | 225 |
+| SWORD | 19/20 (95%) | 29,4 | 44,9 | 233 |
+| GREATSWORD | 18/20 (90%) | 29,4 | 49,0 | 170 |
+| HALBERD | 15/20 (75%) | 27,4 | 46,5 | 202 |
+| FLAIL | 11/20 (55%) | 24,4 | 45,7 | 166 |
+| RAPIER | 11/20 (55%) | 24,6 | 46,6 | 184 |
+| AXE | 9/20 (45%) | 25,6 | 60,0 | 193 |
+| SPEAR | 9/20 (45%) | 23,0 | 45,2 | 171 |
+| DAGGER | 2/20 (10%) | 22,8 | 48,4 | 162 |
+| CROSSBOW | 0/20 (0%) | 10,4 | 16,4 | 61 |
+
+## Economia (Clássica, média por partida)
+
+| Perfil | Ouro recebido | Ouro gasto | Gasto na forja | Itens fundidos (crédito) |
+|---|---|---|---|---|
+| Espada inicial sem forja | 1775 | 681 | 0 | 0,0 |
+| Espada inicial com forja | 2562 | 908 | 94 | 7,2 |
+| Evolução equilibrada | 5814 | 2393 | 1826 | 11,5 |
+| Build ofensiva | 4534 | 2044 | 1676 | 10,3 |
+| Build defensiva | 5729 | 2544 | 1927 | 12,0 |
+| Build de mobilidade | 4518 | 1948 | 1439 | 10,1 |
+| Ressonâncias intencionais | 5203 | 2507 | 1751 | 10,9 |
+| Recompensas desfavoráveis | 2854 | 976 | 108 | 7,6 |
+| Raridade elevada | 6016 | 5617 | 5464 | 20,9 |
+
+## Equipamentos (arma no fim da partida, Clássica)
+
+Categorias: SWORD 213, HAMMER 133, SPEAR 74, SCYTHE 68, AXE 12, FLAIL 10, DUAL_BLADES 8, CROSSBOW 8, HALBERD 7, GREATSWORD 6, DAGGER 1.
+
+Armas mais usadas: Espada enferrujada +5 (85), Martelo de Varkos (61), Espada enferrujada (60), Foice do Abismo Cristalino +5 (52), Lança Cristalina +5 (51), Lâmina do Abismo +5 (29), Martelo do Núcleo +5 (28), Martelo de Obsidiana +5 (27), Espada enferrujada +4 (26), Machado de Esporos +5 (12).
+
+
+## Critérios de balanceamento — o que os números mostram
+
+| Critério | Resultado no bot | Situação |
+|---|---|---|
+| Progressão de equipamento continua relevante | espada inicial sem forja 0%, com forja 2%, equilibrada 72%, raridade elevada 98% | atendido |
+| Caminho de recuperação com recompensas ruins | "recompensas desfavoráveis" chega mais longe (andar 18,8 na Clássica; 24,1 com checkpoints) e conclui 5% com retomadas, mas **0% na Clássica** | **parcial** — fundição, encomenda da Chloe e garantia ajudam, não bastam para o bot |
+| Nenhuma categoria domina todas | 6 categorias entre 90% e 100%; manoplas no topo (100%) | atendido (nenhuma isolada no topo), mas há categorias fracas |
+| Categorias fracas | **besta 0%** (só existe do andar 9 e o bot joga mal à distância), **adaga 10%** (catálogo sem adaga rara/épica), lança e machado 45% | **não atendido** para besta e adaga |
+| Mobilidade viável | 25% → 53% | atendido |
+| Ressonâncias com vantagem real | 10% → 53% (mesmo nível de ofensiva e mobilidade); 30 bloqueios perfeitos por partida, mais que o dobro dos outros perfis exceto o defensivo | atendido no bot |
+| Checkpoints reduzem frustração sem eliminar desafio | equilibrada 72% → 77% limpas + 17% após retomada; espada inicial continua sem concluir | atendido |
+| Chefes interessantes / dificuldade por mecânica | Keeper causa 81 de dano em média (1.2: 46) e luta de 15 s; **ainda vencido em 100% das lutas**; Malakar e o Cavaleiro Profanado são os chefes que mais derrotam | **parcial** — o Keeper ficou mais perigoso, não letal para o bot |
+
+## Mudanças de balanceamento feitas na 1.3 (medidas)
+
+| Mudança | Motivo (medido) |
+|---|---|
+| Keeper: dois de cada três golpes rápidos viram sequência na fase 1 (era um de cada dois) | 40 seeds até o andar 5: dano do Keeper na espada inicial 101 → 127, sem mudar o andar médio |
+| Mangual das Criptas: ataque 15 → 20 | experimento por categoria: mangual 30% → 55% |
+| Besta do Vazio: ataque 18 → 22; virote ×1,35; mira assistida (cone de 46°) | besta 0% (andar 9,1 → 10,4); continua a mais fraca |
+| Chefes: execução e dano secundário das armas novas pela metade | evitar que armas de efeito encerrem lutas de chefe |
+| Bot: bloqueio perfeito só quando não dá para esquivar (defensivo e ressonâncias) | bloquear sempre que possível derrubou o defensivo de 7/20 para 4/20 nas mesmas seeds; só quando não dá para esquivar: 16/20 |
+
+Os experimentos por categoria do mangual e da besta foram refeitos depois do ajuste; as outras categorias foram
+medidas antes (as mudanças não as afetam, a não ser por achados dessas duas armas no meio do andar). As 1 080
+partidas dos perfis foram medidas **depois** de todos os ajustes.
+
+---
+
 # Balanceamento 1.2.0 — simulação com bot, 30 andares
 
 **Simulação, não partidas humanas.** Nenhum teste humano foi feito neste ambiente (sem tela real). Os números

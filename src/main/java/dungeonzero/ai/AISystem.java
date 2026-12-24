@@ -478,6 +478,8 @@ public final class AISystem {
             double nearest = nearestEnemyDistance(player, room);
             emit(BehaviorEvent.directional(BehaviorEvent.Type.ATTACK, swingId, time,
                     player.getAttackDirection().getDx(), player.getAttackDirection().getDy(), nearest), null);
+            emit(BehaviorEvent.directional(BehaviorEvent.Type.WEAPON_SEEN, swingId, time, 0, 0,
+                    player.getWeapon() == null ? -1 : player.getWeapon().getWeaponCategory().ordinal()), null);
             makeNoise(player.getCenterX(), player.getCenterY());
         }
         prevAttacking = player.isAttacking();

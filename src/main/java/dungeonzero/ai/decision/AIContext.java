@@ -38,6 +38,9 @@ import dungeonzero.ai.core.CombatRole;
  * @param counterReady          acabou de defender um golpe (contra-ataque possível)
  * @param noEscape              encurralado (poucas saídas livres ao redor)
  * @param phase                 fase do chefe (1 para inimigos comuns)
+ * @param weaponStyle           estilo da arma do jogador reconhecido por este inimigo (1.3)
+ * @param playerReloading       recarga da besta vista (depois do tempo de reação)
+ * @param guardBreakRecent      este inimigo usou quebra de guarda há pouco
  */
 public record AIContext(
         double distance, double hpRatio, boolean playerVisible, boolean canAttack, boolean canGuard,
@@ -46,7 +49,29 @@ public record AIContext(
         boolean playerBlockingTowardMe, boolean playerAttackingTowardMe, boolean playerRecovering,
         double frontalPressure, double flankHits, double recentDamage, double dodgedByPlayer,
         boolean insideSlowArea, boolean alignedWithAlly, boolean clustered, boolean sawRupture, boolean sawCollapse,
-        double adaptation, boolean hasLastKnown, boolean counterReady, boolean noEscape, int phase) {
+        double adaptation, boolean hasLastKnown, boolean counterReady, boolean noEscape, int phase,
+        dungeonzero.ai.behavior.WeaponStyle weaponStyle, boolean playerReloading, boolean guardBreakRecent) {
+
+    /** Contexto sem leitura de arma (testes e inimigos antigos). */
+    public AIContext(
+            double distance, double hpRatio, boolean playerVisible, boolean canAttack, boolean canGuard,
+            boolean inStrikeRange, boolean attackPermission, CombatRole role, int alliesNear,
+            PlayerBehaviorProfile profile, BehaviorPattern pattern,
+            PlayerBehaviorTracker.DirectionTendency dodgeTendency, boolean playerBlockingTowardMe,
+            boolean playerAttackingTowardMe, boolean playerRecovering, double frontalPressure, double flankHits,
+            double recentDamage, double dodgedByPlayer, boolean insideSlowArea, boolean alignedWithAlly,
+            boolean clustered, boolean sawRupture, boolean sawCollapse, double adaptation, boolean hasLastKnown,
+            boolean counterReady, boolean noEscape, int phase) {
+        this(distance, hpRatio, playerVisible, canAttack, canGuard, inStrikeRange, attackPermission, role,
+                alliesNear, profile, pattern, dodgeTendency, playerBlockingTowardMe, playerAttackingTowardMe,
+                playerRecovering, frontalPressure, flankHits, recentDamage, dodgedByPlayer, insideSlowArea,
+                alignedWithAlly, clustered, sawRupture, sawCollapse, adaptation, hasLastKnown, counterReady,
+                noEscape, phase, dungeonzero.ai.behavior.WeaponStyle.UNKNOWN, false, false);
+    }
+
+    public AIContext {
+        weaponStyle = weaponStyle == null ? dungeonzero.ai.behavior.WeaponStyle.UNKNOWN : weaponStyle;
+    }
 
     /** Confiança das previsões: padrão presenciado × consistência do jogador. */
     public double predictionConfidence() {

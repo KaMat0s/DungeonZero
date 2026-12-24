@@ -16,15 +16,16 @@ public final class MenuLayout {
     public static final int PAUSE_TOP = 230;
     public static final int CONFIRM_TOP = 330;
 
-    public static final Rectangle OPTIONS_PANEL = new Rectangle(200, 70, 560, 500);
-    public static final int OPTIONS_TOP = 130;
+    /** 1.3: 15 opções — painel mais alto e linhas mais baixas. */
+    public static final Rectangle OPTIONS_PANEL = new Rectangle(180, 14, 600, 612);
+    public static final int OPTIONS_TOP = 70;
     /** Painel de estatísticas e de créditos. */
     public static final Rectangle INFO_PANEL = new Rectangle(190, 80, 580, 480);
-    public static final int OPTIONS_ROW = 46;
-    public static final int ARROW = 36;
+    public static final int OPTIONS_ROW = 35;
+    public static final int ARROW = 26;
     /** Coluna dos valores (entre as setas) na tela de opções. */
-    public static final int VALUE_LEFT = 520;
-    public static final int VALUE_RIGHT = 712;
+    public static final int VALUE_LEFT = 540;
+    public static final int VALUE_RIGHT = 722;
 
     private MenuLayout() {
     }
@@ -39,7 +40,7 @@ public final class MenuLayout {
     /** Linha inteira de uma opção. */
     public static Rectangle optionRow(int index) {
         return new Rectangle(OPTIONS_PANEL.x + 20, OPTIONS_TOP + index * OPTIONS_ROW,
-                OPTIONS_PANEL.width - 40, OPTIONS_ROW - 12);
+                OPTIONS_PANEL.width - 40, OPTIONS_ROW - 7);
     }
 
     /** Seta "diminuir" da opção (à esquerda do valor). */

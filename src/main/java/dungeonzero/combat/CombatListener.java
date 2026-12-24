@@ -13,6 +13,22 @@ public interface CombatListener {
     void onEnemyDamaged(Enemy enemy, int damage);
 
     /** A postura do inimigo quebrou (atordoado e vulnerável). */
+    /** Bloqueio perfeito (1.3): guarda erguida na hora certa; sem dano. */
+    default void onPerfectBlock(long attackId, double x, double y) {
+    }
+
+    /** Esquiva perfeita feita na metade inicial da janela (chamado antes de {@code onPerfectDodge}). */
+    default void onPrecisePerfectDodge() {
+    }
+
+    /** Golpe que aproveitou uma janela de contra-ataque (1.3). */
+    default void onCounterAttack(Enemy enemy) {
+    }
+
+    /** Golpe final de uma sequência que acertou (1.3). */
+    default void onComboFinisher() {
+    }
+
     default void onPostureBreak(Enemy enemy) {
     }
 

@@ -114,6 +114,7 @@ class ResonanceIntegrationTest {
             for (Room room : game.getFloor().getRooms()) {
                 if (room.getType() == RoomType.COMBAT) {
                     room.getEnemies().clear();
+                    room.getSeals().clear(); // selos das Criptas (1.3) reagem às combinações: fora do teste base
                     game.placePlayer(room, 15 * 32 + 6, 10 * 32 + 9);
                     game.update(DT);
                     resolveLevelUps();

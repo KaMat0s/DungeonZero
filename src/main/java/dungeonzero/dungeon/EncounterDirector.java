@@ -9,6 +9,8 @@ package dungeonzero.dungeon;
  *   <li>Sinalizado: o ajuste vem com um texto anunciado ao entrar no andar.</li>
  *   <li>Reproduzível: o plano é gravado com o andar e a geração usa só ele e a seed.</li>
  *   <li>Não punitivo: sempre há uma espécie favorável junto da contrajogada; sem confiança suficiente, nada muda.</li>
+ *   <li>1.3 — arma preferida: quando o estilo de jogo não é decisivo, a categoria de arma mais usada (mais da metade
+ *       dos acertos) escolhe o ajuste, com a mesma força limitada e também anunciado.</li>
  * </ul>
  */
 public final class EncounterDirector {
@@ -62,9 +64,22 @@ public final class EncounterDirector {
     /** Estilo dominante → (contrajogada, favorável, aviso). */
     public static Plan plan(double aggression, double defense, double evasion, double caution, double confidence,
                             int combatsObserved) {
+        return plan(aggression, defense, evasion, caution, confidence, combatsObserved, null);
+    }
+
+    /**
+     * Como {@link #plan(double, double, double, double, double, int)}, e com a categoria de arma preferida (nome do
+     * enum, ou null) usada quando o estilo não decide.
+     */
+    public static Plan plan(double aggression, double defense, double evasion, double caution, double confidence,
+                            int combatsObserved, String weaponPreference) {
         Plan plan = Plan.neutral();
-        if (confidence < MIN_CONFIDENCE || combatsObserved < MIN_COMBATS) {
+        if (combatsObserved < MIN_COMBATS) {
             return plan;
+        }
+        if (confidence < MIN_CONFIDENCE || Math.max(Math.max(aggression, defense), Math.max(evasion, caution))
+                < 0.35) {
+            return weaponPlan(weaponPreference);
         }
         double[] s = {aggression, defense, evasion, caution};
         int top = 0;
@@ -72,9 +87,6 @@ public final class EncounterDirector {
             if (s[i] > s[top]) {
                 top = i;
             }
-        }
-        if (s[top] < 0.35) {
-            return plan;
         }
         FoundryRoster.Species counter;
         FoundryRoster.Species favor;
@@ -99,6 +111,45 @@ public final class EncounterDirector {
                 counter = FoundryRoster.Species.HARPOONER;
                 favor = FoundryRoster.Species.RIVETER;
                 text = "A Fundição notou sua distância: mais Arpoadores que puxam — e Rastejantes leves.";
+            }
+        }
+        plan.species()[counter.ordinal()] = COUNTER;
+        plan.species()[favor.ordinal()] = FAVOR;
+        return new Plan(plan.species(), text);
+    }
+
+    /** Ajuste pela arma preferida (1.3); categoria desconhecida ou equilibrada: nada muda. */
+    static Plan weaponPlan(String category) {
+        Plan plan = Plan.neutral();
+        if (category == null) {
+            return plan;
+        }
+        FoundryRoster.Species counter;
+        FoundryRoster.Species favor;
+        String text;
+        switch (category) {
+            case "HAMMER", "GREATSWORD", "AXE", "FLAIL" -> {
+                counter = FoundryRoster.Species.RIVETER;
+                favor = FoundryRoster.Species.PRESSER;
+                text = "A Fundição notou suas armas pesadas: mais Rastejantes ágeis — e Prensadores lentos.";
+            }
+            case "DAGGER", "DUAL_BLADES", "RAPIER", "GAUNTLETS", "SABER" -> {
+                counter = FoundryRoster.Species.WARDEN;
+                favor = FoundryRoster.Species.BELLOWS;
+                text = "A Fundição notou suas lâminas rápidas: mais Vigias de escudo — e Foles sem defesa.";
+            }
+            case "SPEAR", "HALBERD", "SCYTHE" -> {
+                counter = FoundryRoster.Species.RIVETER;
+                favor = FoundryRoster.Species.BELL;
+                text = "A Fundição notou seu alcance: mais Rastejantes que entram por dentro — e Sinos parados.";
+            }
+            case "CROSSBOW" -> {
+                counter = FoundryRoster.Species.HARPOONER;
+                favor = FoundryRoster.Species.BELL;
+                text = "A Fundição notou sua besta: mais Arpoadores que puxam — e Sinos para mirar.";
+            }
+            default -> {
+                return plan;
             }
         }
         plan.species()[counter.ordinal()] = COUNTER;

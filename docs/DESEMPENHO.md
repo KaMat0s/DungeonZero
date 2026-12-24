@@ -1,3 +1,65 @@
+# Desempenho — 1.3.0 (Domínio das Ressonâncias)
+
+**Medido, não estimado.** Mesmo método da 1.2 (bot com perfil "raridade elevada", reação 90%, cada quadro desenhado
+com `GamePanel.renderFrame` e cronometrado junto com a lógica; início do andar descartado). Contêiner Linux x86-64,
+2 vCPUs, OpenJDK 21, renderização por software sem janela. **O Windows não foi medido, nem FPS numa janela real.**
+A máquina desta medição é mais rápida que a da 1.2 (médias ~4 ms aqui contra ~7–8 ms lá): compare as linhas desta
+tabela entre si, não com as da 1.2.
+
+### O que causava os picos
+
+Com o registro do coletor de lixo (`-Xlog:gc`) ligado durante a medição, **11 dos 12 quadros acima de 33 ms
+coincidiram com pausas "Young" do G1 (17–39 ms)**. Os picos de até 86 ms da 1.2 eram, portanto, coleta de lixo,
+não a lógica nem o desenho.
+
+### O que foi feito
+
+1. **Menos lixo por quadro** (medido com o Java Flight Recorder): painéis do HUD desenhados uma vez por tamanho e
+   reaproveitados (o preenchimento translúcido alocava buffers a cada quadro), sombras das entidades em cache,
+   `Biome.of` sem copiar o array de biomas, navegação e áreas sem iteradores por tile, efeitos de arma sem percorrer
+   mapas vazios. Pausas "Young" na mesma partida: 66 → 60.
+2. **Meta de pausa do G1** (`-XX:MaxGCPauseMillis=8`) nas opções da JVM empacotada (`scripts/package-windows.bat`;
+   o instalador usa a mesma imagem). Quem roda o JAR pode usar `java -XX:MaxGCPauseMillis=8 -jar DungeonZero.jar`.
+   O ZGC também foi medido e ficou pior (pico de 90 ms e heap muito maior).
+
+### Custo por quadro (update + desenho)
+
+Semente 1003, padrão do G1 × meta de 8 ms:
+
+| Andar | Quadros | Média | p95 | p99 | Máximo | Quadros > 33 ms |
+|---|---|---|---|---|---|---|
+| 22 — padrão | 4 640 | 4,36 ms | 4,67 | 5,35 | 55,6 ms | 2 |
+| 22 — meta 8 ms | 4 640 | 4,54 ms | 4,93 | 6,54 | 17,6 ms | 0 |
+| 25 (Varkos) — padrão | 4 002 | 4,81 ms | 8,56 | 9,95 | 37,0 ms | 1 |
+| 25 (Varkos) — meta 8 ms | 4 002 | 4,37 ms | 4,90 | 6,17 | 17,4 ms | 0 |
+| 28 — padrão | 7 022 | 4,83 ms | 8,28 | 8,68 | 54,0 ms | 4 |
+| 28 — meta 8 ms | 7 022 | 4,27 ms | 4,98 | 5,65 | 17,3 ms | 0 |
+| 30 (Axioma) — padrão | 7 431 | 4,68 ms | 5,97 | 7,10 | 36,4 ms | 3 |
+| 30 (Axioma) — meta 8 ms | 7 431 | 4,65 ms | 5,94 | 8,74 | 21,8 ms | 0 |
+
+Semente 1005:
+
+| Andar | Padrão: máximo / > 33 ms | Meta 8 ms: máximo / > 33 ms |
+|---|---|---|
+| 22 | 41,5 ms / 3 | 24,4 ms / 0 |
+| 25 (Varkos) | 40,5 ms / 1 | 20,5 ms / 0 |
+| 28 | 26,5 ms / 0 | 17,1 ms / 0 |
+| 30 (Axioma) | 48,0 ms / 2 | 51,8 ms / 1 |
+
+**Leitura:** com a meta de pausa, 15 de 16 medições ficaram sem nenhum quadro acima de 33 ms e com máximo entre 17 e
+24 ms; **sobrou um pico de 51,8 ms no Axioma** (semente 1005). As médias ficam em 4–5 ms (a 1.3 não ficou mais
+cara que a 1.2 apesar das armas, poses e sons novos). Memória: pico de 316–441 MB, 259–277 MB depois da coleta no
+fim da partida.
+
+### Outros números
+
+- Síntese da música: 0,4–0,8% do tempo real por trilha (`MusicPreview`).
+- Sons de combate: sintetizados uma vez na abertura; tocados por uma única thread de áudio, com no máximo 6 vozes e
+  55 ms entre repetições do mesmo som (abrir uma linha de áudio fica fora do laço do jogo).
+- Captura do salvamento automático: < 40 ms (teste CP); a gravação em disco é assíncrona.
+
+---
+
 # Desempenho — 1.2.0 (Fundição das Frequências)
 
 **Medido, não estimado.** Ambiente: contêiner Linux x86-64, 2 vCPUs, OpenJDK 21, renderização por software numa

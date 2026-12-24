@@ -4,55 +4,57 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 /**
- * Checkpoints da campanha: marcos que permitem retomar depois de uma derrota (o salvamento normal só permite
- * fechar o jogo e continuar).
+ * Checkpoints da campanha (1.3: um por andar): permitem retomar do começo do andar depois de uma derrota (o
+ * salvamento normal só permite fechar o jogo e continuar de onde parou).
  * <p>
- * O checkpoint é registrado na chegada aos andares {@link #FLOORS} — na sala de entrada, depois das recompensas do
- * chefe anterior e antes de qualquer combate, compra ou coleta do novo trecho. Ele guarda a partida inteira no mesmo
- * formato do salvamento (vida, atributos, nível, XP, inventário, ouro, equipamentos e aprimoramentos, consumíveis,
- * Tecelagem, mercadores, seed e estado do gerador, memória da IA), com o identificador da expedição. A gravação é
- * atômica, com soma de verificação e cópia de reserva ({@link RunSave#write}).
+ * O checkpoint é registrado ao entrar em <b>cada um dos 30 andares</b> — na sala de entrada, depois das recompensas
+ * do chefe anterior e antes de qualquer combate, compra, coleta ou consumível do andar. Ele guarda a partida inteira
+ * no formato do salvamento (vida, atributos, nível, XP, inventário, ouro, equipamentos e aprimoramentos, consumíveis,
+ * Tecelagem, mercadores, seed e estado do gerador, memória da IA), com o identificador da expedição. Só o checkpoint
+ * do andar atual é guardado: os anteriores já foram concluídos e nunca são refeitos. A gravação é atômica, com soma de
+ * verificação e cópia de reserva ({@link RunSave#write}), e acontece numa thread de gravação (sem travar o quadro).
+ * <p>
+ * O <b>registro da expedição</b> (derrotas, tentativas por andar, causa da última derrota e se há uma retomada
+ * pendente) é gravado no mesmo arquivo a cada derrota ({@link #recordDeath}), para que fechar o jogo ou voltar ao
+ * menu depois de morrer não apague o progresso nem a contagem de mortes.
  * <p>
  * Contra abusos: o checkpoint de outra expedição nunca é usado; retomar restaura exatamente o que foi gravado (o
- * progresso feito depois dele se perde); lojas e loot vêm da mesma seed (retomar não sorteia estoque novo).
+ * progresso feito depois dele se perde); lojas e loot vêm da mesma seed (retomar não sorteia estoque novo); as
+ * recompensas de um chefe só existem no checkpoint do andar seguinte, depois de entregues.
  */
 public final class CheckpointManager {
 
-    /** Andares de checkpoint: início e a entrada depois de cada chefe (Keeper, Cavaleiro, Mantenedor, Malakar, Varkos). */
-    public static final int[] FLOORS = {1, 6, 11, 16, 21, 26};
+    /** Primeiro e último andar com checkpoint (todos os andares da campanha). */
+    public static final int FIRST_FLOOR = 1;
 
     private final Path file;
+    private final SaveWriter writer;
 
     /** @param file arquivo do checkpoint (null = sem disco, nada é gravado) */
     public CheckpointManager(Path file) {
         this.file = file;
+        this.writer = file == null ? null : new SaveWriter(file);
     }
 
+    /** Todo andar da campanha tem checkpoint (1.3). */
     public static boolean isCheckpointFloor(int floor) {
-        for (int f : FLOORS) {
-            if (f == floor) {
-                return true;
-            }
-        }
-        return false;
+        return floor >= FIRST_FLOOR && floor <= dungeonzero.utils.GameConfig.FINAL_FLOOR;
     }
 
-    /** Último andar de checkpoint até o andar dado (1 no mínimo). */
+    /** Checkpoint válido para quem chegou ao andar dado: o próprio andar (1 no mínimo). */
     public static int lastCheckpointUpTo(int floor) {
-        int best = FLOORS[0];
-        for (int f : FLOORS) {
-            if (f <= floor) {
-                best = f;
-            }
-        }
-        return best;
+        return Math.max(FIRST_FLOOR, Math.min(dungeonzero.utils.GameConfig.FINAL_FLOOR, floor));
     }
 
     public Path getFile() {
         return file;
     }
 
-    /** Grava o checkpoint da expedição (substitui o anterior). @return falso se não foi possível gravar */
+    /**
+     * Agenda a gravação do checkpoint da expedição (substitui o anterior). Não bloqueia o quadro.
+     *
+     * @return falso se não há disco ou se a última gravação falhou
+     */
     public boolean record(Properties snapshot, String expeditionId, int floor) {
         if (file == null) {
             return false;
@@ -61,8 +63,37 @@ public final class CheckpointManager {
         p.putAll(snapshot);
         p.setProperty("expedition.id", expeditionId);
         p.setProperty("checkpoint.floor", String.valueOf(floor));
-        boolean ok = RunSave.write(file, p);
-        RunSave.log(file, (ok ? "checkpoint gravado: andar " : "FALHA ao gravar o checkpoint: andar ") + floor);
+        p.remove("pending.retry");
+        boolean lastOk = writer.isLastWriteOk();
+        writer.submit(p);
+        RunSave.log(file, "checkpoint agendado: andar " + floor);
+        return lastOk;
+    }
+
+    /** Espera as gravações agendadas (antes de ler, retomar ou fechar o jogo). */
+    public void flush() {
+        if (writer != null) {
+            writer.flush();
+        }
+    }
+
+    /**
+     * Grava no checkpoint o registro da derrota: total de derrotas, tentativas por andar, causa e a retomada pendente.
+     * O estado do começo do andar não muda.
+     *
+     * @return falso se não há checkpoint desta expedição ou se a gravação falhou
+     */
+    public boolean recordDeath(String expeditionId, int deaths, String attempts, String cause) {
+        Properties p = read(expeditionId);
+        if (p == null) {
+            return false;
+        }
+        p.setProperty("expedition.deaths", String.valueOf(deaths));
+        p.setProperty("expedition.attempts", attempts == null ? "" : attempts);
+        p.setProperty("death.cause", cause == null ? "" : cause);
+        p.setProperty("pending.retry", "true");
+        boolean ok = writer.writeNow(p);
+        RunSave.log(file, (ok ? "derrota registrada: " : "FALHA ao registrar a derrota: ") + deaths);
         return ok;
     }
 
@@ -71,7 +102,11 @@ public final class CheckpointManager {
      * apagado em silêncio) ou pertence a outra expedição.
      */
     public Properties read(String expeditionId) {
-        if (file == null || expeditionId == null || !RunSave.exists(file)) {
+        if (file == null || expeditionId == null) {
+            return null;
+        }
+        flush();
+        if (!RunSave.exists(file)) {
             return null;
         }
         Properties p = RunSave.read(file);
@@ -79,6 +114,19 @@ public final class CheckpointManager {
             return null;
         }
         return p;
+    }
+
+    /** Checkpoint com uma retomada pendente (o jogador morreu e saiu sem retentar), de qualquer expedição; ou null. */
+    public Properties readPending() {
+        if (file == null) {
+            return null;
+        }
+        flush();
+        if (!RunSave.exists(file)) {
+            return null;
+        }
+        Properties p = RunSave.read(file);
+        return p != null && "true".equals(p.getProperty("pending.retry")) ? p : null;
     }
 
     /** Resumo do que será restaurado (andar, nível, ouro, itens), ou null sem checkpoint válido. */
@@ -105,6 +153,9 @@ public final class CheckpointManager {
 
     /** Remove o checkpoint (nova expedição ou expedição encerrada); vai para a cópia de reserva. */
     public void clear(String reason) {
+        if (writer != null) {
+            writer.cancelPending();
+        }
         if (file != null && RunSave.exists(file)) {
             RunSave.delete(file, reason);
         }

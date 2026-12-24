@@ -69,7 +69,8 @@ public class UtilityEvaluator {
             boolean emergency = scorer.isEmergency(s, context);
             double plain = base + personal - penalty + noise + (emergency ? 1 : 0);
             double learned = 1.5 * (weights.get(s, contextStyle) - 1);
-            double adaptive = context.adaptation() * clamp(scorer.adaptiveUtility(s, context) + learned);
+            double adaptive = context.adaptation() * clamp(scorer.adaptiveUtility(s, context) + learned
+                    + WeaponAdaptation.term(s, context));
             double total = plain + adaptive;
             scores.put(s, total);
             if (total > bestScore) {

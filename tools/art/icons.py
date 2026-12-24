@@ -96,6 +96,13 @@ def enchants():
         'ench_arcane_reflex': gem(BLUE, BLUE_L),
         'ench_ancestral_fortitude': gem(GRAY, GRAY_L),
         'ench_abyss_harmony': gem(PURPLE, PURPLE_L, ring=GOLD),
+        # 1.3: técnicas da Chrys (gema da frequência ligada à técnica, com anel que a distingue)
+        'ench_cadence_echo': gem(GOLD, (255, 236, 170), ring=GRAY),
+        'ench_exact_step': gem(BLUE, BLUE_L, ring=GOLD),
+        'ench_exact_guard': gem(GRAY, GRAY_L, ring=GOLD),
+        'ench_terrain_dominion': gem((90, 200, 220), (200, 245, 250), ring=BLUE),
+        'ench_posture_breaker': gem(RED, RED_L, ring=GRAY),
+        'ench_scene_attunement': gem((110, 200, 120), (200, 245, 200), ring=PURPLE),
     }
 
 

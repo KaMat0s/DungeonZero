@@ -12,7 +12,20 @@ public enum ResonanceEnchantment {
     ANCESTRAL_FORTITUDE("Fortaleza Ancestral", ResonanceType.GRAY, 0.5, 0, 90, 1,
             "Frequência Cinza dura 50% mais. Não concede bloqueios automáticos."),
     ABYSS_HARMONY("Harmonia do Abismo", null, 0, 0.3, 200, 4,
-            "Habilidades preparadas duram 30% mais. Só nos andares avançados.");
+            "Habilidades preparadas duram 30% mais. Só nos andares avançados."),
+    // 1.3: técnicas com vantagem e desvantagem claras
+    CADENCE_ECHO("Eco da Cadência", null, 0, 0, 160, 3,
+            "Pulso da Cadência a cada 9 s (em vez de 12). Parado, a cadência cai duas vezes mais rápido."),
+    EXACT_STEP("Passo Exato", null, 0, 0, 150, 2,
+            "Janela da esquiva perfeita +0,05 s. A esquiva demora 15% mais para recarregar."),
+    EXACT_GUARD("Guarda Exata", null, 0, 0, 150, 2,
+            "Janela do bloqueio perfeito +0,10 s. O bloqueio comum deixa passar 15% a mais de dano."),
+    TERRAIN_DOMINION("Domínio do Terreno", null, 0, 0, 170, 6,
+            "Véus 25% maiores. Duram 20% menos."),
+    POSTURE_BREAKER("Quebra-Postura", null, 0, 0, 170, 6,
+            "Golpes derrubam 25% mais postura. Causam 10% menos dano."),
+    SCENE_ATTUNEMENT("Sintonia do Cenário", null, 0, 0, 180, 4,
+            "Reações do cenário (selos, cristais, máquinas) causam 50% mais dano. Combinações causam 10% menos.");
 
     private final String displayName;
     private final ResonanceType frequency;

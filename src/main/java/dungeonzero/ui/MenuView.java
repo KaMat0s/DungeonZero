@@ -18,7 +18,9 @@ public interface MenuView {
         /** "Novo Jogo" com uma partida em andamento: confirmar o abandono. */
         CONFIRM_NEW_GAME,
         /** Escolha do modo da nova expedição. */
-        SELECT_MODE
+        SELECT_MODE,
+        /** Troca de teclas (1.3). */
+        KEYS
     }
 
     Screen getScreen();
@@ -55,6 +57,43 @@ public interface MenuView {
 
     /** Tela cheia ligada. */
     boolean isFullscreen();
+
+    // ---------- 1.3 ----------
+
+    default int getMasterVolume() {
+        return 100;
+    }
+
+    default int getBrightness() {
+        return 60;
+    }
+
+    default String getParticlesLabel() {
+        return "Altas";
+    }
+
+    default String getWindowLabel() {
+        return "960×640";
+    }
+
+    default String getDeadzoneLabel() {
+        return "20%";
+    }
+
+    /** Estado do controle (ex.: "Nenhum controle"). */
+    default String getGamepadStatus() {
+        return "";
+    }
+
+    /** Tecla atual de cada ação na tela de teclas (mesma ordem dos itens). */
+    default List<String> getKeyNames() {
+        return List.of();
+    }
+
+    /** Esperando a nova tecla de uma ação. */
+    default boolean isCapturingKey() {
+        return false;
+    }
 
     RunRecords getRecords();
 

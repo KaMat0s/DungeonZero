@@ -60,6 +60,7 @@ public class ItemSystem {
 
     public void reset() {
         potionCooldown = 0;
+        guarantee.reset();
     }
 
     // =====================================================================================
@@ -101,6 +102,24 @@ public class ItemSystem {
     }
 
     private LootLuck luck;
+    /** Proteção contra recompensas inúteis (1.3) e o andar atual (para escolher a arma substituta). */
+    private final dungeonzero.items.RewardGuarantee guarantee = new dungeonzero.items.RewardGuarantee();
+    private java.util.function.IntSupplier floor = () -> 1;
+
+    public void setFloorSupplier(java.util.function.IntSupplier supplier) {
+        this.floor = supplier == null ? () -> 1 : supplier;
+    }
+
+    /** Arma em uso na última atualização (os inimigos derrotados passam a recompensa pela garantia). */
+    private dungeonzero.items.Weapon lastPlayerWeapon;
+
+    public void notePlayerWeapon(dungeonzero.items.Weapon weapon) {
+        lastPlayerWeapon = weapon;
+    }
+
+    public dungeonzero.items.RewardGuarantee getGuarantee() {
+        return guarantee;
+    }
 
     /** Proteção contra azar da partida (a mesma dos baús). */
     public void setLuck(LootLuck luck) {
@@ -110,6 +129,9 @@ public class ItemSystem {
     /** Recompensa extra de um inimigo derrotado (poção ou, raramente, equipamento). */
     public Item dropEnemyLoot(Enemy enemy, Room room, int floor, Random random) {
         Item item = LootTable.rollEnemyDrop(floor, random, luck);
+        if (item instanceof dungeonzero.items.Weapon) {
+            item = guarantee.attune(item, lastPlayerWeapon, floor);
+        }
         if (item != null) {
             room.getItems().add(new ItemDrop(enemy.getCenterX() + 8, enemy.getCenterY() + 4, item));
         }
@@ -158,7 +180,8 @@ public class ItemSystem {
         player.addGold(gold);
         double cx = chest.getCol() * GameConfig.TILE_SIZE + GameConfig.TILE_SIZE / 2.0;
         double cy = (chest.getRow() + 1) * GameConfig.TILE_SIZE + 10;
-        for (Item item : contents) {
+        for (Item raw : contents) {
+            Item item = guarantee.attune(raw, player.getWeapon(), floor.getAsInt());
             if (player.getInventory().add(item) >= 0) {
                 stored.add(item);
             } else {

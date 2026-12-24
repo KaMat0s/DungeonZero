@@ -19,6 +19,23 @@ public final class MusicPreview {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length > 0 && args[0].equals("--sfx")) { // 1.3: efeitos sonoros do jogo, um WAV por som
+            File dir = new File(args.length > 1 ? args[1] : "previas-efeitos");
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                throw new IOException("Não foi possível criar " + dir);
+            }
+            AudioFormat format = new AudioFormat(dungeonzero.systems.SoundSystem.SAMPLE_RATE, 16, 1, true, false);
+            for (dungeonzero.systems.SoundSystem.Sound sound : dungeonzero.systems.SoundSystem.Sound.values()) {
+                byte[] pcm = dungeonzero.systems.SoundSystem.synthesize(sound);
+                try (AudioInputStream in = new AudioInputStream(new ByteArrayInputStream(pcm), format,
+                        pcm.length / 2)) {
+                    AudioSystem.write(in, AudioFileFormat.Type.WAVE,
+                            new File(dir, sound.name().toLowerCase(Locale.ROOT) + ".wav"));
+                }
+            }
+            System.out.println(dungeonzero.systems.SoundSystem.Sound.values().length + " efeitos em " + dir);
+            return;
+        }
         File dir = new File(args.length > 0 ? args[0] : "previas-musica");
         double seconds = args.length > 1 ? Double.parseDouble(args[1]) : 75;
         if (!dir.isDirectory() && !dir.mkdirs()) {

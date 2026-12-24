@@ -61,7 +61,7 @@ public class WorldRenderer {
     private static final int T = GameConfig.TILE_SIZE;
     private static final double TORCH_FPS = 6.0;
     private static final double TORCH_LIGHT_RADIUS = 230;
-    private static final double PLAYER_LIGHT_RADIUS = 190;
+    private static final double PLAYER_LIGHT_RADIUS = 220;
     private static final int ENEMY_BAR_WIDTH = 24;
 
     private final AssetManager assets;
@@ -109,11 +109,13 @@ public class WorldRenderer {
         currentResonance = view.getResonanceState();
         drawDecorations(g, room, Decoration.Layer.FLOOR);
         drawDecorations(g, room, Decoration.Layer.WALL);
+        drawSeals(g, room, time);
         drawHazards(g, room, time);
         foundry.drawMechanisms(g, room, time);
         effectRenderer.renderGround(g, view, time);
         aiIndicators.drawTelegraphs(g, room.getEnemies(), view.getAI());
         drawEntities(g, room, player, view, time);
+        drawWeaponFx(g, view);
         drawLighting(g, room, player, view.isExitUnlocked(), time);
         effectRenderer.renderEmissive(g, view);
         aiIndicators.drawIndicators(g, room.getEnemies(), view.getAI(), time);
@@ -449,17 +451,80 @@ public class WorldRenderer {
         drawShadow(g, player);
         drawPreparedAura(g, player, view, time);
         boolean blinkHidden = player.isAlive() && player.isInvulnerable() && ((int) (time * 16) % 2 == 0);
+        HeroPose pose = HeroPose.of(poseInput(player, time));
+        Direction look = player.isSwinging() || player.isUsingAbility() ? player.getAttackDirection()
+                : player.getFacing();
+        boolean weaponBehind = look == Direction.UP;
+        if (weaponBehind) {
+            drawHeldWeapon(g, player, pose);
+        }
         if (!blinkHidden) {
             int frame = player.isDodging() ? 1 : player.getAnimationFrame();
             BufferedImage sprite = assets.hero(player.getFacing().getSpriteKey(), frame);
-            g.drawImage(sprite, spriteX(px, player.getWidth()), spriteY(py, player.getHeight()), null);
+            int sx = spriteX(px, player.getWidth());
+            int sy = spriteY(py, player.getHeight());
+            if (pose.scaleX() == 1 && pose.scaleY() == 1 && pose.bodyDx() == 0 && pose.bodyDy() == 0) {
+                g.drawImage(sprite, sx, sy, null);
+            } else {
+                // amassa/estica a partir dos pés e desloca o corpo (peso do golpe, recuo, rolamento)
+                int w = (int) Math.round(T * pose.scaleX());
+                int h = (int) Math.round(T * pose.scaleY());
+                int dx = sx + (T - w) / 2 + (int) Math.round(pose.bodyDx());
+                int dy = sy + (T - h) + (int) Math.round(pose.bodyDy());
+                g.drawImage(sprite, dx, dy, w, h, null);
+            }
+        }
+        if (!weaponBehind) {
+            drawHeldWeapon(g, player, pose);
         }
         if (player.isBlocking()) {
             drawGuard(g, player, time);
         }
-        if (player.isAttacking() && !player.isSpecialAttack()) {
+        if (player.isSwinging() && !player.isSpecialAttack() && !player.getWeaponCategory().isRanged()) {
             drawSlash(g, player);
         }
+    }
+
+    private final WeaponSprites weaponSprites = new WeaponSprites();
+
+    private static double angleOf(Direction d) {
+        return switch (d) {
+            case RIGHT -> 0;
+            case DOWN -> 90;
+            case LEFT -> 180;
+            case UP -> 270;
+        };
+    }
+
+    private static HeroPose.Input poseInput(Player p, double time) {
+        Direction dir = p.isSwinging() || p.isUsingAbility() ? p.getAttackDirection() : p.getFacing();
+        double dodge = Math.min(1, p.getDodgeElapsed() / GameConfig.DODGE_DURATION);
+        return new HeroPose.Input(p.getWeaponCategory(), angleOf(dir), p.isAttackWindingUp(), p.getWindupProgress(),
+                p.isStrikeActive(), p.getAttackProgress(), p.getComboIndex(), p.isLeftHandStrike(), p.isMoving(),
+                time, p.isBlocking(), p.isDodging(), dodge, p.isHurtPose(), p.isAlive(), p.isReloading(),
+                p.isUsingAbility(), p.getAbilityElapsed());
+    }
+
+    /** Arma equipada na mão, girada pela pose da categoria (1.3). */
+    private void drawHeldWeapon(Graphics2D g, Player player, HeroPose pose) {
+        dungeonzero.items.Weapon weapon = player.getWeapon();
+        if (weapon == null || !pose.weaponVisible()) {
+            return;
+        }
+        WeaponSprites.Grip grip = weaponSprites.grip(weapon.getId(), assets.get(weapon.getSpriteKey()));
+        if (grip == null) {
+            return;
+        }
+        double rad = Math.toRadians(pose.weaponAngle());
+        double hx = player.getCenterX() + pose.bodyDx() + Math.cos(rad) * pose.weaponDist();
+        double hy = player.getCenterY() - 6 + pose.bodyDy() + Math.sin(rad) * pose.weaponDist() * 0.8;
+        double unit = pose.weaponScale() * 16.0 / grip.image().getWidth();
+        java.awt.geom.AffineTransform old = g.getTransform();
+        g.translate(hx, hy);
+        g.rotate(Math.toRadians(pose.weaponAngle() - grip.angle()));
+        g.scale(unit, unit);
+        g.drawImage(grip.image(), (int) Math.round(-grip.pivotX()), (int) Math.round(-grip.pivotY()), null);
+        g.setTransform(old);
     }
 
     /** Anel pulsante com as cores das duas frequências da habilidade preparada. */
@@ -543,13 +608,16 @@ public class WorldRenderer {
             return;
         }
         WeaponCategory category = player.getWeaponCategory();
-        double reach = player.getAttackReach();
+        dungeonzero.combat.Attack swing = dungeonzero.combat.Attack.forPlayer(player); // golpe atual da sequência
+        double reach = swing.getReach();
+        double lateral = swing.getLateral();
+        HitboxShape shape = swing.getShape();
         double bodyY = player.getCenterY() - 8;
         Composite old = g.getComposite();
         float alpha = (float) Math.max(0.2, 1 - player.getAttackProgress());
         g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
         Color tint = resonanceTint(player);
-        if (category.getShape() == HitboxShape.ARC) {
+        if (shape == HitboxShape.ARC) {
             double r = reach + player.getWidth() / 2.0;
             double angle = switch (dir) {
                 case RIGHT -> 0;
@@ -557,19 +625,19 @@ public class WorldRenderer {
                 case LEFT -> 180;
                 case DOWN -> 270;
             };
-            double sweep = category.getLateral() * Math.min(1, player.getAttackProgress() * 1.6 + 0.2);
+            double sweep = lateral * Math.min(1, player.getAttackProgress() * 1.6 + 0.2);
             Stroke stroke = g.getStroke();
             g.setStroke(new BasicStroke(5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
             g.setColor(tint == null ? new Color(230, 232, 245) : tint);
             g.draw(new Arc2D.Double(player.getCenterX() - r, bodyY - r, r * 2, r * 2,
-                    angle + category.getLateral() / 2 - sweep, sweep, Arc2D.OPEN));
+                    angle + lateral / 2 - sweep, sweep, Arc2D.OPEN));
             g.setStroke(new BasicStroke(2f));
             g.setColor(new Color(255, 255, 255, 180));
             double r2 = r - 6;
             g.draw(new Arc2D.Double(player.getCenterX() - r2, bodyY - r2, r2 * 2, r2 * 2,
-                    angle + category.getLateral() / 2 - sweep, sweep, Arc2D.OPEN));
+                    angle + lateral / 2 - sweep, sweep, Arc2D.OPEN));
             g.setStroke(stroke);
-        } else if (category.getShape() == HitboxShape.LINE) {
+        } else if (shape == HitboxShape.LINE) {
             double start = 12;
             double end = 12 + reach * Math.min(1, player.getAttackProgress() * 2 + 0.3);
             Stroke stroke = g.getStroke();
@@ -591,6 +659,115 @@ public class WorldRenderer {
             }
         }
         g.setComposite(old);
+    }
+
+    /**
+     * Selos antigos das Criptas (1.3): círculo de runas gravado no chão, com brilho frio enquanto não foi usado.
+     * Gasto, fica só o desenho apagado.
+     */
+    private void drawSeals(Graphics2D g, Room room, double time) {
+        if (room.getSeals().isEmpty()) {
+            return;
+        }
+        Stroke old = g.getStroke();
+        for (dungeonzero.dungeon.CryptSeal seal : room.getSeals()) {
+            double cx = seal.centerX();
+            double cy = seal.centerY();
+            boolean live = !seal.isUsed();
+            double pulse = live ? 0.5 + 0.5 * VisualComfort.blink(time, 2.2) : 0;
+            int a = live ? (int) (120 + 90 * pulse) : 70;
+            g.setStroke(new BasicStroke(2f));
+            g.setColor(live ? new Color(150, 200, 230, a) : new Color(70, 66, 80, a));
+            g.draw(new java.awt.geom.Ellipse2D.Double(cx - 14, cy - 9, 28, 18));
+            g.setStroke(new BasicStroke(1f));
+            g.draw(new java.awt.geom.Ellipse2D.Double(cx - 9, cy - 6, 18, 12));
+            for (int i = 0; i < 6; i++) {
+                double ang = i * Math.PI / 3 + (live ? time * 0.3 : 0);
+                int x1 = (int) Math.round(cx + Math.cos(ang) * 9);
+                int y1 = (int) Math.round(cy + Math.sin(ang) * 6);
+                int x2 = (int) Math.round(cx + Math.cos(ang) * 14);
+                int y2 = (int) Math.round(cy + Math.sin(ang) * 9);
+                g.drawLine(x1, y1, x2, y2);
+            }
+            if (live) {
+                g.setColor(new Color(200, 235, 255, (int) (60 + 60 * pulse)));
+                g.fillOval((int) cx - 3, (int) cy - 2, 6, 4);
+            }
+        }
+        g.setStroke(old);
+    }
+
+    /** Virotes da besta e golpes das habilidades de arma (1.3), por cima das entidades. */
+    private void drawWeaponFx(Graphics2D g, GameView view) {
+        Stroke old = g.getStroke();
+        for (dungeonzero.combat.WeaponAbilitySystem.Bolt b : view.getPlayerBolts()) {
+            int x = (int) Math.round(b.getX());
+            int y = (int) Math.round(b.getY());
+            g.setStroke(new BasicStroke(2f));
+            g.setColor(new Color(120, 78, 44));
+            g.drawLine((int) Math.round(x - b.getVx() * 10), (int) Math.round(y - b.getVy() * 10), x, y);
+            g.setColor(new Color(225, 228, 238));
+            g.fillRect(x - 1, y - 1, 3, 3);
+        }
+        Composite oldComposite = g.getComposite();
+        for (dungeonzero.combat.WeaponAbilitySystem.StrikeFx fx : view.getWeaponStrikeFx()) {
+            float alpha = (float) Math.max(0.05, fx.getLifeFraction());
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            double r = fx.getRadius();
+            Direction d = fx.getDirection();
+            double angle = switch (d) {
+                case RIGHT -> 0;
+                case UP -> 90;
+                case LEFT -> 180;
+                case DOWN -> 270;
+            };
+            Color c = abilityColor(fx.getCategory());
+            switch (fx.getShape()) {
+                case ARC -> {
+                    double ext = Math.min(360, fx.getWidth());
+                    g.setStroke(new BasicStroke(6f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+                    g.setColor(c);
+                    g.draw(new Arc2D.Double(fx.getX() - r, fx.getY() - r, r * 2, r * 2, angle - ext / 2, ext,
+                            ext >= 359 ? Arc2D.OPEN : Arc2D.OPEN));
+                    g.setStroke(new BasicStroke(2f));
+                    g.setColor(new Color(255, 255, 255, 170));
+                    double r2 = r - 7;
+                    g.draw(new Arc2D.Double(fx.getX() - r2, fx.getY() - r2, r2 * 2, r2 * 2, angle - ext / 2, ext,
+                            Arc2D.OPEN));
+                }
+                case LINE -> {
+                    g.setStroke(new BasicStroke((float) Math.max(4, fx.getWidth() * 0.5), BasicStroke.CAP_ROUND,
+                            BasicStroke.JOIN_ROUND));
+                    g.setColor(c);
+                    g.drawLine((int) fx.getX(), (int) fx.getY(), (int) (fx.getX() + d.getDx() * r),
+                            (int) (fx.getY() + d.getDy() * r));
+                    g.setStroke(new BasicStroke(1.5f));
+                    g.setColor(new Color(255, 255, 255, 200));
+                    g.drawLine((int) fx.getX(), (int) fx.getY(), (int) (fx.getX() + d.getDx() * r),
+                            (int) (fx.getY() + d.getDy() * r));
+                }
+                case FRONT -> {
+                    double cx = fx.getX() + d.getDx() * r * 0.6;
+                    double cy = fx.getY() + d.getDy() * r * 0.6;
+                    double w = Math.max(18, fx.getWidth());
+                    g.setStroke(new BasicStroke(4f));
+                    g.setColor(c);
+                    g.draw(new Arc2D.Double(cx - w / 2, cy - w / 2, w, w, angle - 70, 140, Arc2D.OPEN));
+                }
+            }
+        }
+        g.setComposite(oldComposite);
+        g.setStroke(old);
+    }
+
+    /** Cor do rastro de cada família de arma (metal claro, impacto quente, haste azulada). */
+    private static Color abilityColor(WeaponCategory c) {
+        return switch (c) {
+            case HAMMER, FLAIL, GAUNTLETS, AXE -> new Color(255, 196, 120);
+            case SPEAR, HALBERD, RAPIER, CROSSBOW -> new Color(170, 210, 255);
+            case SCYTHE -> new Color(200, 170, 255);
+            default -> new Color(232, 234, 246);
+        };
     }
 
     /** Cor da Espada da Ressonância conforme a frequência ativa (ou null para as demais armas). */
@@ -852,10 +1029,22 @@ public class WorldRenderer {
         g.drawImage(sprite, x, y, null);
     }
 
+    /** Sombras por largura, desenhadas uma vez (a elipse translúcida alocava buffers do Java2D a cada quadro). */
+    private final java.util.Map<Integer, BufferedImage> shadows = new java.util.HashMap<>();
+
     private void drawShadow(Graphics2D g, Entity entity) {
-        g.setColor(Palette.ENTITY_SHADOW);
-        g.fillOval((int) Math.round(entity.getX()), (int) Math.round(entity.getY() + entity.getHeight() - 6),
-                entity.getWidth(), 8);
+        int w = Math.max(1, entity.getWidth());
+        BufferedImage shadow = shadows.computeIfAbsent(w, width -> {
+            BufferedImage img = new BufferedImage(width + 1, 9, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D sg = img.createGraphics();
+            sg.setRenderingHints(g.getRenderingHints());
+            sg.setColor(Palette.ENTITY_SHADOW);
+            sg.fillOval(0, 0, width, 8);
+            sg.dispose();
+            return img;
+        });
+        g.drawImage(shadow, (int) Math.round(entity.getX()), (int) Math.round(entity.getY() + entity.getHeight() - 6),
+                null);
     }
 
     /** Sprites de 32x32 ficam centralizados na caixa de colisão e apoiados na base dela. */
@@ -918,6 +1107,15 @@ public class WorldRenderer {
                 }
             }
         }
+        if (!cavernTiles && !room.isSafeZone()) {
+            // Criptas e Fundição (1.3): um brilho fraco nos inimigos, para nunca lutar contra uma silhueta invisível.
+            for (Enemy e : room.getEnemies()) {
+                if (e.isAlive()) {
+                    lights.add(new LightSource(e.getCenterX(), e.getCenterY() - 8, e.isBoss() ? 90 : 38,
+                            e.isBoss() ? 0.45 : 0.3));
+                }
+            }
+        }
         if (room.isSafeZone()) { // iluminação quente do Santuário: os balcões ficam sempre visíveis
             for (Merchant merchant : room.getMerchants()) {
                 lights.add(new LightSource(merchant.getCenterX(), merchant.getAnchorY() - 30, 170, 0.8));
@@ -926,8 +1124,8 @@ public class WorldRenderer {
         }
         lighting.render(g, lights, room.getWidthPx(), room.getHeightPx(),
                 room.isSafeZone() ? Palette.SANCTUARY_DARKNESS
-                        : cachedBiome == Biome.FOUNDRY ? Palette.FOUNDRY_DARKNESS
-                        : cavernTiles ? Palette.CAVERN_DARKNESS : Palette.AMBIENT_DARKNESS);
+                        : VisualComfort.darkness(cachedBiome == Biome.FOUNDRY ? Palette.FOUNDRY_DARKNESS
+                        : cavernTiles ? Palette.CAVERN_DARKNESS : Palette.AMBIENT_DARKNESS));
         for (Decoration decoration : room.getDecorations()) {
             Decoration.Light light = decoration.getLight();
             if (light != null && light.glowRgb() != 0) {

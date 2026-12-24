@@ -83,9 +83,9 @@ public final class AnimationController {
                 advance(dt);
             }
         } else if (in.running()) {
-            advanceOrEnter(AnimationState.RUN, "", dt);
+            advanceOrEnter(AnimationState.RUN, "", dt * in.gait());
         } else if (in.moving()) {
-            advanceOrEnter(AnimationState.WALK, "", dt);
+            advanceOrEnter(AnimationState.WALK, "", dt * in.gait());
         } else {
             advanceOrEnter(AnimationState.IDLE, "", dt);
         }

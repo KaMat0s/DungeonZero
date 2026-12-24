@@ -36,10 +36,100 @@ public final class SoundSystem {
         /** Subida de nível: arpejo ascendente brilhante. */
         LEVEL_UP,
         /** Quebra de postura: estalo seco e grave com rachadura. */
-        POSTURE_BREAK
+        POSTURE_BREAK,
+        // 1.3 — combate, por material da arma
+        /** Lâmina leve cortando o ar (espada, sabre, adaga, lâminas duplas). */
+        SWING_BLADE,
+        /** Estocada curta e aguda (lança, rapier). */
+        SWING_THRUST,
+        /** Arma pesada: sopro grave e lento (martelo, machado, espadão, alabarda, foice). */
+        SWING_HEAVY,
+        /** Corrente do mangual chacoalhando. */
+        SWING_CHAIN,
+        /** Soco das manoplas: baque curto. */
+        SWING_FIST,
+        /** Disparo da besta: corda estalando. */
+        CROSSBOW_SHOT,
+        /** Acerto em carne/osso: baque abafado. */
+        HIT_FLESH,
+        /** Acerto em metal: clangor curto. */
+        HIT_METAL,
+        /** Bloqueio do jogador: metal contra metal. */
+        BLOCK,
+        /** Bloqueio perfeito: anel brilhante. */
+        PERFECT_BLOCK,
+        /** Esquiva perfeita: sino suave subindo. */
+        PERFECT_DODGE
     }
 
+    /** Intervalo mínimo entre dois toques do mesmo som (evita metralhar em acertos múltiplos). */
+    public static final long REPEAT_NANOS = 55_000_000L;
+    /** Sons de combate tocando ao mesmo tempo, no máximo. */
+    public static final int MAX_VOICES = 6;
+
     public static final float SAMPLE_RATE = 22_050f;
+
+    private final Map<Sound, Long> lastPlayed = new EnumMap<>(Sound.class);
+    private final java.util.concurrent.atomic.AtomicInteger voices = new java.util.concurrent.atomic.AtomicInteger();
+    private int throttled;
+    private static java.util.concurrent.ExecutorService worker;
+
+    /** Uma única thread de áudio para o jogo inteiro (criada na primeira vez que um som de combate toca). */
+    private static synchronized java.util.concurrent.ExecutorService audioWorker() {
+        if (worker == null) {
+            worker = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "dz-audio");
+                t.setDaemon(true);
+                return t;
+            });
+        }
+        return worker;
+    }
+
+    /** Abre e toca as amostras; devolve falso se não há saída de áudio. */
+    private boolean open(byte[] data, boolean voice) {
+        try {
+            Clip clip = AudioSystem.getClip();
+            clip.open(FORMAT, data, 0, data.length);
+            clip.addLineListener(event -> {
+                if (event.getType() == LineEvent.Type.STOP) {
+                    clip.close();
+                    if (voice) {
+                        voices.decrementAndGet();
+                    }
+                }
+            });
+            clip.start();
+            return true;
+        } catch (LineUnavailableException | IllegalArgumentException | SecurityException e) {
+            enabled = false;
+            return false;
+        }
+    }
+
+    public static boolean isCombat(Sound sound) {
+        return sound.ordinal() >= Sound.SWING_BLADE.ordinal();
+    }
+
+    /** Pedidos de som de combate descartados pelo limite de repetição ou de vozes. */
+    public int getThrottled() {
+        return throttled;
+    }
+
+    /** Som do golpe pelo material da arma. */
+    public static Sound swingFor(dungeonzero.items.WeaponCategory category) {
+        if (category == null) {
+            return Sound.SWING_FIST;
+        }
+        return switch (category) {
+            case SWORD, SABER, DAGGER, DUAL_BLADES -> Sound.SWING_BLADE;
+            case SPEAR, RAPIER -> Sound.SWING_THRUST;
+            case HAMMER, AXE, GREATSWORD, HALBERD, SCYTHE -> Sound.SWING_HEAVY;
+            case FLAIL -> Sound.SWING_CHAIN;
+            case GAUNTLETS -> Sound.SWING_FIST;
+            case CROSSBOW -> Sound.CROSSBOW_SHOT;
+        };
+    }
     private static final AudioFormat FORMAT = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
 
     private final Map<Sound, byte[]> samples = new EnumMap<>(Sound.class);
@@ -69,6 +159,29 @@ public final class SoundSystem {
         int volume = volumeFor(sound);
         if (!enabled || volume <= 0) {
             return false;
+        }
+        if (isCombat(sound)) {
+            long now = System.nanoTime();
+            Long last = lastPlayed.get(sound);
+            if (last != null && now - last < REPEAT_NANOS) {
+                throttled++;
+                return false;
+            }
+            lastPlayed.put(sound, now);
+            if (voices.get() >= MAX_VOICES) {
+                throttled++;
+                return false;
+            }
+            // abrir uma linha de áudio pode levar alguns milissegundos: fora do laço do jogo, numa única thread
+            byte[] data = scale(samples.get(sound), volume);
+            voices.incrementAndGet();
+            played++;
+            audioWorker().execute(() -> {
+                if (!open(data, true)) {
+                    voices.decrementAndGet();
+                }
+            });
+            return true;
         }
         byte[] data = scale(samples.get(sound), volume);
         try {
@@ -131,7 +244,109 @@ public final class SoundSystem {
             case KOMODO -> komodo();
             case LEVEL_UP -> levelUp();
             case POSTURE_BREAK -> postureBreak();
+            case SWING_BLADE -> whoosh(0.16, 2600, 900, 0.35, 11);
+            case SWING_THRUST -> whoosh(0.10, 3400, 1800, 0.3, 13);
+            case SWING_HEAVY -> whoosh(0.34, 700, 220, 0.5, 17);
+            case SWING_CHAIN -> chain();
+            case SWING_FIST -> thud(0.12, 140, 0.5, 19);
+            case CROSSBOW_SHOT -> crossbow();
+            case HIT_FLESH -> thud(0.14, 95, 0.55, 23);
+            case HIT_METAL -> metal(0.22, new double[]{1180, 1730, 2650}, 0.4);
+            case BLOCK -> metal(0.28, new double[]{880, 1320, 2210}, 0.45);
+            case PERFECT_BLOCK -> metal(0.6, new double[]{1568, 2349, 3136}, 0.4);
+            case PERFECT_DODGE -> rising();
         };
+    }
+
+    /** Ar cortado: ruído com filtro que varre do agudo ao grave. */
+    private static byte[] whoosh(double seconds, double fromHz, double toHz, double volume, long seed) {
+        int n = (int) (SAMPLE_RATE * seconds);
+        double[] wave = new double[n];
+        Random noise = new Random(seed);
+        double lp = 0;
+        double hp = 0;
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) n;
+            double cutoff = fromHz + (toHz - fromHz) * t;
+            double a = Math.min(1, 2 * Math.PI * cutoff / SAMPLE_RATE);
+            double x = noise.nextDouble() * 2 - 1;
+            lp += (x - lp) * a;
+            hp = lp - hp * 0.2;
+            wave[i] = hp * Math.sin(Math.PI * Math.pow(t, 0.6));
+        }
+        return toPcm(wave, volume);
+    }
+
+    /** Baque abafado: seno grave caindo e um toque de ruído. */
+    private static byte[] thud(double seconds, double hz, double volume, long seed) {
+        int n = (int) (SAMPLE_RATE * seconds);
+        double[] wave = new double[n];
+        Random noise = new Random(seed);
+        double phase = 0;
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            phase += 2 * Math.PI * hz * (1 - 0.5 * t / seconds) / SAMPLE_RATE;
+            wave[i] = Math.sin(phase) * Math.exp(-t * 26) + (noise.nextDouble() * 2 - 1) * Math.exp(-t * 90) * 0.4;
+        }
+        return toPcm(wave, volume);
+    }
+
+    /** Clangor: parciais inarmônicas com decaimento rápido. */
+    private static byte[] metal(double seconds, double[] partials, double volume) {
+        int n = (int) (SAMPLE_RATE * seconds);
+        double[] wave = new double[n];
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double v = 0;
+            for (int k = 0; k < partials.length; k++) {
+                v += Math.sin(2 * Math.PI * partials[k] * t) * Math.exp(-t * (9 + k * 6)) / (k + 1);
+            }
+            wave[i] = v * Math.min(1, t * 400);
+        }
+        return toPcm(wave, volume);
+    }
+
+    private static byte[] chain() {
+        int n = (int) (SAMPLE_RATE * 0.3);
+        double[] wave = new double[n];
+        Random random = new Random(29);
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double v = 0;
+            for (int k = 0; k < 6; k++) {
+                double ct = t - k * 0.045;
+                if (ct > 0) {
+                    v += Math.sin(2 * Math.PI * (2200 + k * 170) * ct) * Math.exp(-ct * 60) * 0.5;
+                }
+            }
+            wave[i] = v + (random.nextDouble() * 2 - 1) * 0.08 * Math.sin(Math.PI * t / 0.3);
+        }
+        return toPcm(wave, 0.35);
+    }
+
+    private static byte[] crossbow() {
+        int n = (int) (SAMPLE_RATE * 0.25);
+        double[] wave = new double[n];
+        Random noise = new Random(41);
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            double twang = Math.sin(2 * Math.PI * (330 - 120 * t) * t) * Math.exp(-t * 14);
+            double snap = (noise.nextDouble() * 2 - 1) * Math.exp(-t * 120);
+            wave[i] = twang * 0.7 + snap * 0.5;
+        }
+        return toPcm(wave, 0.45);
+    }
+
+    private static byte[] rising() {
+        int n = (int) (SAMPLE_RATE * 0.35);
+        double[] wave = new double[n];
+        double phase = 0;
+        for (int i = 0; i < n; i++) {
+            double t = i / SAMPLE_RATE;
+            phase += 2 * Math.PI * (880 + 900 * t) / SAMPLE_RATE;
+            wave[i] = Math.sin(phase) * Math.exp(-t * 7) * Math.min(1, t * 200);
+        }
+        return toPcm(wave, 0.3);
     }
 
     private static byte[] keeperPhase() {

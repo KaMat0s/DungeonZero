@@ -103,7 +103,7 @@ public final class ShopPanel {
         g.setColor(theme.accent());
         g.drawRect(p.x + 5, p.y + 5, p.width - 10, p.height - 10);
 
-        drawHeader(g, session, theme);
+        drawHeader(g, session, theme, player);
         drawLeftColumn(g, view, session, theme, player);
         switch (session.getScreen()) {
             case MENU -> drawMenu(g, session, theme);
@@ -114,7 +114,7 @@ public final class ShopPanel {
                     case CHRYS -> drawAccessoryShop(g, session, theme, player);
                 }
             }
-            case SELL -> drawSell(g, session, theme, player);
+            case SELL, SALVAGE -> drawSell(g, session, theme, player);
             case TALK -> drawTalk(g, session, theme);
             case WEAVE -> drawWeave(g, view, session, theme);
             case ENCHANT -> drawEnchant(g, view, session, theme);
@@ -129,7 +129,7 @@ public final class ShopPanel {
     // Partes comuns
     // =====================================================================================
 
-    private void drawHeader(Graphics2D g, MerchantSessionView session, Theme theme) {
+    private void drawHeader(Graphics2D g, MerchantSessionView session, Theme theme, Player player) {
         MerchantId id = session.getMerchant();
         boolean atelier = id == MerchantId.CHRYS && session.getScreen() != ShopScreen.MENU
                 && session.getScreen() != ShopScreen.TALK && session.getScreen() != ShopScreen.BUY;
@@ -145,6 +145,8 @@ public final class ShopPanel {
                 case CHRYS -> "Acessórios à venda — andar " + session.getFloor();
             };
             case SELL -> "Revenda: 40% do preço base";
+            case SALVAGE -> "Fundir: 60% do preço base vira crédito da forja (guardado: "
+                    + player.getWallet().getForgeCredit() + "/" + dungeonzero.items.Wallet.MAX_FORGE_CREDIT + ")";
             case TALK -> "Conversa";
             case WEAVE -> "Modificações de Ressonância";
             case ENCHANT -> "Encantamentos de frequência (apenas um equipado)";
@@ -292,6 +294,7 @@ public final class ShopPanel {
                 case CHRYS -> "[↑↓] acessório   [Enter] comprar   [ESC] voltar";
             };
             case SELL -> "[↑↓] item   [Enter] vender uma unidade   [ESC] voltar";
+            case SALVAGE -> "[↑↓] item   [Enter] fundir em crédito da forja   [ESC] voltar";
             case TALK -> "[Enter] continuar   [ESC] voltar";
             case WEAVE -> "[←→] combinação   [↑↓] modificação   [Enter] comprar/equipar   [X] original   [ESC] voltar";
             case ENCHANT -> "[↑↓] encantamento   [Enter] comprar/equipar   [X] remover   [ESC] voltar";
@@ -546,7 +549,9 @@ public final class ShopPanel {
             HUD.shadowText(g, item.getName() + (stack.getCount() > 1 ? " x" + stack.getCount() : ""), r.x + 42,
                     r.y + 17, HUDColors.of(item.getRarity()));
             g.setFont(BODY);
-            String price = PriceCalculator.resalePrice(item) + " ouro";
+            String price = session.getScreen() == ShopScreen.SALVAGE
+                    ? "+" + dungeonzero.shop.ForgeSystem.salvageValue(item) + " crédito"
+                    : PriceCalculator.resalePrice(item) + " ouro";
             HUD.shadowText(g, price, r.x + r.width - 8 - g.getFontMetrics().stringWidth(price), r.y + 17,
                     Palette.UI_TEXT_GOLD);
         }
@@ -829,7 +834,7 @@ public final class ShopPanel {
         y += 20;
         g.setFont(BODY);
         HUD.shadowText(g, "Cada nível soma +" + weapon.getUpgradeStep()
-                + " de ataque (15% do bônus base, no mínimo +2).", x, y, TEXT);
+                + " de ataque (15% do bônus base, no mínimo +3).", x, y, TEXT);
         y += 18;
         HUD.shadowText(g, "O limite sobe com o andar: 2 nas Criptas, depois 3, 4 e 5.", x, y, MUTED);
         y += 28;
@@ -839,7 +844,15 @@ public final class ShopPanel {
             return;
         }
         int price = ForgeSystem.priceFor(weapon);
-        HUD.shadowText(g, "Preço: " + price + " ouro", x, y, player.getGold() >= price ? Palette.UI_TEXT_GOLD : WORSE);
+        int credit = Math.min(price, player.getWallet().getForgeCredit());
+        int pay = price - credit;
+        HUD.shadowText(g, "Preço: " + price + " ouro" + (credit > 0 ? "  (crédito da forja: -" + credit + " → " + pay
+                + " ouro)" : ""), x, y, player.getGold() >= pay ? Palette.UI_TEXT_GOLD : WORSE);
+        if (credit == 0) {
+            g.setFont(BODY);
+            HUD.shadowText(g, "Equipamento que não serve pode ser fundido aqui em crédito para a forja.", x, y + 18,
+                    MUTED);
+        }
     }
 
     private void drawConsult(Graphics2D g, GameView view, Theme theme) {

@@ -145,6 +145,10 @@ public class InventoryScreen {
     private void drawStats(Graphics2D g, Player player, Item selected, boolean equippedSelected) {
         int x = EQUIP_X;
         int y = EQUIP_Y + 3 * EQUIP_STEP + 10;
+        if (selected instanceof dungeonzero.items.Weapon candidate && !equippedSelected) {
+            drawWeaponComparison(g, x, y, player.getWeapon(), candidate);
+            return;
+        }
         g.setFont(HEADER);
         HUD.shadowText(g, "ATRIBUTOS", x, y, Palette.UI_TEXT_GOLD);
         int attack = player.getAttack();
@@ -169,6 +173,31 @@ public class InventoryScreen {
         statLine(g, x, y + 76, "Ouro", String.valueOf(player.getGold()), 0, 0);
     }
 
+    /** Arma da mochila contra a equipada (1.3): cada atributo com a diferença colorida. */
+    private static void drawWeaponComparison(Graphics2D g, int x, int y, dungeonzero.items.Weapon current,
+                                             dungeonzero.items.Weapon candidate) {
+        g.setFont(HEADER);
+        HUD.shadowText(g, "COMPARAÇÃO", x, y, Palette.UI_TEXT_GOLD);
+        g.setFont(BODY);
+        HUD.shadowText(g, "atual", x + 92, y, Palette.UI_TEXT_MUTED);
+        HUD.shadowText(g, "nova", x + 172, y, Palette.UI_TEXT_MUTED);
+        int ly = y + 20;
+        for (dungeonzero.items.WeaponComparison.Row row : dungeonzero.items.WeaponComparison.compare(current,
+                candidate)) {
+            HUD.shadowText(g, row.label(), x, ly, Palette.UI_TEXT_MUTED);
+            if (row.label().equals("Habilidade")) {
+                boolean changed = !row.current().equals(row.candidate());
+                HUD.shadowText(g, shorten(row.candidate(), 24), x + 92, ly,
+                        changed ? Palette.UI_TEXT_GOLD : Palette.UI_TEXT);
+            } else {
+                HUD.shadowText(g, row.current(), x + 92, ly, Palette.UI_TEXT);
+                HUD.shadowText(g, row.candidate(), x + 172, ly,
+                        row.sign() > 0 ? BETTER : row.sign() < 0 ? WORSE : Palette.UI_TEXT);
+            }
+            ly += 16;
+        }
+    }
+
     private static void statLine(Graphics2D g, int x, int y, String label, String value, int now, int after) {
         HUD.shadowText(g, label, x, y, Palette.UI_TEXT_MUTED);
         HUD.shadowText(g, value, x + 80, y, Palette.UI_TEXT);
@@ -181,7 +210,7 @@ public class InventoryScreen {
         int x = GRID_X;
         int y = GRID_Y + 3 * (SLOT_SIZE + GAP) + 12;
         int w = PANEL_X + PANEL_W - 30 - x;
-        int h = 150;
+        int h = 164;
         g.setColor(new Color(16, 11, 22, 220));
         g.fillRect(x, y, w, h);
         g.setColor(SLOT_BORDER);

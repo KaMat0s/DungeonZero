@@ -51,7 +51,7 @@ public final class ForgeSystem {
         if (weapon.getUpgradeLevel() >= ShopConfig.maxUpgradeLevel(floor)) {
             return Result.FLOOR_LIMIT;
         }
-        if (!wallet.canAfford(priceFor(weapon))) {
+        if (!wallet.canAfford(Math.max(0, priceFor(weapon) - wallet.getForgeCredit()))) {
             return Result.NOT_ENOUGH_GOLD;
         }
         return Result.UPGRADED;
@@ -61,9 +61,22 @@ public final class ForgeSystem {
     public static Result upgrade(Weapon weapon, int floor, Wallet wallet) {
         Result result = check(weapon, floor, wallet);
         if (result == Result.UPGRADED) {
-            wallet.spend(priceFor(weapon));
+            int price = priceFor(weapon);
+            int credit = wallet.useForgeCredit(price);
+            wallet.spend(price - credit);
             weapon.upgrade();
         }
         return result;
+    }
+
+    /** Fração do preço base de um equipamento que vira crédito da forja ao ser fundido (mais que a revenda, 40%). */
+    public static final double SALVAGE_RATE = 0.60;
+
+    /** Crédito que fundir o item renderia (só equipamentos). */
+    public static int salvageValue(dungeonzero.items.Item item) {
+        if (!(item instanceof dungeonzero.items.Equipment)) {
+            return 0;
+        }
+        return Math.max(1, (int) Math.round(item.getBasePrice() * SALVAGE_RATE));
     }
 }

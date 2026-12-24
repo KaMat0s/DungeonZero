@@ -15,6 +15,32 @@ public final class Wallet {
     private int collected;
     private int salesIncome;
     private int spent;
+    /** Crédito da forja (1.3): equipamentos fundidos na Chloe abatem o preço dos próximos aprimoramentos. */
+    private int forgeCredit;
+    /** Teto do crédito guardado (fundir mais não acumula além disto). */
+    public static final int MAX_FORGE_CREDIT = 600;
+
+    public int getForgeCredit() {
+        return forgeCredit;
+    }
+
+    /** Soma crédito (até o teto). @return quanto entrou de fato */
+    public int addForgeCredit(int amount) {
+        int before = forgeCredit;
+        forgeCredit = Math.max(0, Math.min(MAX_FORGE_CREDIT, forgeCredit + Math.max(0, amount)));
+        return forgeCredit - before;
+    }
+
+    /** Usa o crédito até o valor dado. @return quanto foi usado */
+    public int useForgeCredit(int amount) {
+        int used = Math.max(0, Math.min(forgeCredit, amount));
+        forgeCredit -= used;
+        return used;
+    }
+
+    public void restoreForgeCredit(int value) {
+        forgeCredit = Math.max(0, Math.min(MAX_FORGE_CREDIT, value));
+    }
 
     /** Ouro obtido na exploração (moedas, baús, recompensas). */
     public void collect(int amount) {

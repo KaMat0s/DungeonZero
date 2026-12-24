@@ -111,6 +111,11 @@ public interface GameView {
     }
 
     /** Nome do modo da expedição. */
+    /** Este andar tem checkpoint para retentar (Expedição; 1.3): marcador discreto no painel do andar. */
+    default boolean hasFloorCheckpoint() {
+        return false;
+    }
+
     default String getExpeditionModeName() {
         return "Expedição";
     }
@@ -118,6 +123,46 @@ public interface GameView {
     /** Derrotas desta expedição (retomadas). */
     default int getExpeditionDeaths() {
         return 0;
+    }
+
+    /** Cadência de Combate (0–1); o HUD só mostra quando há algo (1.3). */
+    default double getCadenceFraction() {
+        return 0;
+    }
+
+    /** Virotes da besta em voo (1.3). */
+    default java.util.List<dungeonzero.combat.WeaponAbilitySystem.Bolt> getPlayerBolts() {
+        return java.util.List.of();
+    }
+
+    /** Golpes de habilidade de arma recentes, para desenhar (1.3). */
+    default java.util.List<dungeonzero.combat.WeaponAbilitySystem.StrikeFx> getWeaponStrikeFx() {
+        return java.util.List.of();
+    }
+
+    /** Opções da tela de derrota, na ordem (a primeira é a principal). */
+    default java.util.List<String> getGameOverOptionLabels() {
+        return java.util.List.of("Nova campanha");
+    }
+
+    /** Opção destacada na tela de derrota. */
+    default int getGameOverSelection() {
+        return 0;
+    }
+
+    /** A tela de derrota está pedindo confirmação para começar outra campanha. */
+    default boolean isConfirmingNewCampaign() {
+        return false;
+    }
+
+    /** Tentativa atual no andar (depois de uma derrota, a próxima). */
+    default int getFloorAttempt() {
+        return 1;
+    }
+
+    /** Inimigo ou perigo que causou a derrota, ou null se não identificado. */
+    default String getLastDeathCause() {
+        return null;
     }
 
     /** Tela de derrota mostrando as estatísticas detalhadas (em vez do resumo com o checkpoint). */

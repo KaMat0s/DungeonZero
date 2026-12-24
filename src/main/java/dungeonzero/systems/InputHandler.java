@@ -24,11 +24,17 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public class InputHandler {
 
+    /** Maior código de tecla registrado (cobre letras, números, teclado numérico e funções). */
+    private static final int BINDABLE_MAX = 0x20F;
     /** Modificadores cobertos, para que soltar uma tecla com Shift/Ctrl/Alt pressionado não a "prenda". */
     private static final int[] MODIFIERS = {0, InputEvent.SHIFT_DOWN_MASK,
             InputEvent.CTRL_DOWN_MASK, InputEvent.ALT_DOWN_MASK};
 
-    private final Map<Integer, GameAction> keyMap;
+    private final Map<Integer, GameAction> keyMap = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile boolean capturing;
+    private volatile int capturedKey = -1;
+    /** Ações seguradas e apertadas pelo controle (1.3), somadas às do teclado. */
+    private final Set<GameAction> padHeld = java.util.Collections.synchronizedSet(EnumSet.noneOf(GameAction.class));
     private final Set<Integer> heldKeys = ConcurrentHashMap.newKeySet();
     /** Teclas que estavam presas numa troca de tela: não contam até serem soltas e pressionadas de novo. */
     private final Set<Integer> suppressedKeys = ConcurrentHashMap.newKeySet();
@@ -42,37 +48,61 @@ public class InputHandler {
     private Point clickThisFrame;
 
     public InputHandler() {
-        Map<Integer, GameAction> map = new HashMap<>();
-        map.put(KeyEvent.VK_W, GameAction.MOVE_UP);
-        map.put(KeyEvent.VK_UP, GameAction.MOVE_UP);
-        map.put(KeyEvent.VK_S, GameAction.MOVE_DOWN);
-        map.put(KeyEvent.VK_DOWN, GameAction.MOVE_DOWN);
-        map.put(KeyEvent.VK_A, GameAction.MOVE_LEFT);
-        map.put(KeyEvent.VK_LEFT, GameAction.MOVE_LEFT);
-        map.put(KeyEvent.VK_D, GameAction.MOVE_RIGHT);
-        map.put(KeyEvent.VK_RIGHT, GameAction.MOVE_RIGHT);
-        map.put(KeyEvent.VK_SPACE, GameAction.ATTACK);
-        map.put(KeyEvent.VK_SHIFT, GameAction.DODGE);
-        map.put(KeyEvent.VK_Q, GameAction.BLOCK);
-        map.put(KeyEvent.VK_E, GameAction.INTERACT);
-        map.put(KeyEvent.VK_ENTER, GameAction.CONFIRM);
-        map.put(KeyEvent.VK_ESCAPE, GameAction.PAUSE);
-        map.put(KeyEvent.VK_F3, GameAction.TOGGLE_DEBUG);
-        map.put(KeyEvent.VK_F4, GameAction.TOGGLE_AI_OVERLAY);
-        map.put(KeyEvent.VK_F11, GameAction.TOGGLE_FULLSCREEN);
-        map.put(KeyEvent.VK_I, GameAction.INVENTORY);
-        map.put(KeyEvent.VK_R, GameAction.USE_POTION);
-        map.put(KeyEvent.VK_X, GameAction.DISCARD);
-        map.put(KeyEvent.VK_H, GameAction.TOGGLE_HUD);
-        map.put(KeyEvent.VK_N, GameAction.NEW_RUN);
-        this.keyMap = Collections.unmodifiableMap(map);
+        keyMap.putAll(KeyBindings.keyMap(java.util.Map.of()));
+    }
+
+    /** Aplica as teclas escolhidas pelo jogador (1.3). Teclas presas são soltas para não "grudar" na troca. */
+    public void applyBindings(java.util.Map<GameAction, Integer> overrides) {
+        java.util.Map<Integer, GameAction> next = KeyBindings.keyMap(overrides);
+        keyMap.clear();
+        keyMap.putAll(next);
+        heldKeys.clear();
+        suppressedKeys.clear();
+    }
+
+    /** Começa a esperar a próxima tecla física (tela de teclas). */
+    public void beginCapture() {
+        capturedKey = -1;
+        capturing = true;
+    }
+
+    public boolean isCapturing() {
+        return capturing;
+    }
+
+    /** Tecla capturada desde {@link #beginCapture()}, ou -1. Encerra a captura quando há uma. */
+    public int takeCapturedKey() {
+        int key = capturedKey;
+        if (key > 0) {
+            capturing = false;
+            capturedKey = -1;
+        }
+        return key;
+    }
+
+    public void cancelCapture() {
+        capturing = false;
+        capturedKey = -1;
+    }
+
+    public int keyFor(GameAction action) {
+        for (java.util.Map.Entry<Integer, GameAction> e : keyMap.entrySet()) {
+            if (e.getValue() == action && !KeyBindings.FIXED.containsKey(e.getKey())) {
+                return e.getKey();
+            }
+        }
+        return -1;
     }
 
     /** Registra as teclas no componente, ativas enquanto a janela tiver foco. */
     public void bind(JComponent component) {
         InputMap inputMap = component.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap actionMap = component.getActionMap();
-        for (int keyCode : keyMap.keySet()) {
+        for (int keyCode = 1; keyCode <= BINDABLE_MAX; keyCode++) { // todas: as teclas podem ser trocadas depois
+            if (KeyEvent.getKeyText(keyCode).startsWith("Unknown")) {
+                continue;
+            }
+            final int code = keyCode;
             String pressId = "dz-press-" + keyCode;
             String releaseId = "dz-release-" + keyCode;
             for (int modifier : MODIFIERS) {
@@ -82,13 +112,13 @@ public class InputHandler {
             actionMap.put(pressId, new AbstractAction() {
                 @Override
                 public void actionPerformed(ActionEvent e) {
-                    keyPressed(keyCode);
+                    keyPressed(code);
                 }
             });
             actionMap.put(releaseId, new AbstractAction() {
                 @Override
                 public void actionPerformed(ActionEvent e) {
-                    keyReleased(keyCode);
+                    keyReleased(code);
                 }
             });
         }
@@ -96,6 +126,12 @@ public class InputHandler {
 
     /** Registra pressão de tecla. Repetições automáticas do SO não geram novo evento de "pressionado". */
     public void keyPressed(int keyCode) {
+        if (capturing && keyCode != KeyEvent.VK_ESCAPE && keyCode != KeyEvent.VK_ENTER) {
+            capturedKey = keyCode; // tela de teclas: a tecla vira a nova escolha, sem disparar ação
+            heldKeys.add(keyCode);
+            suppressedKeys.add(keyCode);
+            return;
+        }
         GameAction action = keyMap.get(keyCode);
         if (action != null && heldKeys.add(keyCode)) {
             pressEvents.add(action);
@@ -176,6 +212,9 @@ public class InputHandler {
     }
 
     public boolean isHeld(GameAction action) {
+        if (padHeld.contains(action)) {
+            return true;
+        }
         for (int keyCode : heldKeys) {
             if (keyMap.get(keyCode) == action && !suppressedKeys.contains(keyCode)) {
                 return true;
@@ -192,5 +231,19 @@ public class InputHandler {
     /** Eixo vertical: -1 (cima), 0 ou 1 (baixo). Teclas opostas se anulam. */
     public int getMoveY() {
         return (isHeld(GameAction.MOVE_DOWN) ? 1 : 0) - (isHeld(GameAction.MOVE_UP) ? 1 : 0);
+    }
+
+    // ---------- Controle (1.3) ----------
+
+    /**
+     * Estado do controle neste quadro: ações seguradas. Ações que acabaram de ser apertadas viram "pressionadas"
+     * (como uma tecla); as seguradas contam em {@link #isHeld}.
+     */
+    public void applyPad(Set<GameAction> held, Set<GameAction> pressed) {
+        synchronized (padHeld) {
+            padHeld.clear();
+            padHeld.addAll(held);
+        }
+        pressEvents.addAll(pressed);
     }
 }

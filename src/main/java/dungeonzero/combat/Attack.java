@@ -26,6 +26,10 @@ public class Attack {
     private final WeaponCategory category;
     private final double reach;
     private final boolean leftHand;
+    /** Golpe da sequência (1.3): forma, abertura e alvos próprios. */
+    private final dungeonzero.items.ComboSystem.ComboStep step;
+    private final HitboxShape shape;
+    private final double lateral;
     private final Set<Enemy> hitEnemies = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean countedAsValid;
 
@@ -39,16 +43,55 @@ public class Attack {
      * @param leftHand lado do golpe nas lâminas duplas
      */
     public Attack(Direction direction, WeaponCategory category, double reach, boolean leftHand) {
+        this(direction, category, reach, leftHand, dungeonzero.items.ComboSystem.moveset(category).get(0));
+    }
+
+    public Attack(Direction direction, WeaponCategory category, double reach, boolean leftHand,
+                  dungeonzero.items.ComboSystem.ComboStep step) {
+        this(direction, category, reach, leftHand, step, Double.NaN);
+    }
+
+    /** @param lateral abertura explícita (graus no arco, px nas demais; NaN = calculada pela categoria e o golpe) */
+    public Attack(Direction direction, WeaponCategory category, double reach, boolean leftHand,
+                  dungeonzero.items.ComboSystem.ComboStep step, double lateral) {
         this.direction = direction;
         this.category = category;
         this.reach = reach;
         this.leftHand = leftHand;
+        this.step = step;
+        this.shape = step.shape() == null ? category.getShape() : step.shape();
+        this.lateral = Double.isNaN(lateral) ? resolveLateral(category, shape, step.width()) : lateral;
     }
 
-    /** Golpe com os parâmetros da arma equipada no momento. */
+    /** Abertura do golpe: graus no arco, pixels nos demais; formas próprias do golpe têm abertura padrão. */
+    static double resolveLateral(WeaponCategory category, HitboxShape shape, double width) {
+        if (shape == category.getShape()) {
+            return shape == HitboxShape.ARC ? Math.min(360, category.getLateral() * width)
+                    : category.getLateral() * width;
+        }
+        return switch (shape) {
+            case ARC -> Math.min(360, 360 * width);
+            case LINE -> 12 * width;
+            case FRONT -> 30 * width;
+        };
+    }
+
+    /** Golpe com os parâmetros da arma equipada e do golpe atual da sequência. */
     public static Attack forPlayer(Player player) {
-        return new Attack(player.getAttackDirection(), player.getWeaponCategory(), player.getAttackReach(),
-                player.isLeftHandStrike());
+        return new Attack(player.getAttackDirection(), player.getWeaponCategory(), player.getStepReach(),
+                player.isLeftHandStrike(), player.getComboStep());
+    }
+
+    public dungeonzero.items.ComboSystem.ComboStep getStep() {
+        return step;
+    }
+
+    public HitboxShape getShape() {
+        return shape;
+    }
+
+    public double getLateral() {
+        return lateral;
     }
 
     public WeaponCategory getCategory() {
@@ -65,7 +108,7 @@ public class Attack {
 
     /** Máximo de inimigos por golpe. */
     public int getMaxTargets() {
-        return category.getMaxTargets();
+        return step.maxTargets() > 0 ? step.maxTargets() : category.getMaxTargets();
     }
 
     public int getHitCount() {
@@ -83,12 +126,12 @@ public class Attack {
     public Rectangle2D.Double hitbox(Player player) {
         double bodyX = player.getCenterX();
         double bodyY = player.getCenterY() - BODY_OFFSET_Y;
-        if (category.getShape() == HitboxShape.ARC) {
+        if (shape == HitboxShape.ARC) {
             double r = reach + player.getWidth() / 2.0;
             return new Rectangle2D.Double(bodyX - r, bodyY - r, r * 2, r * 2);
         }
         double range = reach;
-        double width = category.getLateral();
+        double width = lateral;
         double side = category.isAlternating() ? (leftHand ? -1 : 1) * width * 0.35 : 0;
         if (direction == Direction.LEFT || direction == Direction.RIGHT) {
             double cx = bodyX + direction.getDx() * (player.getWidth() / 2.0 + range / 2.0 - 2);
@@ -109,8 +152,11 @@ public class Attack {
         if (!box.intersects(bounds)) {
             return false;
         }
-        if (category.getShape() != HitboxShape.ARC) {
+        if (shape != HitboxShape.ARC) {
             return true;
+        }
+        if (lateral >= 359) {
+            return new java.awt.geom.Ellipse2D.Double(box.x, box.y, box.width, box.height).intersects(bounds);
         }
         return arc(player).intersects(bounds);
     }
@@ -126,7 +172,7 @@ public class Attack {
             case LEFT -> 180;
             case DOWN -> 270;
         };
-        double extent = category.getLateral();
+        double extent = lateral;
         return new Arc2D.Double(bodyX - r, bodyY - r, r * 2, r * 2, angle - extent / 2, extent, Arc2D.PIE);
     }
 

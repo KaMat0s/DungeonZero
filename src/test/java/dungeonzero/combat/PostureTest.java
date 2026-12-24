@@ -79,8 +79,9 @@ class PostureTest {
     /** Um golpe completo, incluindo preparação e recarga; o inimigo não age (só os temporizadores correm). */
     private void swing() {
         assertTrue(combat.tryPlayerAttack(player), "golpe deveria começar");
+        // espera também a janela da sequência (1.3) fechar: o teste mede o golpe base da arma, sempre o primeiro
         double total = player.getWeaponCategory().getWindupSeconds()
-                + Math.max(player.getAttackCooldownSeconds(), 0.4) + 0.1;
+                + Math.max(player.getAttackCooldownSeconds() * 1.6, 0.4) + dungeonzero.items.ComboSystem.WINDOW + 0.1;
         for (double t = 0; t < total; t += DT) {
             player.update(DT);
             combat.update(DT, player, room, events);

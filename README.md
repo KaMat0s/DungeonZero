@@ -9,6 +9,15 @@ esquivas perfeitas e bloqueios) gera energia que se combina em habilidades espec
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
+> **1.3.0 — Domínio das Ressonâncias:** checkpoint em **todos os 30 andares** e tela de derrota nova (retentar
+> andar, estatísticas da tentativa, menu, nova campanha); **5 categorias novas** (rapier, alabarda, mangual,
+> manoplas, besta) e **20 armas novas**; **combos** e **habilidade da arma [F]**; **bloqueio perfeito**,
+> contra-ataques e **Cadência**; ressonâncias com forma própria por arma e reações com o cenário; 6 técnicas da Chrys
+> com vantagem e desvantagem, sinergias de equipamento, fundição em crédito da forja, 5 poções novas; inimigos que
+> reconhecem a arma do jogador; **Dungeon Keeper redesenhado**; herói com a arma na mão e pose por categoria; brilho
+> configurável; opções novas (volume geral, partículas, tamanho da janela, **troca de teclas**); sons de combate.
+> Detalhes em `docs/ALTERACOES.md` e `docs/RELATORIO-1.3.0.md`.
+>
 > **1.2.0 — A Fundição das Frequências:** 10 andares novos (21–30) com circuitos de relés que gastam a frequência
 > ativa, sobrecarga com consequência anunciada, prensas e metal fundido; 8 inimigos novos (Vigia de Bronze,
 > Rastejante de Rebites, Arpoador de Cobre, Fole de Escória, Sino Rachado, Prensador de Ferro, Tecelão de Correntes,
@@ -165,7 +174,8 @@ java -jar target/DungeonZero.jar --smoke-test   # abre, verifica e fecha sozinho
 | W A S D / setas | Mover |
 | Espaço | Atacar (ou usar Ruptura Carmesim / Colapso Titânico preparados) |
 | Shift | Esquivar (ou usar Véu Glacial preparado) |
-| Q (segurar) | Bloquear — protege só a frente |
+| Q (segurar) | Bloquear — protege só a frente. Começar o bloqueio até 0,20 s antes do golpe = **bloqueio perfeito** (sem dano, abre contra-ataque) |
+| F | **Habilidade da arma** (1.3): uma por categoria, com recarga; com a besta, o painel mostra os virotes |
 | E | Usar a escadaria, abrir baú, beber da fonte, **conversar com um mercador** ou interagir com o dragão-de-komodo (a dica aparece sobre o herói) |
 | I | Abrir/fechar o inventário (o mundo fica congelado) |
 | R | Beber a poção mais adequada (a menor que recupera toda a vida que falta) |
@@ -177,6 +187,7 @@ java -jar target/DungeonZero.jar --smoke-test   # abre, verifica e fecha sozinho
 | Enter / ESC (fim de partida) | Nova partida / voltar ao menu inicial (telas de Game Over e de Vitória) |
 | H | **HUD compacta**: recolhe minimapa e efeitos temporários (o painel de ressonância aparece só com frequência ativa); a escolha fica salva |
 | F11 | Alterna **tela cheia** (padrão) e janela de 960×640; a escolha fica salva (também em Opções → Tela cheia) |
+| Opções → Teclas… | **Troca de teclas** (1.3) das ações de jogo; setas, ENTER, ESC, F3/F4/F11, X e N ficam fixos |
 | F3 | Diagnóstico (desligado por padrão): FPS, seed, colisões e o painel da IA (custo por quadro, perfil, padrão, estado/estratégia/utilidade/papel de cada inimigo) |
 | F4 | Com o F3 aberto: liga/desliga campo de visão, linha de visão, rotas e última posição conhecida dos inimigos |
 
@@ -603,9 +614,19 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
 | **M5** | **Menu inicial da arte oficial (Novo Jogo, Continuar, Opções, Estatísticas, Créditos, Sair), menu de pausa, opções salvas, estatísticas acumuladas, "Como jogar" (0.7.0)** | ✅ |
 | **Expansão** | **20 andares, Cavernas da Corrupção, 10 inimigos, elites, corrupção, 3 chefes novos, XP e níveis, postura, forja, raridade Épica, HUD novo, balanceamento por simulação (1.0.0)** | ✅ |
 | **1.2.0** | **Fundição das Frequências (21–30), 8 inimigos, Varkos e Axioma, circuitos, ecos, eventos, checkpoints e modos, Legado do Zero, música adaptativa** | ✅ (validação sem tela; ver `docs/RELATORIO-1.2.0.md`) |
+| **1.3.0** | **Checkpoint em todo andar, arsenal (14 categorias, 20 armas), combos, habilidade [F], bloqueio perfeito, Cadência, builds e sinergias, IA que lê a arma, Keeper redesenhado, opções e troca de teclas, sons de combate** | ✅ (validação sem tela; ver `docs/RELATORIO-1.3.0.md`) |
 | M6 | Validação final em jogo real, desempenho no Windows | parcial (ver limitações) |
 
 ## Limitações conhecidas
+- **1.3.0:**
+  - **controle (gamepad):** a camada de entrada, a zona morta e o mapeamento estão prontos e testados com um controle
+    virtual, mas **a leitura de um controle físico não está no pacote** (precisa de biblioteca nativa que não pôde
+    ser baixada nem testada aqui);
+  - as poses do herói com a arma são animação procedural sobre o ícone da arma, não arte quadro a quadro; animações,
+    iluminação nova e sons de combate foram conferidos por capturas e testes, **não vistos em movimento nem ouvidos**;
+  - cenários (layouts e decoração) não foram revisados nesta versão;
+  - balanceamento medido só com o bot (ver `docs/BALANCEAMENTO.md`): a besta é a categoria mais fraca nas mãos do
+    bot e o Keeper ainda não derrota o bot, apesar de causar bem mais dano.
 - **1.2.0:**
   - a música foi composta e sintetizada pelo jogo e medida por testes (níveis, camadas, transições), mas **não foi
     ouvida** neste ambiente;

@@ -77,6 +77,9 @@ public final class FoundrySystem {
      *
      * @param interact o jogador apertou [E] neste quadro (já descontado se outra interação o usou)
      */
+    /** Fator da recarga do relé usado agora (Poção de Condução). */
+    private double relayScale = 1.0;
+
     public Events update(double dt, Room room, Player player, ResonanceState state, boolean interact) {
         List<String> messages = new ArrayList<>();
         List<double[]> waves = new ArrayList<>();
@@ -97,9 +100,12 @@ public final class FoundrySystem {
         if (interact && player.isAlive()) {
             ResonanceRelay relay = nearestRelay(c, player);
             if (relay != null) {
+                relayScale = player.getBuffs().has(dungeonzero.items.BuffType.CONDUCTION)
+                        ? dungeonzero.items.BuffType.CONDUCTION_RELAY : 1.0; // Poção de Condução
                 int result = activate(c, room, relay, state, messages, waves,
                         player.wears(dungeonzero.items.ItemCatalog.RELAY_AMULET),
                         player.wears(dungeonzero.items.ItemCatalog.SLAG_ARMOR));
+                relayScale = 1.0;
                 used = result > 0;
                 overload = result == 2;
             }
@@ -169,7 +175,7 @@ public final class FoundrySystem {
             state.remove(type);
         }
         double power = overload ? 2 : 1;
-        relay.trigger(ResonanceRelay.COOLDOWN * (tuner ? 0.7 : 1.0));
+        relay.trigger(ResonanceRelay.COOLDOWN * (tuner ? 0.7 : 1.0) * relayScale);
         c.countActivation();
         switch (relay.getFrequency()) {
             case OFFENSIVE -> {

@@ -68,6 +68,19 @@ public final class OptionsStore {
         options.setReduceFlashes(Boolean.parseBoolean(props.getProperty("reduceFlashes", "false")));
         options.setHudCompact(Boolean.parseBoolean(props.getProperty(HUD_COMPACT, "false")));
         options.setFullscreen(!"false".equalsIgnoreCase(props.getProperty(FULLSCREEN, "true")));
+        options.setMasterVolume(readInt(props, "master.volume", GameOptions.DEFAULT_MASTER));
+        options.setBrightness(readInt(props, "display.brightness", GameOptions.DEFAULT_BRIGHTNESS));
+        options.setParticles(readInt(props, "display.particles", 2));
+        options.setWindowSize(readInt(props, "display.window", 0));
+        options.setDeadzone(readInt(props, "pad.deadzone", GameOptions.DEFAULT_DEADZONE));
+        java.util.Map<GameAction, Integer> keys = new java.util.EnumMap<>(GameAction.class);
+        for (GameAction action : KeyBindings.REMAPPABLE) {
+            int code = readInt(props, "key." + action.name(), -1);
+            if (code > 0) {
+                keys.put(action, code);
+            }
+        }
+        options.setKeyOverrides(KeyBindings.sanitize(keys));
         return options;
     }
 
@@ -82,6 +95,14 @@ public final class OptionsStore {
         props.setProperty("reduceFlashes", String.valueOf(options.isReduceFlashes()));
         props.setProperty(HUD_COMPACT, String.valueOf(options.isHudCompact()));
         props.setProperty(FULLSCREEN, String.valueOf(options.isFullscreen()));
+        props.setProperty("master.volume", String.valueOf(options.getMasterVolume()));
+        props.setProperty("display.brightness", String.valueOf(options.getBrightness()));
+        props.setProperty("display.particles", String.valueOf(options.getParticles()));
+        props.setProperty("display.window", String.valueOf(options.getWindowSize()));
+        props.setProperty("pad.deadzone", String.valueOf(options.getDeadzone()));
+        for (java.util.Map.Entry<GameAction, Integer> e : options.getKeyOverrides().entrySet()) {
+            props.setProperty("key." + e.getKey().name(), String.valueOf(e.getValue()));
+        }
         return write(file, props, "Dungeon Zero - opcoes");
     }
 

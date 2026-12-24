@@ -52,6 +52,8 @@ public enum Biome {
         return floor >= firstFloor && floor <= lastFloor;
     }
 
+    private static final Biome[] ALL = values();
+
     /** Primeiro andar do bioma é o primeiro da faixa (entrada da região). */
     public boolean isEntrance(int floor) {
         return floor == firstFloor;
@@ -59,7 +61,7 @@ public enum Biome {
 
     /** Bioma do andar. */
     public static Biome of(int floor) {
-        for (Biome biome : values()) {
+        for (Biome biome : ALL) { // array guardado: values() copia o array a cada chamada (chamado por quadro)
             if (biome.contains(floor)) {
                 return biome;
             }

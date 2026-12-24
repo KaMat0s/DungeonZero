@@ -133,7 +133,9 @@ public class NavigationSystem {
         }
         double cx = col * T + T / 2.0;
         double cy = row * T + T / 2.0;
-        for (AreaEffectSystem.AreaEffect area : areas.getAreas()) {
+        List<AreaEffectSystem.AreaEffect> list = areas.getAreas();
+        for (int i = 0; i < list.size(); i++) { // índice: chamado para cada tile explorado, sem iterador
+            AreaEffectSystem.AreaEffect area = list.get(i);
             if (Math.hypot(cx - area.getX(), cy - area.getY()) <= area.getRadius()) {
                 return SLOW_AREA_COST;
             }

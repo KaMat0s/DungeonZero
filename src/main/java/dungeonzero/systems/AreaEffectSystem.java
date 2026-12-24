@@ -82,12 +82,11 @@ public class AreaEffectSystem {
     }
 
     public void update(double deltaSeconds) {
-        Iterator<AreaEffect> it = areas.iterator();
-        while (it.hasNext()) {
-            AreaEffect area = it.next();
+        for (int i = areas.size() - 1; i >= 0; i--) { // índice: sem iterador por quadro
+            AreaEffect area = areas.get(i);
             area.remaining -= deltaSeconds;
             if (area.remaining <= 0) {
-                it.remove();
+                areas.remove(i);
             }
         }
     }
@@ -97,6 +96,9 @@ public class AreaEffectSystem {
     }
 
     public List<AreaEffect> getAreas() {
-        return Collections.unmodifiableList(areas);
+        return view;
     }
+
+    /** Visão só de leitura guardada (a lista é consultada muitas vezes por quadro pela navegação). */
+    private final List<AreaEffect> view = Collections.unmodifiableList(areas);
 }

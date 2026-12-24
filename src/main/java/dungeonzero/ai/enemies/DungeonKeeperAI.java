@@ -29,6 +29,15 @@ import java.util.Map;
  * </ul>
  * Todos os ataques têm aviso (preparação mínima de 0,3 s ou mais), recarga e janela de vulnerabilidade.
  * A dificuldade vem das mecânicas, não da vida: a quebra de postura e os combos abrem janelas de dano.
+ * <p>
+ * 1.3 — teste dos fundamentos dos quatro primeiros andares:
+ * <ul>
+ *   <li>Sequência do Guardião: o golpe rápido emenda num golpe vertical de preparo longo (ritmos diferentes; quem
+ *       esquiva no tempo do primeiro apanha do segundo). Na fase 2, o terceiro tempo é um golpe retardado.</li>
+ *   <li>Réplica: três golpes seguidos na carapaça preparam uma onda curta com aviso ({@link #RIPOSTE_WINDUP} s).</li>
+ *   <li>Controle da arena (fase 2): cada onda ergue estacas de osso, com aviso, no anel em volta dele.</li>
+ *   <li>Investida contra a parede: ele fica atordoado ({@link #WALL_STUN} s) — atrair para a parede é uma brecha.</li>
+ * </ul>
  */
 public final class DungeonKeeperAI extends BaseBehavior {
 
@@ -44,6 +53,16 @@ public final class DungeonKeeperAI extends BaseBehavior {
     public static final double CHARGE_SPEED = 320;
     public static final double CHARGE_SECONDS = 0.7;
     public static final double BOLT_SPEED = 210;
+    /** Golpe vertical que fecha a sequência (preparo mais longo que o golpe rápido). */
+    public static final double SEQUENCE_HEAVY_WINDUP = 0.8;
+    /** Golpe retardado da fase 2 (testa paciência). */
+    public static final double DELAYED_WINDUP = 1.1;
+    public static final double RIPOSTE_WINDUP = 0.35;
+    public static final double RIPOSTE_RADIUS = 64;
+    public static final double WALL_STUN = 1.4;
+    public static final double SPIKE_RING = 125;
+    public static final int SPIKES = 5;
+    public static final double SPIKE_WARNING = 0.9;
 
     private static final Strategy[] STRATEGIES = {
             Strategy.CHASE, Strategy.ATTACK, Strategy.HEAVY_ATTACK, Strategy.FEINT, Strategy.COUNTER,
@@ -70,6 +89,13 @@ public final class DungeonKeeperAI extends BaseBehavior {
     private int phaseChanges;
     private double secondVolley;
     private int combos;
+    /** Passo da sequência em curso: 0 nenhum, 1 depois do golpe rápido, 2 depois do vertical (fase 2). */
+    private int sequenceStep;
+    private int sequenceCounter;
+    private int sequences;
+    private boolean prevWinding;
+    private int wallStuns;
+    private int spikeWaves;
 
     @Override
     public Strategy[] strategies() {
@@ -269,6 +295,25 @@ public final class DungeonKeeperAI extends BaseBehavior {
         boltCooldown = Math.max(0, boltCooldown - dt);
         chargeCooldown = Math.max(0, chargeCooldown - dt);
         int phase = keeper.getPhase();
+        boolean winding = keeper.isWindingUp();
+        if (special == null && prevWinding && !winding && ctl.getState() == AIState.WINDUP && keeper.isAlive()
+                && !keeper.isStunned()) {
+            Strategy struck = ctl.getStrikeStrategy();
+            if (struck == Strategy.SLAM && phase >= 2) {
+                raiseSpikes(keeper, w); // a onda ergue estacas no anel: controle da arena
+            }
+            if (continueSequence(keeper, ctl, struck, phase)) {
+                prevWinding = true;
+                return false;
+            }
+            sequenceStep = 0;
+        }
+        prevWinding = keeper.isWindingUp();
+        if (special == null && !keeper.isWindingUp() && ctl.getState() != AIState.WINDUP && keeper.isAlive()
+                && !keeper.isStunned() && keeper.consumeRiposte() && startRiposte(keeper, ctl, w)) {
+            prevWinding = true;
+            return false;
+        }
         if (phase > lastPhase) {
             lastPhase = phase;
             phaseChanges++;
@@ -314,6 +359,13 @@ public final class DungeonKeeperAI extends BaseBehavior {
             boolean resolved = keeper.isContactAttackResolved();
             keeper.endContactAttack();
             special = null;
+            if (blocked && !resolved && keeper.isAlive()) {
+                keeper.stun(WALL_STUN); // bateu na parede: atordoado, brecha para punir
+                wallStuns++;
+                ctl.onAttackOutcome(AttackOutcome.MISSED, w);
+                ctl.enterRecovery(Strategy.CHARGE, w);
+                return false;
+            }
             if (!resolved) {
                 ctl.onAttackOutcome(AttackOutcome.MISSED, w);
             }
@@ -340,6 +392,66 @@ public final class DungeonKeeperAI extends BaseBehavior {
         ctl.setState(AIState.WINDUP);
         ctl.setStrikeStrategy(Strategy.SLAM);
         return true;
+    }
+
+    /**
+     * Sequência do Guardião: depois do golpe rápido vem o vertical, de preparo mais longo; na fase 2, depois do
+     * vertical, um golpe retardado. Na fase 1, o primeiro golpe rápido de cada três sai sozinho, para o jogador aprender o ritmo.
+     */
+    private boolean continueSequence(DungeonKeeper keeper, AIController ctl, Strategy struck, int phase) {
+        if (struck == Strategy.ATTACK && sequenceStep == 0) {
+            sequenceCounter++;
+            if (phase == 1 && sequenceCounter % 3 == 1) {
+                return false; // fase 1: dois de cada três golpes rápidos viram sequência
+            }
+            if (keeper.chainWindup(Enemy.StrikeKind.HEAVY, SEQUENCE_HEAVY_WINDUP)) {
+                sequenceStep = 1;
+                sequences++;
+                ctl.setState(AIState.WINDUP);
+                ctl.setStrikeStrategy(Strategy.HEAVY_ATTACK);
+                return true;
+            }
+        } else if (struck == Strategy.HEAVY_ATTACK && sequenceStep == 1 && phase >= 2) {
+            if (keeper.chainWindup(Enemy.StrikeKind.HEAVY, DELAYED_WINDUP)) {
+                sequenceStep = 2;
+                keeper.exposePosture(DELAYED_WINDUP + 0.8); // fim da sequência: postura exposta
+                ctl.setState(AIState.WINDUP);
+                ctl.setStrikeStrategy(Strategy.HEAVY_ATTACK);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Réplica contra quem golpeia a carapaça sem parar: onda curta ao redor, com aviso. */
+    private boolean startRiposte(DungeonKeeper keeper, AIController ctl, AIWorld w) {
+        keeper.setSlamRadius(RIPOSTE_RADIUS);
+        if (!keeper.chainWindup(Enemy.StrikeKind.SLAM, RIPOSTE_WINDUP)) {
+            return false;
+        }
+        w.reservations().tryReserve(keeper);
+        ctl.setState(AIState.WINDUP);
+        ctl.setStrikeStrategy(Strategy.COUNTER);
+        return true;
+    }
+
+    /** Estacas de osso no anel em volta dele, com aviso; a primeira mira onde o jogador está. */
+    private void raiseSpikes(DungeonKeeper keeper, AIWorld w) {
+        Player player = w.player();
+        double base = Math.atan2(player.getCenterY() - keeper.getCenterY(), player.getCenterX() - keeper.getCenterX());
+        int damage = Math.max(1, (int) Math.round(keeper.getAttack() * 0.5));
+        for (int i = 0; i < SPIKES; i++) {
+            double a = base + i * (Math.PI * 2 / SPIKES);
+            double x = keeper.getCenterX() + Math.cos(a) * SPIKE_RING;
+            double y = keeper.getCenterY() + Math.sin(a) * SPIKE_RING;
+            int col = (int) Math.floor(x / dungeonzero.utils.GameConfig.TILE_SIZE);
+            int row = (int) Math.floor(y / dungeonzero.utils.GameConfig.TILE_SIZE);
+            if (!w.room().isSolid(col, row)) {
+                w.room().getHazards().add(dungeonzero.dungeon.Hazard.spike(x, y, 18, SPIKE_WARNING + i * 0.06,
+                        damage));
+            }
+        }
+        spikeWaves++;
     }
 
     /** Leque de cinco projéteis em linha reta, em duas levas (só na fase 2); nenhum persegue o jogador. */
@@ -422,6 +534,18 @@ public final class DungeonKeeperAI extends BaseBehavior {
     /** Combos (investida + onda) executados. */
     public int getCombos() {
         return combos;
+    }
+
+    public int getSequences() {
+        return sequences;
+    }
+
+    public int getWallStuns() {
+        return wallStuns;
+    }
+
+    public int getSpikeWaves() {
+        return spikeWaves;
     }
 
     public int getPhaseChanges() {

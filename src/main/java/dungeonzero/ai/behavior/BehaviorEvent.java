@@ -22,7 +22,9 @@ public record BehaviorEvent(Type type, long id, double time, double dirX, double
     /** Tipos de evento. */
     public enum Type {
         ATTACK, ATTACK_HIT, DODGE, PERFECT_DODGE, BLOCK_START, BLOCK_END, BLOCK_SUCCESS,
-        DAMAGE_TAKEN, SPECIAL_USED, FREQUENCY, COMBINATION, POTION_USED
+        DAMAGE_TAKEN, SPECIAL_USED, FREQUENCY, COMBINATION, POTION_USED,
+        /** Arma vista no golpe (1.3): value = ordinal da categoria, ou -1 de mãos nuas. */
+        WEAPON_SEEN
     }
 
     public static BehaviorEvent of(Type type, long id, double time) {

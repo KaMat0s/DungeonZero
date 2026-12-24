@@ -106,6 +106,15 @@ public final class AIController {
     private double homeY;
     private double patrolTimer;
     private double lastWitnessAttack = -100;
+    /** Leitura da arma do jogador (1.3): categoria vista nos golpes e quantos golpes seguidos com ela. */
+    private int seenCategory = Integer.MIN_VALUE;
+    private int seenSwings;
+    private boolean reloadSeen;
+    /** Tempo vendo o jogador recarregar a besta: só conta como "viu a recarga" depois do tempo de reação. */
+    private double reloadWatch;
+    private double lastGuardBreak = -100;
+    private int weaponReads;
+    private int reportedReads;
     private double lastWitnessDodge = -100;
     private double appliedAdaptation;
     private final double turnRate;
@@ -131,6 +140,10 @@ public final class AIController {
     // =====================================================================================
 
     public void update(AIWorld w, double dt) {
+        while (reportedReads < weaponReads) {
+            reportedReads++;
+            w.stats().recordWeaponRead();
+        }
         memory.update(dt);
         weights.decay(dt);
         witness.update(dt, w.time());
@@ -146,6 +159,8 @@ public final class AIController {
             return;
         }
         perceive(w, dt);
+        reloadWatch = visible && w.player().isReloading() ? reloadWatch + dt : 0;
+        reloadSeen = reloadWatch >= config.reactionTime();
         if (enemy.isStunned()) {
             if (state != AIState.STUNNED) {
                 w.reservations().release(enemy);
@@ -317,6 +332,9 @@ public final class AIController {
         boolean changed = decision.strategy() != strategy || !currentValid;
         w.stats().recordDecision(decision.strategy(), changed, decision.adapted());
         lastDecision = decision;
+        if (decision.strategy() == Strategy.HEAVY_ATTACK && context.playerBlockingTowardMe()) {
+            lastGuardBreak = w.time();
+        }
         appliedAdaptation = context.adaptation() * context.profile().confidence();
         if (decision.adapted()) {
             w.events().onAdaptedDecision(this);
@@ -397,7 +415,8 @@ public final class AIController {
                 memory.getRecentDamage() / enemy.getMaxHp(), memory.getRecentDodgedByPlayer(),
                 insideArea(w.areas(), enemy.getCenterX(), enemy.getCenterY()), aligned, clustered,
                 memory.sawRupture(), memory.sawCollapse(), adaptation, memory.hasLastKnown(), counterReadyTimer > 0,
-                freeTilesAround(room) < 5, behavior.phase(this));
+                freeTilesAround(room) < 5, behavior.phase(this), getWeaponStyle(), visible && reloadSeen,
+                w.time() - lastGuardBreak < dungeonzero.ai.decision.WeaponAdaptation.GUARD_BREAK_INTERVAL);
     }
 
     /** Outro inimigo na mesma linha jogador → este inimigo (alvo duplo de um golpe perfurante). */
@@ -934,6 +953,24 @@ public final class AIController {
         needDecision = needDecision || memory.getRecentDamage() > enemy.getMaxHp() * 0.3;
     }
 
+    /** Estilo da arma do jogador reconhecido (só depois de ver golpes suficientes com a mesma arma). */
+    public dungeonzero.ai.behavior.WeaponStyle getWeaponStyle() {
+        if (seenSwings < dungeonzero.ai.behavior.WeaponStyle.SWINGS_TO_RECOGNIZE) {
+            return dungeonzero.ai.behavior.WeaponStyle.UNKNOWN;
+        }
+        return seenCategory < 0 ? dungeonzero.ai.behavior.WeaponStyle.BALANCED
+                : dungeonzero.ai.behavior.WeaponStyle.of(dungeonzero.items.WeaponCategory.values()[seenCategory]);
+    }
+
+    public boolean isReloadSeen() {
+        return reloadSeen;
+    }
+
+    /** Vezes em que este inimigo reconheceu a arma do jogador. */
+    public int getWeaponReads() {
+        return weaponReads;
+    }
+
     /** A guarda defendeu um golpe: contra-ataque disponível por um instante. */
     public void onGuarded(AIWorld w) {
         guardedHit = true;
@@ -946,6 +983,17 @@ public final class AIController {
         witness.record(event);
         if (event.type() == BehaviorEvent.Type.ATTACK) {
             lastWitnessAttack = event.time();
+        } else if (event.type() == BehaviorEvent.Type.WEAPON_SEEN) {
+            int category = (int) event.value();
+            if (category == seenCategory) {
+                seenSwings++;
+                if (seenSwings == dungeonzero.ai.behavior.WeaponStyle.SWINGS_TO_RECOGNIZE) {
+                    weaponReads++;
+                }
+            } else {
+                seenCategory = category;
+                seenSwings = 1; // arma nova: precisa ver de novo
+            }
         } else if (event.type() == BehaviorEvent.Type.DODGE) {
             lastWitnessDodge = event.time();
             if (feintStart >= 0 && event.time() - feintStart <= 0.6) {

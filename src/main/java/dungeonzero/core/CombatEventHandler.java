@@ -46,6 +46,72 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     private AISystem ai;
     private SoundSystem sound = new SoundSystem(false);
     private double auraAccumulator;
+    /** Cadência de Combate (1.3) e de onde vem "há luta na sala". */
+    private final dungeonzero.combat.CadenceSystem cadence = new dungeonzero.combat.CadenceSystem();
+    private java.util.function.BooleanSupplier inCombat = () -> true;
+
+    void setCombatSupplier(java.util.function.BooleanSupplier supplier) {
+        this.inCombat = supplier == null ? () -> true : supplier;
+    }
+
+    dungeonzero.combat.CadenceSystem getCadence() {
+        return cadence;
+    }
+
+    private void beat(dungeonzero.combat.CadenceSystem.Beat b) {
+        Player p = player.get();
+        boolean slow = p != null && p.getWeapon() != null && p.getWeapon().getCooldown() >= 0.7;
+        cadence.record(b, inCombat.getAsBoolean(), slow);
+    }
+
+    /** Avança a Cadência; um pulso pronto vira uma oportunidade extra de ressonância. */
+    void updateCadence(double dt, Player p) {
+        cadence.update(dt, inCombat.getAsBoolean());
+        if (cadence.consumePulse() && resonance != null) {
+            dungeonzero.combat.ResonanceType type = cadence.pulseFrequency(resonance.getState().getActiveTypes());
+            if (resonance.grantCadencePulse(type)) {
+                statistics.get().recordCadencePulse();
+                effects.spawn("CADÊNCIA", p.getCenterX(), p.getY() - 44, EffectSystem.Kind.PERFECT);
+                particles.burst(p.getCenterX(), p.getCenterY(), 18, 40, 140, 0.5, 2, Palette.FX_SILVER, 0);
+            }
+        }
+    }
+
+    @Override
+    public void onPerfectBlock(long attackId, double x, double y) {
+        sound.play(SoundSystem.Sound.PERFECT_BLOCK);
+        statistics.get().recordBlockedAttack();
+        statistics.get().recordPerfectBlock();
+        statistics.get().recordStableFrequency();
+        resonance.onPerfectBlock(attackId);
+        ai.onBlockSuccess(attackId);
+        effects.spawnBlockFlash(x, y - 8);
+        effects.spawnPerfectFlash(x, y - 8);
+        effects.spawn("BLOQUEIO PERFEITO", x, y - 30, EffectSystem.Kind.PERFECT);
+        particles.burst(x, y - 8, 18, 60, 180, 0.4, 2, Palette.FX_SILVER, 0);
+        sound.play(SoundSystem.Sound.POSTURE_BREAK);
+        beat(dungeonzero.combat.CadenceSystem.Beat.PERFECT_BLOCK);
+        tutorial.trigger(TutorialSystem.Tip.FORTRESS, floorNumber.getAsInt());
+    }
+
+    @Override
+    public void onPrecisePerfectDodge() {
+        resonance.markNextStable();
+        statistics.get().recordStableFrequency();
+    }
+
+    @Override
+    public void onCounterAttack(Enemy enemy) {
+        statistics.get().recordCounterAttack();
+        effects.spawn("CONTRA-ATAQUE", enemy.getCenterX(), enemy.getY() - 46, EffectSystem.Kind.CRITICAL);
+        effects.hitstop(0.05);
+        beat(dungeonzero.combat.CadenceSystem.Beat.COUNTER);
+    }
+
+    @Override
+    public void onComboFinisher() {
+        beat(dungeonzero.combat.CadenceSystem.Beat.COMBO_FINISHER);
+    }
 
     CombatEventHandler(EffectSystem effects, ParticleSystem particles, MessageSystem messages,
                        TutorialSystem tutorial, Supplier<CombatStatistics> statistics,
@@ -78,6 +144,9 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onValidPlayerAttack() {
+        Player p = player.get();
+        beat(p != null && p.getWeaponCategory().isRanged() ? dungeonzero.combat.CadenceSystem.Beat.RANGED_HIT
+                : dungeonzero.combat.CadenceSystem.Beat.HIT);
         statistics.get().recordValidAttack();
         resonance.onValidAttack();
         tutorial.trigger(TutorialSystem.Tip.FURY, floorNumber.getAsInt());
@@ -85,6 +154,7 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onEnemyDamaged(Enemy enemy, int damage) {
+        sound.play(enemy.isMetallic() ? SoundSystem.Sound.HIT_METAL : SoundSystem.Sound.HIT_FLESH);
         Player hitter = player.get();
         if (ai != null && hitter.getWeapon() != null) {
             ai.recordWeaponHit(hitter.getWeapon().getWeaponCategory().name()); // preferência de arma (memória)
@@ -171,6 +241,7 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     @Override
     public void onPostureBreak(Enemy enemy) {
         statistics.get().recordPostureBreak();
+        beat(dungeonzero.combat.CadenceSystem.Beat.POSTURE_BREAK);
         Player reaper = player.get();
         if (reaper.getWeapon() != null && reaper.getWeapon().getEffect() == dungeonzero.items.WeaponEffect.REAPER
                 && reaper.isAlive()) {
@@ -213,6 +284,8 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onAttackBlocked(long attackId, int damage, double x, double y) {
+        sound.play(SoundSystem.Sound.BLOCK);
+        beat(dungeonzero.combat.CadenceSystem.Beat.BLOCK);
         statistics.get().recordBlockedAttack();
         resonance.onBlock(attackId);
         ai.onBlockSuccess(attackId);
@@ -224,6 +297,7 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onPerfectDodge(boolean special, double x, double y) {
+        sound.play(SoundSystem.Sound.PERFECT_DODGE);
         statistics.get().recordPerfectDodge();
         ai.onPerfectDodge();
         effects.spawnPerfectFlash(x, y - 8);
@@ -231,6 +305,7 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
         particles.burst(x, y - 8, 16, 50, 150, 0.45, 2, Palette.FX_BLUE, 0);
         if (!special) {
             resonance.onPerfectDodge();
+            beat(dungeonzero.combat.CadenceSystem.Beat.PERFECT_DODGE);
         }
     }
 
@@ -333,7 +408,27 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     /** Golpe comum iniciado (estatística da arma mais usada). */
     void onWeaponSwing(Player player) {
         dungeonzero.items.Weapon weapon = player.getWeapon();
+        sound.play(SoundSystem.swingFor(weapon == null ? null : weapon.getWeaponCategory()));
         statistics.get().recordWeaponSwing(weapon == null ? "Mãos nuas" : weapon.getName());
+    }
+
+    /** Forma da combinação com a arma (1.3): registrada e mostrada por um instante sobre o personagem. */
+    void onResonanceForm(Player player, dungeonzero.combat.ResonanceForm form) {
+        if (form == null) {
+            return;
+        }
+        statistics.get().recordResonanceForm(form);
+        effects.spawn(form.getDisplayName(), player.getCenterX(), player.getY() - 14, EffectSystem.Kind.PERFECT);
+    }
+
+    /** Habilidade da arma usada (1.3): estatística e um tremor leve nas pesadas. */
+    void onWeaponAbility(Player player, dungeonzero.items.WeaponAbility ability) {
+        statistics.get().recordWeaponAbility(ability);
+        beat(dungeonzero.combat.CadenceSystem.Beat.ABILITY);
+        if (ability.getWindup() >= 0.3) {
+            effects.shake(3, 0.2);
+        }
+        particles.burst(player.getCenterX(), player.getCenterY(), 8, 30, 90, 0.35, 2, Palette.FX_SILVER, 0);
     }
 
     /** Habilidade disparada (registra a modificação, se houver). */

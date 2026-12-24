@@ -168,11 +168,9 @@ class MenuTest {
         tap(KeyEvent.VK_ENTER);
         assertFalse(menu().isTutorialEnabled());
         assertFalse(game.getTutorial().isEnabled());
-        tap(KeyEvent.VK_DOWN);
-        tap(KeyEvent.VK_DOWN);
-        tap(KeyEvent.VK_DOWN);
-        tap(KeyEvent.VK_DOWN);
-        tap(KeyEvent.VK_DOWN); // 1.2: "Reduzir clarões" antes de "Como jogar"
+        for (int i = 0; i < 11; i++) {
+            tap(KeyEvent.VK_DOWN); // 1.3: "Como jogar" depois das opções novas (volume geral … zona morta)
+        }
         tap(KeyEvent.VK_ENTER);
         assertEquals(MenuView.Screen.HOW_TO_PLAY, menu().getScreen());
         tap(KeyEvent.VK_ESCAPE);
@@ -323,7 +321,7 @@ class MenuTest {
     }
 
     @Test
-    @DisplayName("M12 — Fim de partida: ENTER retoma o checkpoint (Expedição), ESC volta ao menu sem \"Continuar\"")
+    @DisplayName("M12 — Fim de partida: ENTER retenta o andar (Expedição); ESC volta ao menu e \"Continuar\" retenta (1.3)")
     void endOfRun() {
         tap(KeyEvent.VK_ENTER);
         tap(KeyEvent.VK_ENTER); // modo: Expedição
@@ -333,13 +331,13 @@ class MenuTest {
         assertEquals(1, game.getRecords().getDeaths());
         tap(KeyEvent.VK_ESCAPE);
         assertEquals(GameState.MENU, game.getState());
-        assertFalse(menu().isContinueAvailable());
-        tap(KeyEvent.VK_ENTER);
-        tap(KeyEvent.VK_ENTER); // modo: Expedição
+        assertTrue(menu().isContinueAvailable(), "voltar ao menu não apaga o progresso");
+        tap(KeyEvent.VK_ENTER); // "Continuar" já vem selecionado
         assertEquals(GameState.PLAYING, game.getState());
+        assertEquals(1, game.getRecords().getDeaths(), "a derrota já contada não conta de novo");
         game.getPlayer().takeDamage(10_000);
         game.update(1 / 60.0);
-        tap(KeyEvent.VK_ENTER);
+        tap(KeyEvent.VK_ENTER); // Retentar andar
         assertEquals(GameState.PLAYING, game.getState());
         assertEquals(2, game.getRecords().getDeaths());
     }
@@ -355,7 +353,7 @@ class MenuTest {
         game.recordAbandonIfActive();
         game.recordAbandonIfActive(); // só uma vez
         RunRecords r = new OptionsStore(store.getFile()).loadRecords();
-        assertEquals(2, r.getRuns());
+        assertEquals(1, r.getRuns(), "na Expedição a derrota não encerra a partida (1.3); o abandono encerra");
         assertEquals(1, r.getDeaths());
         assertEquals(1, r.getAbandoned());
         assertEquals(1, r.getDeepestFloor());

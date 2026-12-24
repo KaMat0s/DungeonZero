@@ -16,6 +16,12 @@ import java.util.Random;
  * projéteis, com a postura quebrada ou exposta e atordoado — nelas o dano é {@link #OPENING_FACTOR}. Atacar sem
  * parar rende pouco; esperar o golpe, esquivar ou bloquear e punir rende muito. Habilidades de Ressonância
  * ignoram a carapaça.
+ * <p>
+ * 1.3 — defesa direcional e placas: a carapaça cobre a frente ({@link #ARMORED_FACTOR}); pelas costas e pelos lados
+ * ela protege menos ({@link #REAR_FACTOR}), então posicionamento conta. São {@link #PLATES} placas: cada quebra de
+ * postura arranca uma, o deixa exposto por {@link #SHATTER_WINDOW} s e afina a frente para sempre. Golpear a carapaça
+ * sem parar (três golpes na frente em {@link #MASH_WINDOW} s) prepara uma réplica curta: apertar botão é punido,
+ * esperar a brecha é premiado.
  */
 public class DungeonKeeper extends Enemy {
 
@@ -29,12 +35,32 @@ public class DungeonKeeper extends Enemy {
     public static final double ARMORED_FACTOR = 0.3;
     public static final double OPENING_FACTOR = 1.25;
     public static final double PUNISH_WINDOW = 1.1;
+    /** Golpes pelos lados e pelas costas fora das brechas. */
+    public static final double REAR_FACTOR = 0.6;
+    /** Ângulo (cos) a partir do qual o golpe conta como frontal: até ~60° da frente. */
+    public static final double FRONT_COS = 0.5;
+    public static final int PLATES = 3;
+    /** Exposição depois de perder uma placa. */
+    public static final double SHATTER_WINDOW = 2.5;
+    /** Cada placa perdida acrescenta isto ao fator da frente. */
+    public static final double PLATE_STEP = 0.12;
+    public static final double MASH_WINDOW = 1.5;
+    public static final int MASH_HITS = 3;
 
     private boolean casting;
     private double openingTimer;
     private boolean wasWinding;
     private int armoredHits;
     private int openingHits;
+    private int rearHits;
+    private int platesLost;
+    private double shatterTimer;
+    private boolean wasBroken;
+    private double time;
+    private double mashA = -100;
+    private double mashB = -100;
+    private boolean riposteReady;
+    private int ripostes;
 
     public DungeonKeeper(double x, double y) {
         super(x, y, 28, 20, BASE_HP, BASE_ATTACK, 72, 520, 1.1, 0.55, 22);
@@ -43,7 +69,15 @@ public class DungeonKeeper extends Enemy {
     @Override
     public void update(double deltaSeconds) {
         super.update(deltaSeconds);
+        time += deltaSeconds;
         openingTimer = Math.max(0, openingTimer - deltaSeconds);
+        shatterTimer = Math.max(0, shatterTimer - deltaSeconds);
+        boolean broken = isPostureBroken();
+        if (broken && !wasBroken && platesLost < PLATES && isAlive()) {
+            platesLost++; // a quebra de postura arranca uma placa
+            shatterTimer = SHATTER_WINDOW;
+        }
+        wasBroken = broken;
         boolean winding = isWindingUp();
         if (wasWinding && !winding && isAlive() && !isStunned()) {
             openingTimer = PUNISH_WINDOW; // golpe solto: a carapaça se abre por um instante
@@ -53,7 +87,24 @@ public class DungeonKeeper extends Enemy {
 
     /** Em brecha: depois do golpe, conjurando, atordoado ou com a postura quebrada/exposta. */
     public boolean isOpen() {
-        return openingTimer > 0 || casting || isStunned() || isPostureBroken() || isPostureExposed();
+        return openingTimer > 0 || shatterTimer > 0 || casting || isStunned() || isPostureBroken()
+                || isPostureExposed();
+    }
+
+    /** Fator da frente com as placas que já caíram. */
+    public double frontFactor() {
+        return ARMORED_FACTOR + PLATE_STEP * platesLost;
+    }
+
+    /** O golpe vem da frente (até ~60° da direção em que ele olha)? */
+    public boolean isFrontal(double sourceX, double sourceY) {
+        double dx = sourceX - getCenterX();
+        double dy = sourceY - getCenterY();
+        double length = Math.hypot(dx, dy);
+        if (length < 1e-6) {
+            return true;
+        }
+        return (dx * getFacingX() + dy * getFacingY()) / length >= FRONT_COS;
     }
 
     @Override
@@ -63,8 +114,55 @@ public class DungeonKeeper extends Enemy {
             openingHits++;
             return base * OPENING_FACTOR;
         }
+        if (!isFrontal(sourceX, sourceY)) {
+            rearHits++;
+            return base * REAR_FACTOR;
+        }
         armoredHits++;
-        return base * ARMORED_FACTOR;
+        noteMash();
+        return base * frontFactor();
+    }
+
+    /** Três golpes na carapaça em pouco tempo: réplica preparada (a IA decide quando usar, com aviso). */
+    private void noteMash() {
+        if (time - mashA <= MASH_WINDOW) {
+            riposteReady = true;
+            mashA = -100;
+            mashB = -100;
+            return;
+        }
+        mashA = mashB;
+        mashB = time;
+    }
+
+    /** Consome a réplica preparada (uma vez). */
+    public boolean consumeRiposte() {
+        boolean ready = riposteReady;
+        riposteReady = false;
+        if (ready) {
+            ripostes++;
+        }
+        return ready;
+    }
+
+    public boolean isRiposteReady() {
+        return riposteReady;
+    }
+
+    public int getRipostes() {
+        return ripostes;
+    }
+
+    public int getPlatesLost() {
+        return platesLost;
+    }
+
+    public int getRearHits() {
+        return rearHits;
+    }
+
+    public double getShatterTimer() {
+        return shatterTimer;
     }
 
     public int getArmoredHits() {

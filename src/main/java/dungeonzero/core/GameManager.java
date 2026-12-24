@@ -152,6 +152,19 @@ public class GameManager implements GameView {
     private ExpeditionMode mode = ExpeditionMode.EXPEDITION;
     private String expeditionId = "";
     private int expeditionDeaths;
+    /** Tentativas por andar nesta expedição (1 = primeira; atravessa retomadas, salvamentos e o fechar do jogo). */
+    private final java.util.TreeMap<Integer, Integer> floorAttempts = new java.util.TreeMap<>();
+    /** Causa da última derrota (inimigo ou perigo), quando identificável. */
+    private String lastDeathCause;
+    /** Tela de derrota: opção destacada e confirmação de nova campanha. */
+    private int gameOverSelection;
+    private boolean confirmNewCampaign;
+    /** Começo da tentativa atual (para estatísticas da tentativa perdida). */
+    private double attemptStartSeconds;
+    private int attemptStartKills;
+    private int attemptStartGold;
+    /** O checkpoint atual veio de uma migração de save antigo (estado carregado, não o começo do andar). */
+    private boolean migratedCheckpoint;
     private boolean checkpointFailedShown;
     private boolean gameOverDetail;
     private dungeonzero.combat.FoundrySystem foundry = new dungeonzero.combat.FoundrySystem(21);
@@ -181,6 +194,11 @@ public class GameManager implements GameView {
     public static final double AUTOSAVE_SECONDS = 15.0;
     private Runnable exitHandler = () -> { };
     private java.util.function.Consumer<Boolean> displayHandler;
+    /** Tamanho da janela no modo janela (1.3). */
+    private java.util.function.Consumer<java.awt.Dimension> windowSizeHandler;
+    /** Controle (1.3): lido uma vez por quadro no laço do jogo. */
+    private dungeonzero.systems.gamepad.GamepadBackend gamepad = dungeonzero.systems.gamepad.GamepadBackend.NONE;
+    private final dungeonzero.systems.gamepad.PadMapper padMapper = new dungeonzero.systems.gamepad.PadMapper();
 
     private GameState state = GameState.MENU;
     private Dungeon dungeon;
@@ -217,6 +235,21 @@ public class GameManager implements GameView {
         this.events = new CombatEventHandler(effects, particles, messages, tutorial,
                 () -> statistics, () -> player, this::getFloorNumber);
         this.resonance = new ResonanceSystem(resonanceConfig, events);
+        combat.getWeaponEffects().setFrequencySource(() -> !resonance.getState().getActiveTypes().isEmpty());
+        items.setFloorSupplier(this::getFloorNumber);
+        shops.setPreferredCategory(() -> player == null || player.getWeapon() == null ? null
+                : player.getWeaponCategory());
+        events.setCombatSupplier(() -> {
+            if (currentRoom == null) {
+                return false;
+            }
+            for (Enemy e : currentRoom.getEnemies()) {
+                if (e.isAlive() && !e.isStructure()) {
+                    return true;
+                }
+            }
+            return false;
+        });
         events.attach(resonance);
         events.attach(ai);
         events.attach(sound);
@@ -244,8 +277,9 @@ public class GameManager implements GameView {
         this.records = optionsStore.loadRecords();
         this.classicRecords = optionsStore.loadRecords(CLASSIC_PREFIX);
         this.menu = new MenuController(input, optionsStore.load(), optionsStore, this::applyOptions,
-                () -> isRunInProgress() || hasSavedRun(), () -> records);
+                this::canContinue, () -> records);
         this.menu.setClassicRecords(() -> classicRecords);
+        this.menu.setGamepadStatus(() -> gamepad.describe());
         this.menu.setLegacyLine(() -> {
             StringBuilder b = new StringBuilder("Legado do Zero: ");
             int n = 0;
@@ -259,7 +293,23 @@ public class GameManager implements GameView {
                     .toString();
         });
         applyOptions(menu.getOptions());
-        menu.setSavedRunInfo(() -> isRunInProgress() || !hasSavedRun() ? "" : RunSave.describe(RunSave.read(savePath)));
+        menu.setSavedRunInfo(this::describeContinue);
+    }
+
+    /** Texto de "Continuar" no menu: o que será carregado. */
+    private String describeContinue() {
+        if (isRunInProgress()) {
+            return "";
+        }
+        if (hasSavedRun()) {
+            return RunSave.describe(RunSave.read(savePath));
+        }
+        java.util.Properties pending = checkpoints.readPending();
+        if (pending != null) {
+            return "Retentar o andar " + pending.getProperty("checkpoint.floor", pending.getProperty("floor", "?"))
+                    + " (derrota) · " + ExpeditionMode.parse(pending.getProperty("expedition.mode")).getDisplayName();
+        }
+        return "";
     }
 
     /** Aplica tela cheia (true) ou janela (false); o Game troca o modo da janela. Null = sem janela (testes). */
@@ -270,6 +320,27 @@ public class GameManager implements GameView {
         }
     }
 
+    /** Recebe o tamanho da janela escolhido nas opções (1.3); aplicado já com o valor atual. */
+    public void setWindowSizeHandler(java.util.function.Consumer<java.awt.Dimension> handler) {
+        this.windowSizeHandler = handler;
+        int[] size = GameOptions.WINDOW_SIZES[menu.getOptions().getWindowSize()];
+        handler.accept(new java.awt.Dimension(size[0], size[1]));
+    }
+
+    /** Fonte do controle (1.3). */
+    public void setGamepad(dungeonzero.systems.gamepad.GamepadBackend backend) {
+        this.gamepad = backend == null ? dungeonzero.systems.gamepad.GamepadBackend.NONE : backend;
+        menu.setGamepadStatus(gamepad::describe);
+    }
+
+    public dungeonzero.systems.gamepad.GamepadBackend getGamepad() {
+        return gamepad;
+    }
+
+    public InputHandler getInput() {
+        return input;
+    }
+
     /** O que fazer quando o jogador escolhe "Sair" no menu (o Game fecha a janela). */
     public void setExitHandler(Runnable exitHandler) {
         this.exitHandler = exitHandler;
@@ -277,8 +348,15 @@ public class GameManager implements GameView {
 
     /** Aplica volume e dicas na hora (chamado ao mudar uma opção). */
     private void applyOptions(GameOptions options) {
-        sound.setVolumes(options.getMusicVolume(), options.getEffectsVolume());
-        music.setVolume(options.getMusicVolume());
+        sound.setVolumes(options.effectiveMusic(), options.effectiveEffects());
+        music.setVolume(options.effectiveMusic());
+        dungeonzero.ui.VisualComfort.setBrightness(options.getBrightness());
+        particles.setDensity(GameOptions.PARTICLE_DENSITY[options.getParticles()]);
+        input.applyBindings(options.getKeyOverrides());
+        if (windowSizeHandler != null) {
+            int[] size = GameOptions.WINDOW_SIZES[options.getWindowSize()];
+            windowSizeHandler.accept(new java.awt.Dimension(size[0], size[1]));
+        }
         dungeonzero.ui.VisualComfort.setReduceFlashes(options.isReduceFlashes());
         tutorial.setEnabled(options.isTutorialEnabled());
         effects.setShakeScale(options.isReduceShake() ? 0.25 : 1.0);
@@ -316,6 +394,9 @@ public class GameManager implements GameView {
         ItemCatalog.setLegacyLocked(expeditionLocked);
         expeditionId = java.util.UUID.randomUUID().toString();
         expeditionDeaths = 0;
+        floorAttempts.clear();
+        lastDeathCause = null;
+        migratedCheckpoint = false;
         checkpoints.clear("nova expedição");
         Floor floor = generateFloor(1);
         Point spawn = floor.getStartRoom().getSpawnTile();
@@ -379,7 +460,10 @@ public class GameManager implements GameView {
                 || dungeon == null || getFloor() == null || !activeRun) {
             return false;
         }
+        long t0 = System.nanoTime();
         java.util.Properties data = captureRun();
+        lastCaptureNanos = System.nanoTime() - t0;
+        saveCount++;
         autosaveTimer = 0;
         if (!saveWriter.isLastWriteOk() && !saveWarningShown) {
             saveWarningShown = true;
@@ -436,7 +520,7 @@ public class GameManager implements GameView {
             data.setProperty("sp." + i, String.valueOf(spawned));
         }
         dungeonzero.utils.FieldState.exportNamed(player, "pc.", data, "attackCooldown", "dodgeCooldown",
-                "invulnerabilityTimer");
+                "invulnerabilityTimer", "abilityCooldown", "bolts", "reloadTimer");
         data.setProperty("potionCooldown", String.valueOf(items.getPotionCooldown()));
         dungeonzero.utils.FieldState.export(resonance, "res.", data, RESONANCE_PARTS);
         dungeonzero.utils.FieldState.export(player.getCorruption(), "cor.", data);
@@ -495,6 +579,24 @@ public class GameManager implements GameView {
         if (saveWriter != null) {
             saveWriter.flush();
         }
+        checkpoints.flush();
+    }
+
+    /** Gravações automáticas feitas nesta sessão e tempo da última captura do estado (testes e medições). */
+    private int saveCount;
+    private long lastCaptureNanos;
+
+    /** Pede uma gravação no próximo quadro, como os gatilhos do jogo (testes). */
+    void requestSaveForTest() {
+        requestAutosave();
+    }
+
+    int getSaveCount() {
+        return saveCount;
+    }
+
+    long getLastCaptureNanos() {
+        return lastCaptureNanos;
     }
 
     /** Estado completo da partida no formato do salvamento (também usado pelos checkpoints). */
@@ -519,6 +621,10 @@ public class GameManager implements GameView {
         }
         data.setProperty("expedition.mode", mode.name());
         data.setProperty("expedition.deaths", String.valueOf(expeditionDeaths));
+        data.setProperty("expedition.attempts", encodeAttempts());
+        data.setProperty("save.format", String.valueOf(SAVE_FORMAT));
+        data.setProperty("reward.useless", items.getGuarantee().getUselessStreak() + ";"
+                + items.getGuarantee().getAttuned());
         return data;
     }
 
@@ -527,17 +633,73 @@ public class GameManager implements GameView {
      * Chamado na sala de entrada, antes de qualquer combate, compra ou coleta do andar.
      */
     private void recordCheckpoint() {
+        markAttemptStart();
         if (!mode.usesCheckpoints() || player == null || !player.isAlive()
                 || !CheckpointManager.isCheckpointFloor(getFloorNumber())) {
             return;
         }
+        floorAttempts.putIfAbsent(getFloorNumber(), 1);
+        migratedCheckpoint = false;
         boolean ok = checkpoints.record(captureRun(), expeditionId, getFloorNumber());
-        if (ok && getFloorNumber() > 1) {
-            messages.show("Checkpoint registrado: andar " + getFloorNumber());
-        } else if (!ok && checkpoints.getFile() != null && !checkpointFailedShown) {
+        if (!ok && checkpoints.getFile() != null && !checkpointFailedShown) {
             checkpointFailedShown = true;
             messages.show("Não foi possível gravar o checkpoint no disco.");
         }
+    }
+
+    /** Formato do salvamento: 13 = checkpoints por andar e registro de tentativas (1.3.0). */
+    static final int SAVE_FORMAT = 13;
+
+    private void markAttemptStart() {
+        attemptStartSeconds = playTimeSeconds;
+        attemptStartKills = statistics == null ? 0 : statistics.getEnemiesDefeated();
+        attemptStartGold = player == null ? 0 : player.getWallet().getCollected();
+    }
+
+    private String encodeAttempts() {
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<Integer, Integer> e : floorAttempts.entrySet()) {
+            b.append(b.length() == 0 ? "" : ";").append(e.getKey()).append(':').append(e.getValue());
+        }
+        return b.toString();
+    }
+
+    private void decodeAttempts(String text) {
+        floorAttempts.clear();
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        for (String part : text.split(";")) {
+            String[] kv = part.split(":");
+            if (kv.length == 2) {
+                try {
+                    int f = Integer.parseInt(kv[0].strip());
+                    int n = Integer.parseInt(kv[1].strip());
+                    if (f >= 1 && f <= GameConfig.FINAL_FLOOR && n >= 1) {
+                        floorAttempts.put(f, n);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // entrada danificada: ignorada (as outras continuam valendo)
+                }
+            }
+        }
+    }
+
+    /** Tentativa atual no andar (1 = primeira). */
+    @Override
+    public int getFloorAttempt() {
+        return floorAttempts.getOrDefault(getFloorNumber(), 1);
+    }
+
+    /** Causa da última derrota, ou null. */
+    @Override
+    public String getLastDeathCause() {
+        return lastDeathCause;
+    }
+
+    /** O checkpoint vigente é de migração de save antigo (não o começo do andar). */
+    public boolean isMigratedCheckpoint() {
+        return migratedCheckpoint;
     }
 
     /** Há checkpoint desta expedição para retomar depois de uma derrota. */
@@ -548,6 +710,11 @@ public class GameManager implements GameView {
     /** Resumo do checkpoint desta expedição (andar, nível, ouro, itens), ou null. */
     public CheckpointManager.Summary getCheckpointSummary() {
         return mode.usesCheckpoints() ? checkpoints.summary(expeditionId) : null;
+    }
+
+    @Override
+    public boolean hasFloorCheckpoint() {
+        return mode != ExpeditionMode.CLASSIC && activeRun;
     }
 
     public ExpeditionMode getExpeditionMode() {
@@ -564,9 +731,12 @@ public class GameManager implements GameView {
         if (c == null) {
             return null;
         }
-        return new String[]{"Checkpoint: andar " + c.floor() + " (" + GameConfig.floorName(c.floor()) + ")",
+        String where = migratedCheckpoint
+                ? "Checkpoint de migração: andar " + c.floor() + " (estado do save da versão anterior)"
+                : "Checkpoint: começo do andar " + c.floor() + " (" + GameConfig.floorName(c.floor()) + ")";
+        return new String[]{where,
                 "Restaura: nível " + c.level() + ", " + c.gold() + " de ouro, inventário e equipamentos daquele momento",
-                "O progresso feito depois do checkpoint não é mantido."};
+                "Andares anteriores continuam concluídos; o progresso feito neste andar não é mantido."};
     }
 
     @Override
@@ -667,15 +837,40 @@ public class GameManager implements GameView {
         if (data == null) {
             return false;
         }
-        int deaths = expeditionDeaths + 1;
+        return resumeFrom(data);
+    }
+
+    /**
+     * Retoma de um checkpoint com retomada pendente (morreu e voltou ao menu ou fechou o jogo): "Continuar" no menu.
+     * A derrota já foi contada quando aconteceu.
+     */
+    boolean resumePendingCheckpoint() {
+        java.util.Properties data = checkpoints.readPending();
+        return data != null && resumeFrom(data);
+    }
+
+    /** Há uma derrota com retomada pendente gravada no checkpoint. */
+    public boolean hasPendingRetry() {
+        return checkpoints.readPending() != null;
+    }
+
+    private boolean resumeFrom(java.util.Properties data) {
+        boolean migrated = "true".equals(data.getProperty("checkpoint.migrated"));
         if (!loadRun(data, checkpoints.getFile())) {
             return false;
         }
-        expeditionDeaths = deaths;
+        migratedCheckpoint = migrated;
+        // A retomada vale para esta tentativa: o checkpoint volta a ser só o começo do andar (sem pendência).
+        java.util.Properties clean = new java.util.Properties();
+        clean.putAll(data);
+        clean.remove("pending.retry");
+        checkpoints.record(clean, expeditionId, getFloorNumber());
+        markAttemptStart();
         recordsFor(mode).recordCheckpointResume();
         saveRecords();
-        RunSave.log(checkpoints.getFile(), "retomado: andar " + getFloorNumber() + ", derrota " + deaths);
-        messages.show("Retomado do checkpoint do andar " + getFloorNumber());
+        RunSave.log(checkpoints.getFile(), "retomado: andar " + getFloorNumber() + ", tentativa " + getFloorAttempt()
+                + ", derrotas " + expeditionDeaths);
+        messages.show("Andar " + getFloorNumber() + " — tentativa " + getFloorAttempt());
         saveNow(false);
         return true;
     }
@@ -697,6 +892,14 @@ public class GameManager implements GameView {
     @Override
     public double getSaveIndicator() {
         return saveIndicator;
+    }
+
+    /**
+     * Pede uma gravação no próximo quadro (entrar em sala, comprar, coletar equipamento, derrotar chefe). Vários
+     * pedidos no mesmo quadro viram uma gravação; a escrita em disco acontece na thread de gravação.
+     */
+    private void requestAutosave() {
+        saveRequested = true;
     }
 
     /** Salvamento automático: no máximo {@link #AUTOSAVE_SECONDS} s de jogo entre gravações. */
@@ -757,6 +960,11 @@ public class GameManager implements GameView {
             mode = ExpeditionMode.parse(data.getProperty("expedition.mode"));
             expeditionId = data.getProperty("expedition.id", "legado-" + seed); // salvos da 1.1.0 ganham um id
             expeditionDeaths = Integer.parseInt(data.getProperty("expedition.deaths", "0"));
+            decodeAttempts(data.getProperty("expedition.attempts"));
+            String[] reward = data.getProperty("reward.useless", "0;0").split(";");
+            String cause = data.getProperty("death.cause", "");
+            lastDeathCause = cause.isBlank() ? null : cause;
+            migratedCheckpoint = false;
             dungeon = new Dungeon(seed, RunSave.decode(data.getProperty("rng.dungeon"), Random.class));
             String[] luck = data.getProperty("luck", "0;0").split(";");
             lootLuck.restore(Integer.parseInt(luck[0]), Integer.parseInt(luck[1]));
@@ -778,6 +986,7 @@ public class GameManager implements GameView {
             ItemCatalog.setLegacyLocked(expeditionLocked);
             decisions.restore(data);
             Floor floor = generateFloor(floorNumber);
+            items.getGuarantee().restore(Integer.parseInt(reward[0]), reward.length > 1 ? Integer.parseInt(reward[1]) : 0);
             ai.setFloor(floorNumber);
             Room room = floor.getStartRoom();
             if (RunSave.hasFloorState(data)) {
@@ -796,6 +1005,10 @@ public class GameManager implements GameView {
             }
             RunSave.log(source, "carregado: andar " + floorNumber + ", tempo " + data.getProperty("playTime"));
             enterRoom(room);
+            markAttemptStart();
+            if (source != null && source.equals(savePath)) {
+                migrateCheckpointIfNeeded(data, floorNumber);
+            }
             if (data.getProperty("ai.floor") != null) {
                 restoreCombatState(data); // depois de entrar na sala: a IA retoma a luta nela
             }
@@ -822,6 +1035,38 @@ public class GameManager implements GameView {
             RunSave.quarantine(source, String.valueOf(e));
             return false;
         }
+    }
+
+    /**
+     * Saves anteriores à 1.3 (checkpoints a cada cinco andares) podem não ter o começo do andar atual gravado. Sem
+     * inventar esse estado: se o checkpoint desta expedição falta ou é de um andar anterior, o estado carregado vira
+     * um <b>checkpoint de migração</b> (marcado como tal e anunciado). A partir do próximo andar, o checkpoint volta a
+     * ser o começo de cada andar.
+     */
+    private void migrateCheckpointIfNeeded(java.util.Properties loaded, int floorNumber) {
+        if (!mode.usesCheckpoints() || checkpoints.getFile() == null) {
+            return;
+        }
+        CheckpointManager.Summary existing = checkpoints.summary(expeditionId);
+        if (existing != null && existing.floor() >= floorNumber) {
+            return; // já há o começo deste andar
+        }
+        java.util.Properties p = new java.util.Properties();
+        p.putAll(loaded);
+        p.setProperty("checkpoint.migrated", "true");
+        floorAttempts.putIfAbsent(floorNumber, 1);
+        p.setProperty("expedition.attempts", encodeAttempts());
+        checkpoints.record(p, expeditionId, floorNumber);
+        migratedCheckpoint = true;
+        RunSave.log(checkpoints.getFile(), "migração: checkpoint " + (existing == null ? "ausente" : "do andar "
+                + existing.floor()) + " → estado carregado do andar " + floorNumber);
+        messages.show("Save de versão anterior: o checkpoint deste andar é o ponto carregado; a partir do próximo"
+                + " andar, cada andar terá o seu.", 5.0);
+    }
+
+    /** "Continuar" no menu: partida em memória, partida gravada ou derrota com retomada pendente. */
+    public boolean canContinue() {
+        return isRunInProgress() || hasSavedRun() || hasPendingRetry();
     }
 
     /**
@@ -888,6 +1133,22 @@ public class GameManager implements GameView {
 
     /** Novo jogo por cima de uma partida gravada (não carregada nesta sessão): ela conta como abandonada. */
     private void abandonSavedRun() {
+        if (!isRunInProgress() && !hasSavedRun()) {
+            java.util.Properties pending = checkpoints.readPending();
+            if (pending != null) {
+                try {
+                    CombatStatistics at = RunSave.readCombatStatistics(pending);
+                    int collected = Integer.parseInt(pending.getProperty("wallet", "0;0").split(";")[1]);
+                    recordsFor(ExpeditionMode.parse(pending.getProperty("expedition.mode"))).record(
+                            RunRecords.Outcome.ABANDONED, Integer.parseInt(pending.getProperty("floor", "1")),
+                            at.getEnemiesDefeated(), collected, Double.parseDouble(pending.getProperty("playTime", "0")));
+                    saveRecords();
+                } catch (RuntimeException ignored) {
+                    // checkpoint danificado: só é descartado
+                }
+                checkpoints.clear("nova campanha por cima de uma retomada pendente");
+            }
+        }
         if (isRunInProgress() || !hasSavedRun()) {
             return;
         }
@@ -909,6 +1170,11 @@ public class GameManager implements GameView {
 
     /** Um passo da simulação. Chamado pelo GameLoop a cada quadro. */
     public void update(double deltaSeconds) {
+        if (gamepad.isConnected()) {
+            dungeonzero.systems.gamepad.PadMapper.Result pad = padMapper.update(gamepad.poll(),
+                    menu.getOptions().deadzoneValue());
+            input.applyPad(pad.held(), pad.pressed());
+        }
         input.beginFrame();
         updateMusic(deltaSeconds);
         if (checkRequest != 0) {
@@ -945,8 +1211,12 @@ public class GameManager implements GameView {
                         input.suppressHeld();
                         if (isRunInProgress()) {
                             state = GameState.PLAYING;
-                        } else if (!loadSavedRun()) {
-                            menu.showFeedback("A partida salva não pôde ser carregada; o arquivo foi guardado em run.falhou-*.");
+                        } else if (hasSavedRun()) {
+                            if (!loadSavedRun()) {
+                                menu.showFeedback("A partida salva não pôde ser carregada; o arquivo foi guardado em run.falhou-*.");
+                            }
+                        } else if (!resumePendingCheckpoint()) {
+                            menu.showFeedback("O checkpoint não pôde ser carregado; o arquivo foi guardado à parte.");
                         }
                     }
                     case QUIT -> {
@@ -982,11 +1252,10 @@ public class GameManager implements GameView {
                     }
                 }
             }
-            case GAME_OVER, VICTORY -> {
+            case GAME_OVER -> updateGameOver();
+            case VICTORY -> {
                 if (input.wasPressed(GameAction.CONFIRM)) {
-                    if (state != GameState.GAME_OVER || !resumeFromCheckpoint()) {
-                        newGame();
-                    }
+                    newGame();
                 } else if (input.wasPressed(GameAction.NEW_RUN)) {
                     newGame();
                 } else if (input.wasPressed(GameAction.MOVE_DOWN)) {
@@ -1014,6 +1283,153 @@ public class GameManager implements GameView {
         menu.openPause();
         // Pode vir da thread do Swing (janela perdeu o foco): a gravação é feita no próximo quadro, na thread do jogo.
         saveRequested = true;
+    }
+
+    /** Opções da tela de derrota, na ordem exibida. */
+    public enum GameOverOption {
+        RETRY("Retentar andar"),
+        STATS("Estatísticas da tentativa"),
+        MENU("Menu principal"),
+        NEW_CAMPAIGN("Nova campanha");
+
+        private final String label;
+
+        GameOverOption(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
+    /** Opções disponíveis agora (sem checkpoint, "Retentar andar" não aparece). */
+    public java.util.List<GameOverOption> getGameOverOptions() {
+        if (hasCheckpoint()) {
+            return java.util.List.of(GameOverOption.values());
+        }
+        // sem checkpoint (Clássica ou sem disco): a opção principal é começar outra campanha
+        return java.util.List.of(GameOverOption.NEW_CAMPAIGN, GameOverOption.STATS, GameOverOption.MENU);
+    }
+
+    @Override
+    public java.util.List<dungeonzero.combat.WeaponAbilitySystem.Bolt> getPlayerBolts() {
+        return combat.getWeaponAbilities().getBolts();
+    }
+
+    @Override
+    public java.util.List<dungeonzero.combat.WeaponAbilitySystem.StrikeFx> getWeaponStrikeFx() {
+        return combat.getWeaponAbilities().getRecentStrikes();
+    }
+
+    /** Cadência de Combate (HUD, bot e testes). */
+    public dungeonzero.combat.CadenceSystem getCadence() {
+        return events.getCadence();
+    }
+
+    @Override
+    public double getCadenceFraction() {
+        return events.getCadence().getFraction();
+    }
+
+    private boolean dropLoot(Enemy enemy) {
+        items.notePlayerWeapon(player.getWeapon());
+        return items.dropEnemyLoot(enemy, currentRoom, getFloorNumber(), dungeon.getRandom()) != null;
+    }
+
+    /** Sistema de combate (bot e testes). */
+    public dungeonzero.combat.CombatSystem getCombat() {
+        return combat;
+    }
+
+    @Override
+    public java.util.List<String> getGameOverOptionLabels() {
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        for (GameOverOption o : getGameOverOptions()) {
+            labels.add(o.getLabel());
+        }
+        return labels;
+    }
+
+    @Override
+    public int getGameOverSelection() {
+        return Math.min(gameOverSelection, getGameOverOptions().size() - 1);
+    }
+
+    @Override
+    public boolean isConfirmingNewCampaign() {
+        return confirmNewCampaign;
+    }
+
+    /** Tela de derrota: setas escolhem, ENTER confirma; atalhos [R]/[ENTER] retentar, [S] estatísticas, [ESC] menu. */
+    private void updateGameOver() {
+        if (confirmNewCampaign) {
+            if (input.wasPressed(GameAction.CONFIRM) || input.wasPressed(GameAction.NEW_RUN)) {
+                confirmNewCampaign = false;
+                startNewCampaignAfterDeath();
+            } else if (input.wasPressed(GameAction.PAUSE) || input.wasPressed(GameAction.MOVE_UP)
+                    || input.wasPressed(GameAction.MOVE_DOWN)) {
+                confirmNewCampaign = false;
+            }
+            return;
+        }
+        java.util.List<GameOverOption> options = getGameOverOptions();
+        int sel = getGameOverSelection();
+        if (input.wasPressed(GameAction.MOVE_UP)) {
+            gameOverSelection = (sel + options.size() - 1) % options.size();
+        } else if (input.wasPressed(GameAction.MOVE_DOWN)) {
+            gameOverSelection = (sel + 1) % options.size();
+        } else if (input.wasPressed(GameAction.CONFIRM)) {
+            activateGameOver(options.get(sel));
+        } else if (input.wasPressed(GameAction.NEW_RUN)) {
+            activateGameOver(GameOverOption.NEW_CAMPAIGN);
+        } else if (input.wasPressed(GameAction.PAUSE)) {
+            if (gameOverDetail || commerceReportVisible) {
+                gameOverDetail = false;
+                commerceReportVisible = false;
+            } else {
+                activateGameOver(GameOverOption.MENU);
+            }
+        } else if (input.wasPressed(GameAction.INVENTORY)) {
+            commerceReportVisible = !commerceReportVisible;
+        }
+    }
+
+    private void activateGameOver(GameOverOption option) {
+        switch (option) {
+            case RETRY -> {
+                if (!resumeFromCheckpoint()) {
+                    messages.show("O checkpoint não pôde ser carregado.");
+                }
+            }
+            case STATS -> {
+                gameOverDetail = !gameOverDetail;
+                commerceReportVisible = false;
+            }
+            case MENU -> {
+                discardRun(); // o checkpoint com a retomada pendente continua no disco: "Continuar" retoma
+                returnToMenu();
+            }
+            case NEW_CAMPAIGN -> {
+                if (mode.usesCheckpoints() && hasCheckpoint()) {
+                    confirmNewCampaign = true; // há uma expedição para retomar: pede confirmação
+                } else {
+                    newGame();
+                }
+            }
+        }
+    }
+
+    /** Nova campanha depois de uma derrota com checkpoint: a expedição atual conta como abandonada. */
+    private void startNewCampaignAfterDeath() {
+        if (mode.usesCheckpoints() && player != null) {
+            RunRecords target = recordsFor(mode);
+            // o que vale da expedição é o estado do checkpoint (a tentativa perdida já foi somada na derrota)
+            target.record(RunRecords.Outcome.ABANDONED, getFloorNumber(), attemptStartKills, attemptStartGold,
+                    attemptStartSeconds);
+            saveRecords();
+        }
+        newGame();
     }
 
     /**
@@ -1050,6 +1466,35 @@ public class GameManager implements GameView {
         if (isRunInProgress()) {
             recordRun(RunRecords.Outcome.ABANDONED);
         }
+    }
+
+    /**
+     * Derrota. Expedição: conta a derrota e a tentativa, grava o registro no checkpoint (a retomada fica pendente
+     * mesmo voltando ao menu ou fechando o jogo) e apaga só o salvamento normal (o estado da derrota não é
+     * continuável). Clássica: a expedição termina.
+     */
+    private void onPlayerDeath() {
+        lastDeathCause = player.getKilledBy();
+        if (!mode.usesCheckpoints()) {
+            recordRun(RunRecords.Outcome.DEATH);
+            return;
+        }
+        int floor = getFloorNumber();
+        expeditionDeaths++;
+        floorAttempts.put(floor, getFloorAttempt() + 1); // a próxima tentativa neste andar
+        RunRecords target = recordsFor(mode);
+        target.recordExpeditionDeath(floor, statistics.getEnemiesDefeated() - attemptStartKills,
+                player.getWallet().getCollected() - attemptStartGold, playTimeSeconds - attemptStartSeconds);
+        saveRecords();
+        if (saveWriter != null) {
+            saveWriter.cancelPending();
+        }
+        RunSave.delete(savePath, "derrota no andar " + floor + ": retomar do checkpoint");
+        boolean ok = checkpoints.recordDeath(expeditionId, expeditionDeaths, encodeAttempts(), lastDeathCause);
+        if (!ok) {
+            RunSave.log(checkpoints.getFile(), "sem checkpoint válido para registrar a derrota");
+        }
+        activeRun = false;
     }
 
     private void recordRun(RunRecords.Outcome outcome) {
@@ -1111,6 +1556,16 @@ public class GameManager implements GameView {
         resonance.setPotionFrequencyBonus(player.getBuffs().frequencyBonus());
         resonance.setEfficiency(player.getAttributes().value(Attribute.RESONANCE_EFFICIENCY)
                 - player.getCorruption().resonanceInstability());
+        // 1.3: técnicas da Chrys e sinergias de equipamento, aplicadas em cada sistema
+        dungeonzero.combat.BuildTuning tuning = dungeonzero.combat.BuildTuning.from(
+                resonance.getLoadout().getEnchantment(), player);
+        combat.setTuning(tuning);
+        abilities.setTuning(tuning);
+        controller.getEnvironment().setDamageScale(tuning.environmentDamage());
+        events.getCadence().setTuning(tuning.pulseCooldown(), tuning.cadenceDecay());
+        player.setAbilityCooldownScale(tuning.abilityCooldown());
+        player.setPerfectBlockBonus(tuning.perfectBlockBonus());
+        player.setDodgeRecoveryScale(tuning.dodgeRecovery());
     }
 
     private void updatePlaying(double dt) {
@@ -1153,6 +1608,11 @@ public class GameManager implements GameView {
         List<ItemSystem.Pickup> picked = items.updateDrops(dt, currentRoom, player);
         if (!picked.isEmpty()) {
             itemEvents.onPickups(picked);
+            for (ItemSystem.Pickup pick : picked) {
+                if (pick.collected() && pick.item() instanceof dungeonzero.items.Equipment) {
+                    requestAutosave(); // equipamento coletado
+                }
+            }
             tutorial.trigger(TutorialSystem.Tip.ITEMS, getFloorNumber());
         }
         if (!safe) {
@@ -1172,6 +1632,7 @@ public class GameManager implements GameView {
             }
         }
         events.updateAmbient(dt, player, resonance.getState());
+        events.updateCadence(dt, player);
         particles.update(dt);
         effects.update(dt);
         messages.update(dt);
@@ -1181,7 +1642,9 @@ public class GameManager implements GameView {
             state = GameState.GAME_OVER;
             gameOverDetail = false;
             commerceReportVisible = false;
-            recordRun(RunRecords.Outcome.DEATH);
+            gameOverSelection = 0;
+            confirmNewCampaign = false;
+            onPlayerDeath();
             ai.endRun();
             abilities.cancelPending();
             messages.clear();
@@ -1206,7 +1669,8 @@ public class GameManager implements GameView {
             dungeonzero.ai.behavior.PlayerBehaviorProfile prof = ai.getDungeonMemory().getProfile();
             floorPlan = prof == null ? dungeonzero.dungeon.EncounterDirector.Plan.neutral()
                     : dungeonzero.dungeon.EncounterDirector.plan(prof.aggression(), prof.defense(), prof.evasion(),
-                    prof.caution(), prof.confidence(), ai.getDungeonMemory().getCombatsObserved());
+                    prof.caution(), prof.confidence(), ai.getDungeonMemory().getCombatsObserved(),
+                    ai.getDungeonMemory().weaponPreference());
         } else {
             floorPlan = dungeonzero.dungeon.EncounterDirector.Plan.neutral();
         }
@@ -1250,12 +1714,14 @@ public class GameManager implements GameView {
         particles.clear();
         effects.clear();
         combat.reset();
+        player.cancelAbility();
         abilities.cancelPending(); // a segunda onda do Colapso Ecoante não segue o jogador
         controller.reset();
     }
 
     private void enterRoom(Room room) {
         currentRoom = room;
+        requestAutosave(); // ao entrar numa sala (gravado no próximo quadro, fora desta chamada)
         boolean firstVisit = !room.isVisited();
         room.markVisited();
         if (room.isSafeZone()) {
@@ -1422,6 +1888,7 @@ public class GameManager implements GameView {
         MerchantController.Outcome outcome = merchantController.update(player);
         if (player.getWallet().getSpent() != spentBefore || player.getWallet().getSalesIncome() != salesBefore) {
             sound.play(SoundSystem.Sound.COINS);
+            requestAutosave(); // compra ou venda
         }
         if (outcome == MerchantController.Outcome.CLOSE) {
             String farewell = merchantController.getFarewell();
@@ -1494,7 +1961,7 @@ public class GameManager implements GameView {
                     currentRoom.getCoins().add(new GoldCoin(enemy.getCenterX(), enemy.getCenterY(), gold));
                 }
                 if (!enemy.isBoss() && !enemy.isStructure()
-                        && items.dropEnemyLoot(enemy, currentRoom, getFloorNumber(), dungeon.getRandom()) != null) {
+                        && dropLoot(enemy)) {
                     itemEvents.onEnemyLoot(enemy.getCenterX(), enemy.getCenterY());
                 }
                 int xp;
@@ -1515,6 +1982,7 @@ public class GameManager implements GameView {
             currentRoom.getHazards().removeIf(h -> h.getKind() != Hazard.Kind.CRYSTAL_PATCH);
             currentRoom.getProjectiles().clear();
             events.onBossDefeated(bossDefeated);
+            requestAutosave(); // chefe derrotado
             if (bossDefeated instanceof dungeonzero.entities.foundry.Varkos) {
                 grantLegacy(dungeonzero.systems.LegacyProgression.Unlock.PRESS_FORGE);
             } else if (bossDefeated instanceof dungeonzero.entities.foundry.Axioma) {

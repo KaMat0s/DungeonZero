@@ -61,11 +61,30 @@ public class ParticleSystem {
 
     private final List<Particle> particles = new ArrayList<>();
     private final Random random = new Random(20261216L);
+    private double density = 1.0;
+    private double budget;
+
+    /** Fração das partículas mantida (0,1 a 1). */
+    public void setDensity(double value) {
+        density = Math.max(0.1, Math.min(1.0, value));
+        budget = 0;
+    }
+
+    public double getDensity() {
+        return density;
+    }
 
     /** Emite uma partícula. Ignorada se o limite foi atingido. */
     public void emit(double x, double y, double vx, double vy, double gravity, double life, int size, int argb) {
         if (particles.size() >= MAX_PARTICLES || life <= 0) {
             return;
+        }
+        if (density < 1) { // opção "Partículas": descarta uma parte, sempre na mesma proporção
+            budget += density;
+            if (budget < 1) {
+                return;
+            }
+            budget -= 1;
         }
         particles.add(new Particle(x, y, vx, vy, gravity, life, size, argb));
     }

@@ -13,5 +13,7 @@ public enum ShopScreen {
     /** Chrys: resumo das modificações adquiridas e equipadas. */
     CONSULT,
     /** Chloe: forja (aprimora a arma equipada). */
-    UPGRADE
+    UPGRADE,
+    /** Chloe: fundir equipamento guardado em crédito para a forja (1.3). */
+    SALVAGE
 }

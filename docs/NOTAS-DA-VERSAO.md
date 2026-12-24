@@ -1,3 +1,26 @@
+## Dungeon Zero 1.3.0 — Domínio das Ressonâncias
+
+**Downloads** (gerados pelo GitHub Actions no Windows)
+- `DungeonZero-Setup.exe` — instalador para Windows (sem administrador).
+- `DungeonZero-Windows-x64-Portable.zip` — versão portátil: extraia e abra `DungeonZero.exe` (já traz o Java).
+- `DungeonZero.jar` — para quem tem Java 17 ou mais novo: `java -jar DungeonZero.jar`.
+
+**Novidades**
+- **Checkpoint em todos os 30 andares.** Morreu? A tela de derrota mostra quem venceu você e oferece Retentar andar, Estatísticas da tentativa, Menu principal ou Nova campanha. Salvos da 1.2 ganham um checkpoint do andar atual.
+- **Arsenal:** 5 categorias novas (rapier, alabarda, mangual, manoplas, besta) e 20 armas novas; **combos** por categoria e **habilidade da arma [F]**.
+- **Combate mais fundo:** bloqueio perfeito, contra-ataques, Cadência (variar as ações rende um pulso de ressonância), ressonâncias com forma própria para cada arma e reações com o cenário.
+- **Builds:** 6 técnicas da Chrys com vantagem e desvantagem, sinergias de equipamento, fundição na Chloe (crédito da forja), garantia contra recompensas inúteis, 5 poções novas do Luke.
+- **IA:** os inimigos reconhecem a arma que você usa (com tempo de reação) e respondem a ela. **Dungeon Keeper redesenhado** (carapaça direcional, placas, réplica, sequências, estacas).
+- **Visual e som:** herói com a arma na mão e pose por categoria; ambiente mais claro com opção de brilho; sons de combate por material.
+- **Opções:** volume geral, brilho, partículas, tamanho da janela, troca de teclas, zona morta do controle.
+
+**Conhecido:** o suporte a controle físico ainda não está no pacote (a camada de entrada está pronta e testada com um controle virtual). Animações e sons novos não foram vistos nem ouvidos numa tela real antes do lançamento.
+
+**Testes:** 647 testes automatizados aprovados no Linux (sem tela). A execução no Windows é a do GitHub Actions desta versão.
+Detalhes em `docs/ALTERACOES.md`, `docs/TESTES.md`, `docs/BALANCEAMENTO.md`, `docs/DESEMPENHO.md` e `docs/RELATORIO-1.3.0.md`.
+
+---
+
 ## Dungeon Zero 1.2.0 — A Fundição das Frequências
 
 **Downloads** (gerados pelo GitHub Actions no Windows)

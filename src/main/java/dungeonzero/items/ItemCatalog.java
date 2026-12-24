@@ -36,6 +36,33 @@ public final class ItemCatalog {
     public static final String DESECRATED_GREATSWORD = "desecrated_greatsword";
     public static final String CORE_HAMMER = "core_hammer";
     // ---------- Fundição das Frequências (andar 21+) ----------
+    // 1.3: armas novas (Criptas, Cavernas, Fundição)
+    public static final String SENTINEL_SWORD = "sentinel_sword";
+    public static final String SILENT_DAGGERS = "silent_daggers";
+    public static final String SEPULCHRAL_AXE = "sepulchral_axe";
+    public static final String OATH_RAPIER = "oath_rapier";
+    public static final String CRYPT_FLAIL = "crypt_flail";
+    public static final String WATCH_SPEAR = "watch_spear";
+    public static final String SHARED_CRYSTAL_BLADE = "shared_crystal_blade";
+    public static final String CORRUPTION_CLAWS = "corruption_claws";
+    public static final String ABYSS_CRYSTAL_SCYTHE = "abyss_crystal_scythe";
+    public static final String OBSIDIAN_HAMMER = "obsidian_hammer";
+    public static final String DESECRATED_HALBERD = "desecrated_halberd";
+    public static final String VOID_CROSSBOW = "void_crossbow";
+    public static final String SPORE_GREATSWORD = "spore_greatsword";
+    public static final String CONDUCTIVE_SWORD = "conductive_sword";
+    public static final String PRESSURE_GAUNTLETS = "pressure_gauntlets";
+    public static final String SLAG_FLAIL = "slag_flail";
+    public static final String MERCURY_RAPIER = "mercury_rapier";
+    public static final String OVERLOAD_HALBERD = "overload_halberd";
+    public static final String BRONZE_CROSSBOW = "bronze_crossbow";
+    public static final String VARKOS_HAMMER = "varkos_hammer";
+    /** As 20 armas da 1.3, na ordem dos biomas. */
+    public static final List<String> ARSENAL_13 = List.of(SENTINEL_SWORD, SILENT_DAGGERS, SEPULCHRAL_AXE,
+            OATH_RAPIER, CRYPT_FLAIL, WATCH_SPEAR, SHARED_CRYSTAL_BLADE, CORRUPTION_CLAWS, ABYSS_CRYSTAL_SCYTHE,
+            OBSIDIAN_HAMMER, DESECRATED_HALBERD, VOID_CROSSBOW, SPORE_GREATSWORD, CONDUCTIVE_SWORD,
+            PRESSURE_GAUNTLETS, SLAG_FLAIL, MERCURY_RAPIER, OVERLOAD_HALBERD, BRONZE_CROSSBOW, VARKOS_HAMMER);
+
     public static final String PRESS_MAUL = "press_maul";
     public static final String RELAY_BLADES = "relay_blades";
     public static final String COPPER_LANCE = "copper_lance";
@@ -75,6 +102,12 @@ public final class ItemCatalog {
     public static final String POTION_MEDIUM = "potion_medium";
     public static final String POTION_LARGE = "potion_large";
     public static final String POTION_PURITY = "potion_purity";
+    // 1.3: poções novas do Luke
+    public static final String POTION_RESISTANCE = "potion_resistance";
+    public static final String POTION_IMPULSE = "potion_impulse";
+    public static final String POTION_STABILITY = "potion_stability";
+    public static final String POTION_POSTURE = "potion_posture";
+    public static final String POTION_CONDUCTION = "potion_conduction";
 
     /** As dez armas vendidas pela Chloe, na ordem do catálogo. */
     public static final List<String> CHLOE_WEAPONS = List.of(IRON_DAGGER, IRON_SWORD, CRIMSON_SABER, WAR_AXE,
@@ -129,8 +162,54 @@ public final class ItemCatalog {
                 Rarity.EPIC, 300, 20, WeaponCategory.DUAL_BLADES, 0.19, 34, 9);
         cavernWeapon(DESECRATED_GREATSWORD, "Espadão Profanado", "Já foi uma arma sagrada. A corrupção a deixou mais pesada.",
                 Rarity.EPIC, 340, 32, WeaponCategory.GREATSWORD, 0.74, 58, 11);
-        cavernWeapon(CORE_HAMMER, "Martelo do Núcleo", "Um bloco de cristal violeta que pulsa a cada impacto.",
-                Rarity.LEGENDARY, 420, 40, WeaponCategory.HAMMER, 1.05, 46, 14);
+        weapon(CORE_HAMMER, "Martelo do Núcleo", "Um bloco de cristal violeta que pulsa a cada impacto.",
+                Rarity.LEGENDARY, 420, 40, WeaponCategory.HAMMER, 1.05, 46, WeaponEffect.CORE_PULSE);
+        MIN_FLOOR.put(CORE_HAMMER, 14);
+
+        // ---------- 1.3: Criptas (1–5) ----------
+        arsenal(SENTINEL_SWORD, "Espada do Sentinela", "Guarda larga como um escudo. Quem bloqueia primeiro corta"
+                + " melhor.", Rarity.UNCOMMON, 90, 9, WeaponCategory.SWORD, 0.45, 44, WeaponEffect.SENTINEL, 1);
+        arsenal(SILENT_DAGGERS, "Adagas do Silêncio", "Lâminas escurecidas que não brilham à luz das tochas.",
+                Rarity.UNCOMMON, 95, 6, WeaponCategory.DAGGER, 0.26, 30, WeaponEffect.SILENT, 2);
+        arsenal(SEPULCHRAL_AXE, "Machado Sepulcral", "Lâmina de osso polido. Fica mais faminta a cada queda.",
+                Rarity.UNCOMMON, 120, 14, WeaponCategory.AXE, 0.86, 48, WeaponEffect.GRAVE, 2);
+        arsenal(OATH_RAPIER, "Rapier do Juramento", "Uma lâmina fina com um voto gravado na guarda.",
+                Rarity.UNCOMMON, 110, 9, WeaponCategory.RAPIER, 0.32, 54, WeaponEffect.OATH, 1);
+        arsenal(CRYPT_FLAIL, "Mangual das Criptas", "Uma bola de ferro velho numa corrente enferrujada. Gira e"
+                + " pesa.", Rarity.RARE, 150, 20, WeaponCategory.FLAIL, 1.05, 50, WeaponEffect.NONE, 3); // 15 → 20 (bot 1.3)
+        arsenal(WATCH_SPEAR, "Lança do Vigia", "A flâmula rasgada ainda marca a distância segura.",
+                Rarity.COMMON, 60, 7, WeaponCategory.SPEAR, 0.66, 82, WeaponEffect.WATCH, 1);
+        // ---------- 1.3: Cavernas da Corrupção (6–20) ----------
+        arsenal(SHARED_CRYSTAL_BLADE, "Lâmina do Cristal Partilhado", "Lascas se soltam no último golpe e"
+                + " procuram outro alvo.", Rarity.RARE, 200, 20, WeaponCategory.SWORD, 0.45, 46, WeaponEffect.SHARD, 6);
+        arsenal(CORRUPTION_CLAWS, "Garras da Corrupção", "Manoplas com garras de cristal corrompido.",
+                Rarity.RARE, 190, 17, WeaponCategory.GAUNTLETS, 0.22, 26, WeaponEffect.CORRODE, 7);
+        arsenal(DESECRATED_HALBERD, "Alabarda Profanada", "O gancho prende, a lâmina empurra contra a pedra.",
+                Rarity.RARE, 230, 22, WeaponCategory.HALBERD, 0.70, 66, WeaponEffect.PIN, 8);
+        arsenal(VOID_CROSSBOW, "Besta do Vazio", "Os virotes atravessam como se a carne não estivesse ali.",
+                Rarity.RARE, 240, 22, WeaponCategory.CROSSBOW, 0.55, 240, WeaponEffect.PIERCE, 9); // 18 → 22 (bot 1.3)
+        arsenal(ABYSS_CRYSTAL_SCYTHE, "Foice do Abismo Cristalino", "Quanto mais gente na frente, mais funda a"
+                + " ceifa.", Rarity.EPIC, 320, 27, WeaponCategory.SCYTHE, 0.80, 74, WeaponEffect.CROWD, 10);
+        arsenal(OBSIDIAN_HAMMER, "Martelo de Obsidiana", "Pedra vulcânica negra. Nenhum feitiço termina"
+                + " debaixo dele.", Rarity.EPIC, 330, 34, WeaponCategory.HAMMER, 1.08, 44, WeaponEffect.OBSIDIAN, 11);
+        arsenal(SPORE_GREATSWORD, "Espadão das Esporas", "Musgo dourado cresce na lâmina e explode no impacto.",
+                Rarity.EPIC, 310, 30, WeaponCategory.GREATSWORD, 0.76, 56, WeaponEffect.SPORES, 12);
+        // ---------- 1.3: Fundição das Frequências (21–30) ----------
+        arsenal(CONDUCTIVE_SWORD, "Espada Condutora", "Fio de cobre enrolado na lâmina; a carga cresce a cada"
+                + " corte.", Rarity.EPIC, 380, 36, WeaponCategory.SWORD, 0.45, 48, WeaponEffect.CHARGE, 21);
+        arsenal(PRESSURE_GAUNTLETS, "Manoplas de Pressão", "Pistões nos nós dos dedos. Guarda nenhuma aguenta.",
+                Rarity.EPIC, 370, 32, WeaponCategory.GAUNTLETS, 0.22, 26, WeaponEffect.GUARDBREAK, 21);
+        arsenal(SLAG_FLAIL, "Mangual de Escória", "A bola ainda está quente da fornalha.", Rarity.EPIC, 390, 40,
+                WeaponCategory.FLAIL, 1.05, 54, WeaponEffect.IGNITE, 22);
+        arsenal(MERCURY_RAPIER, "Rapier de Mercúrio", "Lâmina líquida que se refaz depois de cada esquiva.",
+                Rarity.EPIC, 380, 31, WeaponCategory.RAPIER, 0.32, 56, WeaponEffect.MERCURY, 22);
+        arsenal(OVERLOAD_HALBERD, "Alabarda de Sobrecarga", "Só desperta com uma frequência correndo pela haste.",
+                Rarity.EPIC, 400, 38, WeaponCategory.HALBERD, 0.70, 70, WeaponEffect.OVERCHARGE, 23);
+        arsenal(BRONZE_CROSSBOW, "Besta de Bronze", "Tambor de cinco virotes. Pesada para recarregar.",
+                Rarity.EPIC, 390, 30, WeaponCategory.CROSSBOW, 0.55, 250, WeaponEffect.DRUM, 23);
+        arsenal(VARKOS_HAMMER, "Martelo de Varkos", "O pistão do Mestre das Prensas, preso a um cabo de"
+                + " bronze. Cada golpe final vira uma prensa.", Rarity.LEGENDARY, 520, 50, WeaponCategory.HAMMER,
+                1.08, 48, WeaponEffect.PRESS_WAVE, 26);
 
         foundryWeapon(PRESS_MAUL, "Malho de Prensa", "Cabeça de pistão em cabo de ferro. A postura cede e o chão treme.",
                 Rarity.EPIC, 400, 44, WeaponCategory.HAMMER, 1.05, 46, WeaponEffect.AFTERSHOCK);
@@ -217,6 +296,26 @@ public final class ItemCatalog {
         buff(POTION_PURITY, "Poção de Purificação", "Clara como água de nascente. Os cristais recuam do seu sangue.",
                 Rarity.UNCOMMON, 60, 0xBFF4FF, BuffType.PURITY, 20);
         MIN_FLOOR.put(POTION_PURITY, 6);
+        buff(POTION_RESISTANCE, "Poção de Resistência", "Amarga como raiz. O corpo aguenta o que a masmorra joga nele.",
+                Rarity.UNCOMMON, 55, 0xC9A25A, BuffType.RESISTANCE, 30);
+        buff(POTION_IMPULSE, "Poção de Impulso", "Faísca na língua. Cada esquiva vira um salto para o próximo golpe.",
+                Rarity.UNCOMMON, 60, 0x6CE3E8, BuffType.IMPULSE, 20);
+        buff(POTION_STABILITY, "Poção de Estabilidade", "Densa e fria. Os braços não tremem diante do impacto.",
+                Rarity.UNCOMMON, 60, 0x8C9CC8, BuffType.STABILITY, 25);
+        buff(POTION_POSTURE, "Poção de Postura", "Cheira a ferro quente. Os golpes pesam mais do que parecem.",
+                Rarity.RARE, 75, 0xD8B040, BuffType.POSTURE, 20);
+        buff(POTION_CONDUCTION, "Poção de Condução", "Formiga nos dedos. O metal responde ao seu toque.",
+                Rarity.RARE, 80, 0x4CC8A8, BuffType.CONDUCTION, 25);
+        MIN_FLOOR.put(POTION_CONDUCTION, 21);
+    }
+
+    private static void arsenal(String id, String name, String description, Rarity rarity, int price, int attack,
+                                WeaponCategory category, double cooldown, int reach, WeaponEffect effect,
+                                int minFloor) {
+        weapon(id, name, description, rarity, price, attack, category, cooldown, reach, effect);
+        if (minFloor > 1) {
+            MIN_FLOOR.put(id, minFloor);
+        }
     }
 
     private static void foundryWeapon(String id, String name, String description, Rarity rarity, int price,

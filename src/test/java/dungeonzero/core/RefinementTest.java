@@ -101,14 +101,18 @@ class RefinementTest {
         DungeonKeeper k = new DungeonKeeper(200, 200);
         k.update(1 / 60.0);
         assertFalse(k.isOpen());
-        assertEquals(DungeonKeeper.ARMORED_FACTOR, k.incomingDamageFactor(150, 200), 1e-9);
+        // golpe pela frente (ele olha para a direita); pelas costas a carapaça protege menos (1.3)
+        double cx = k.getCenterX();
+        double cy = k.getCenterY();
+        assertEquals(DungeonKeeper.ARMORED_FACTOR, k.incomingDamageFactor(cx + 50, cy), 1e-9);
+        assertEquals(DungeonKeeper.REAR_FACTOR, k.incomingDamageFactor(cx - 50, cy), 1e-9);
         assertEquals(1.0, k.abilityDamageFactor(), 1e-9, "habilidades de Ressonância ignoram a carapaça");
         assertTrue(k.beginWindup());
         for (int i = 0; i < 60 && !k.consumeStrike(); i++) {
             k.update(1 / 60.0);
         }
         assertTrue(k.isOpen(), "golpe solto abre a carapaça");
-        assertEquals(DungeonKeeper.OPENING_FACTOR, k.incomingDamageFactor(150, 200), 1e-9);
+        assertEquals(DungeonKeeper.OPENING_FACTOR, k.incomingDamageFactor(cx + 50, cy), 1e-9);
         for (int i = 0; i < (int) (DungeonKeeper.PUNISH_WINDOW * 60) + 2; i++) {
             k.update(1 / 60.0);
         }

@@ -57,6 +57,7 @@ public class IronPresser extends CorruptedGolem {
                 braceCooldown = BRACE_COOLDOWN;
                 recentHits = 0;
                 braces++;
+                playSpecialAnimation(); // trava os pistões: o clipe próprio mostra a proteção
             }
         }
         return dealt;

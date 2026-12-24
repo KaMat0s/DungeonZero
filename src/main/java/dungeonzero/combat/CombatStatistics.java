@@ -154,6 +154,74 @@ public class CombatStatistics implements java.io.Serializable {
     private final java.util.Map<ResonanceModifier, Integer> modifierUses = new java.util.EnumMap<>(ResonanceModifier.class);
 
     /** Golpe comum iniciado com a arma indicada (nome exibido). */
+    private int perfectBlocks;
+    private int counterAttacks;
+    private int cadencePulses;
+    private int stableFrequencies;
+
+    public void recordPerfectBlock() {
+        perfectBlocks++;
+    }
+
+    public void recordCounterAttack() {
+        counterAttacks++;
+    }
+
+    public void recordCadencePulse() {
+        cadencePulses++;
+    }
+
+    public void recordStableFrequency() {
+        stableFrequencies++;
+    }
+
+    public int getPerfectBlocks() {
+        return perfectBlocks;
+    }
+
+    public int getCounterAttacks() {
+        return counterAttacks;
+    }
+
+    public int getCadencePulses() {
+        return cadencePulses;
+    }
+
+    public int getStableFrequencies() {
+        return stableFrequencies;
+    }
+
+    private final java.util.EnumMap<ResonanceForm, Integer> resonanceForms = new java.util.EnumMap<>(ResonanceForm.class);
+
+    /** Forma de combinação usada (1.3). */
+    public void recordResonanceForm(ResonanceForm form) {
+        resonanceForms.merge(form, 1, Integer::sum);
+    }
+
+    public int getResonanceFormUses(ResonanceForm form) {
+        return resonanceForms.getOrDefault(form, 0);
+    }
+
+    private final java.util.EnumMap<dungeonzero.items.WeaponAbility, Integer> weaponAbilities =
+            new java.util.EnumMap<>(dungeonzero.items.WeaponAbility.class);
+
+    /** Habilidade de arma usada (1.3). */
+    public void recordWeaponAbility(dungeonzero.items.WeaponAbility ability) {
+        weaponAbilities.merge(ability, 1, Integer::sum);
+    }
+
+    public int getWeaponAbilityUses(dungeonzero.items.WeaponAbility ability) {
+        return weaponAbilities.getOrDefault(ability, 0);
+    }
+
+    public int getWeaponAbilityUses() {
+        int total = 0;
+        for (int v : weaponAbilities.values()) {
+            total += v;
+        }
+        return total;
+    }
+
     public void recordWeaponSwing(String weaponName) {
         weaponSwings.merge(weaponName, 1, Integer::sum);
     }

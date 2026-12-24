@@ -52,6 +52,23 @@ public final class TradeStatistics implements java.io.Serializable {
         goldSpentOnForge += price;
     }
 
+    private int salvaged;
+    private int salvageCredit;
+
+    /** Equipamento fundido em crédito da forja (1.3). */
+    public void recordSalvage(int credit) {
+        salvaged++;
+        salvageCredit += Math.max(0, credit);
+    }
+
+    public int getSalvaged() {
+        return salvaged;
+    }
+
+    public int getSalvageCredit() {
+        return salvageCredit;
+    }
+
     public int getForgeUpgrades() {
         return forgeUpgrades;
     }

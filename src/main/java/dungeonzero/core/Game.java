@@ -159,6 +159,9 @@ public final class Game {
             }
         });
 
+        // Tamanho da janela (modo janela) escolhido nas opções (1.3).
+        manager.setWindowSizeHandler(size -> SwingUtilities.invokeLater(() -> applyWindowSize(size)));
+
         // Último recurso: se o Windows encerrar o jogo (desligar, sair da conta) sem passar pelo botão de fechar,
         // a partida ainda é gravada antes de a JVM terminar.
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -197,6 +200,21 @@ public final class Game {
         panel.requestFocusInWindow();
         fullscreenApplied = fullscreen;
         SwingUtilities.invokeLater(() -> switchingDisplay = false);
+    }
+
+    /** Tamanho da janela (modo janela); limitado à área útil do monitor. Em tela cheia vale na próxima troca. */
+    private void applyWindowSize(java.awt.Dimension size) {
+        if (frame == null || panel == null) {
+            return;
+        }
+        Rectangle usable = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        java.awt.Dimension fit = new java.awt.Dimension(Math.min(size.width, usable.width - 16),
+                Math.min(size.height, usable.height - 40));
+        panel.setPreferredSize(fit);
+        if (Boolean.FALSE.equals(fullscreenApplied)) {
+            frame.pack();
+            frame.setLocationRelativeTo(null);
+        }
     }
 
     public GamePanel getPanel() {

@@ -147,8 +147,20 @@ public final class Hazard {
     }
 
     /** Avança o tempo. */
+    /** Véu Glacial sobre um trecho corrompido (1.3): congelado, não corrompe por um tempo. */
+    private double frozen;
+
+    public void freeze(double seconds) {
+        frozen = Math.max(frozen, seconds);
+    }
+
+    public boolean isFrozen() {
+        return frozen > 0;
+    }
+
     public void update(double dt) {
         age += dt;
+        frozen = Math.max(0, frozen - dt);
         if (warning > 0) {
             warning = Math.max(0, warning - dt);
             return;

@@ -117,6 +117,7 @@ final class MerchantController implements MerchantSessionView {
             case CHLOE -> List.of(new MenuEntry("Comprar armas", ShopScreen.BUY),
                     new MenuEntry("Aprimorar arma", ShopScreen.UPGRADE),
                     new MenuEntry("Vender equipamentos", ShopScreen.SELL),
+                    new MenuEntry("Fundir equipamento (crédito da forja)", ShopScreen.SALVAGE),
                     new MenuEntry("Conversar", ShopScreen.TALK), new MenuEntry("Sair", null));
             case LUKE -> List.of(new MenuEntry("Comprar poções", ShopScreen.BUY),
                     new MenuEntry("Vender consumíveis", ShopScreen.SELL),
@@ -157,7 +158,56 @@ final class MerchantController implements MerchantSessionView {
             case ENCHANT -> updateEnchant(player, click);
             case CONSULT -> confirmPressed() || click != null ? backToMenu() : Outcome.NONE;
             case UPGRADE -> updateUpgrade(player, click);
+            case SALVAGE -> updateSalvage(player, click);
         };
+    }
+
+    /**
+     * Fundir (1.3): o equipamento guardado vira crédito para a forja (60% do preço base, mais que a revenda).
+     * Um caminho para partidas com azar: armas de categoria que não servem viram aprimoramento da arma em uso.
+     */
+    private Outcome updateSalvage(Player player, Point click) {
+        List<Integer> slots = getSalvageSlots(player.getInventory());
+        navigateList(slots.size(), false, click);
+        boolean primary = confirmPressed() || (click != null && ShopLayout.PRIMARY.contains(click));
+        if (click != null && ShopLayout.SECONDARY.contains(click)) {
+            return backToMenu();
+        }
+        if (!primary || slots.isEmpty()) {
+            return Outcome.NONE;
+        }
+        int slot = slots.get(Math.min(listIndex, slots.size() - 1));
+        dungeonzero.items.ItemStack stack = player.getInventory().get(slot);
+        if (stack == null) {
+            return Outcome.NONE;
+        }
+        int value = ForgeSystem.salvageValue(stack.getItem());
+        if (player.getWallet().getForgeCredit() >= dungeonzero.items.Wallet.MAX_FORGE_CREDIT) {
+            setFeedback("O crédito da forja está no limite (" + dungeonzero.items.Wallet.MAX_FORGE_CREDIT
+                    + "). Aprimore a arma primeiro.", false);
+            return Outcome.NONE;
+        }
+        dungeonzero.items.Item item = player.getInventory().takeOne(slot);
+        int added = player.getWallet().addForgeCredit(value);
+        shops.getStatistics().recordSalvage(added);
+        setFeedback("Fundido: " + item.getName() + " → +" + added + " de crédito da forja.", true);
+        speech = dialogue.line(MerchantId.CHLOE, Context.SALE);
+        merchant.react();
+        listIndex = Math.max(0, Math.min(listIndex, getSalvageSlots(player.getInventory()).size() - 1));
+        return Outcome.CHANGED;
+    }
+
+    /** Equipamentos guardados (não equipados) que podem ser fundidos. */
+    List<Integer> getSalvageSlots(dungeonzero.items.Inventory inventory) {
+        List<Integer> slots = new java.util.ArrayList<>();
+        for (int i = 0; i < dungeonzero.items.Inventory.SIZE; i++) {
+            dungeonzero.items.ItemStack stack = inventory.get(i);
+            if (stack != null && stack.getItem() instanceof dungeonzero.items.Equipment
+                    && ShopSystem.accepts(MerchantId.CHLOE, stack.getItem())) {
+                slots.add(i); // os mesmos itens que a Chloe compra (a tela usa a mesma lista)
+            }
+        }
+        return slots;
     }
 
     private Outcome updateUpgrade(Player player, Point click) {
@@ -557,6 +607,7 @@ final class MerchantController implements MerchantSessionView {
         return switch (screen) {
             case BUY -> "Comprar";
             case SELL -> sellableCache.isEmpty() ? "" : "Vender";
+            case SALVAGE -> sellableCache.isEmpty() ? "" : "Fundir";
             case TALK -> "Continuar";
             case WEAVE -> {
                 ResonanceModifier selected = getWeaveRows().get(Math.min(listIndex, 3));
@@ -591,7 +642,7 @@ final class MerchantController implements MerchantSessionView {
         return switch (screen) {
             case WEAVE -> weaving.getLoadout().modifierFor(getWeaveCombination()) == null ? "" : "Restaurar original";
             case ENCHANT -> weaving.getLoadout().getEnchantment() == null ? "" : "Remover";
-            case TALK, UPGRADE -> "Voltar";
+            case TALK, UPGRADE, SALVAGE -> "Voltar";
             default -> "";
         };
     }

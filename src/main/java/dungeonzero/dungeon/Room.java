@@ -35,6 +35,8 @@ public class Room {
     private final List<Enemy> enemies = new ArrayList<>();
     private final List<Projectile> projectiles = new ArrayList<>();
     private final List<Hazard> hazards = new ArrayList<>();
+    /** Selos antigos das Criptas (1.3). */
+    private final List<CryptSeal> seals = new ArrayList<>();
     private final List<Enemy> pendingSpawns = new ArrayList<>();
     private final List<GoldCoin> coins = new ArrayList<>();
     private final List<ItemDrop> items = new ArrayList<>();
@@ -276,6 +278,10 @@ public class Room {
     }
 
     /** Perigos no chão (corrupção e áreas do vazio). */
+    public List<CryptSeal> getSeals() {
+        return seals;
+    }
+
     public List<Hazard> getHazards() {
         return hazards;
     }

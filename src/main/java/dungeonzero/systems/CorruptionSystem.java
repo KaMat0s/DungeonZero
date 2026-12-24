@@ -54,7 +54,9 @@ public final class CorruptionSystem {
             corruption.update(dt);
             return Result.NONE;
         }
-        double resist = player.getAttributes().value(Attribute.STATUS_RESIST);
+        boolean resistant = player.getBuffs().has(dungeonzero.items.BuffType.RESISTANCE); // Poção de Resistência
+        double resist = Math.min(0.9, player.getAttributes().value(Attribute.STATUS_RESIST)
+                + (resistant ? dungeonzero.items.BuffType.RESISTANCE_BONUS : 0));
         double gain = 0;
         int voidDamage = 0;
         boolean inVoid = false;
@@ -62,14 +64,19 @@ public final class CorruptionSystem {
         double px = player.getCenterX();
         double py = player.getY() + player.getHeight() - 2; // os pés
         int single = 0;
+        String singleSource = null;
+        String pulseSource = null;
         boolean snared = false;
         for (Hazard h : room.getHazards()) {
-            if (!h.isActive() || !h.contains(px, py)) {
+            if (!h.isActive() || !h.contains(px, py) || h.isFrozen()) {
                 continue;
             }
             if (h.isSingleHit()) {
                 if (h.canHitOnce() && !player.isInvulnerable()) {
                     h.markHit();
+                    if (h.getDamage() > single) {
+                        singleSource = hazardSource(h, room);
+                    }
                     single = Math.max(single, h.getDamage());
                 }
                 continue;
@@ -82,12 +89,17 @@ public final class CorruptionSystem {
                     gain = Math.max(gain, gainVoid);
                     inVoid = true;
                     voidDamage = Math.max(voidDamage, h.getDamage());
+                    pulseSource = "Zona do Vazio";
                 }
                 case HEAT -> { // calor da Fundição: dano por pulso, sem corrupção (metade com a Armadura de Escória)
                     inVoid = true;
                     int heat = player.wears(dungeonzero.items.ItemCatalog.SLAG_ARMOR)
                             ? Math.max(1, h.getDamage() / 2) : h.getDamage();
+                    if (resistant) {
+                        heat = Math.max(1, (int) Math.round(heat * (1 - dungeonzero.items.BuffType.RESISTANCE_BONUS)));
+                    }
                     voidDamage = Math.max(voidDamage, heat);
+                    pulseSource = "Calor da Fundição";
                 }
                 case SNARE -> snared = true; // correntes: só lentidão, com limite de tempo seguido
                 default -> {
@@ -102,16 +114,38 @@ public final class CorruptionSystem {
             if (pulseTimer <= 0) {
                 pulseTimer = voidPulse;
                 if (!player.isInvulnerable()) {
+                    player.setDamageSource(pulseSource);
                     dealt = player.takeDamage(voidDamage);
+                    player.setDamageSource(null);
                 }
             }
         } else {
             pulseTimer = 0; // primeiro pulso logo ao entrar
         }
         if (single > 0) {
+            player.setDamageSource(singleSource);
             dealt += player.takeDamage(single);
+            player.setDamageSource(null);
         }
         corruption.update(dt);
         return new Result(corruptedNow, dealt, inside);
+    }
+
+    /** Nome do que causou o dano de um perigo: o chefe da sala, se houver um vivo, ou o próprio perigo. */
+    static String hazardSource(Hazard h, Room room) {
+        String what = switch (h.getKind()) {
+            case SPIKE -> "Espinhos";
+            case BLAST -> h.isSlag() ? "Escória do Fole" : "Explosão de esporos";
+            case SHOCKWAVE -> "Onda de choque";
+            case PRESS -> "Prensa";
+            case ECHO -> "Eco de combate";
+            default -> "Perigo do cenário";
+        };
+        for (dungeonzero.entities.Enemy e : room.getEnemies()) {
+            if (e.isAlive() && e.isBoss()) {
+                return e.getDisplayName() + " (" + what.toLowerCase(java.util.Locale.ROOT) + ")";
+            }
+        }
+        return what;
     }
 }

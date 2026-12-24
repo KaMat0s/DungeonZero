@@ -95,6 +95,52 @@ public class ResonanceSystem {
         }
     }
 
+    /**
+     * Bloqueio perfeito (1.3): vale como os dois bloqueios da Fortaleza de uma vez e gera uma frequência estável —
+     * o cinza deixa de custar vida para ser carregado.
+     */
+    public void onPerfectBlock(long attackId) {
+        if (isGenerationBlocked()) {
+            return;
+        }
+        tracker.registerBlock(attackId); // não conta de novo se o mesmo golpe for informado outra vez
+        stableNext = true;
+        generate(ResonanceType.GRAY);
+    }
+
+    /** A próxima frequência gerada é estável (ressonância perfeita: esquiva precisa ou bloqueio perfeito). */
+    public void markNextStable() {
+        stableNext = true;
+    }
+
+    /** Fração extra de duração de uma frequência estável (respeita o limite de 2x da base). */
+    public static final double STABLE_BONUS = 0.40;
+    private boolean stableNext;
+    private int stableFrequencies;
+
+    public int getStableFrequencies() {
+        return stableFrequencies;
+    }
+
+    /**
+     * Pulso da Cadência (1.3): uma oportunidade extra de ressonância. Gera a frequência indicada; com uma habilidade
+     * já preparada, renova a duração dela (sem passar do limite).
+     *
+     * @return verdadeiro se fez algo
+     */
+    public boolean grantCadencePulse(ResonanceType type) {
+        if (isGenerationBlocked()) {
+            double renewed = Math.min(abilityDuration(), state.getPreparedRemaining() + 3.0);
+            state.setPreparedRemaining(renewed);
+            return true;
+        }
+        if (type == null) {
+            return false;
+        }
+        generate(type);
+        return true;
+    }
+
     /** Dano recebido sem bloqueio reinicia a sequência de golpes. */
     public void onUnblockedDamage() {
         tracker.resetAttackStreak();
@@ -168,6 +214,7 @@ public class ResonanceSystem {
     public void reset() {
         state.clear();
         tracker.resetAll();
+        stableNext = false;
     }
 
     /**
@@ -203,7 +250,13 @@ public class ResonanceSystem {
 
     private void generate(ResonanceType type) {
         boolean renewed = state.isActive(type);
-        state.activate(type, frequencyDurationFor(type));
+        double duration = frequencyDurationFor(type);
+        if (stableNext) {
+            stableNext = false;
+            stableFrequencies++;
+            duration = Math.min(config.frequencyDuration() * 2, duration * (1 + STABLE_BONUS));
+        }
+        state.activate(type, duration);
         listener.onFrequencyGenerated(type, renewed);
         for (ResonanceType other : ResonanceType.values()) {
             if (other != type && state.isActive(other)) {

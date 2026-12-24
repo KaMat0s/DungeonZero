@@ -158,7 +158,15 @@ public class Player extends Entity {
         }
         attackTimer = Math.max(0, attackTimer - deltaSeconds);
         attackCooldown = Math.max(0, attackCooldown - deltaSeconds);
+        comboWindow = Math.max(0, comboWindow - deltaSeconds);
+        abilityCooldown = Math.max(0, abilityCooldown - deltaSeconds);
+        sinceBlockStart += deltaSeconds;
+        abilityTimer = Math.max(0, abilityTimer - deltaSeconds);
+        parryTimer = Math.max(0, parryTimer - deltaSeconds);
+        abilityInvulnerability = Math.max(0, abilityInvulnerability - deltaSeconds);
+        updateCrossbow(deltaSeconds);
         invulnerabilityTimer = Math.max(0, invulnerabilityTimer - deltaSeconds);
+        hurtTimer = Math.max(0, hurtTimer - deltaSeconds);
         dodgeCooldown = Math.max(0, dodgeCooldown - deltaSeconds);
         if (dodgeRemaining > 0) {
             dodgeElapsed += deltaSeconds;
@@ -191,6 +199,9 @@ public class Player extends Entity {
         }
         double base = attributes.base(Attribute.MOVE_SPEED);
         double extra = Math.max(0, attributes.value(Attribute.MOVE_SPEED) - base) / 100.0;
+        if (buffs.has(dungeonzero.items.BuffType.IMPULSE)) {
+            extra += dungeonzero.items.BuffType.IMPULSE_MOMENTUM; // Poção de Impulso
+        }
         return 1 + Math.min(MOMENTUM_MAX, MOMENTUM_BASE + extra);
     }
 
@@ -202,7 +213,8 @@ public class Player extends Entity {
 
     /** Verdadeiro se o jogador pode golpear: intervalo cumprido, sem bloquear e sem esquivar. */
     public boolean canAttack() {
-        return isAlive() && attackCooldown <= 0 && !blocking && !isDodging();
+        return isAlive() && attackCooldown <= 0 && !blocking && !isDodging() && abilityTimer <= 0
+                && !(getWeaponCategory().isRanged() && bolts <= 0);
     }
 
     /**
@@ -216,9 +228,14 @@ public class Player extends Entity {
             return false;
         }
         attackDirection = facing;
-        attackWindup = getWeaponCategory().getWindupSeconds();
-        attackTimer = attackWindup + getAttackDuration();
-        attackCooldown = getAttackCooldownSeconds();
+        WeaponCategory category = getWeaponCategory();
+        comboIndex = special ? 0 : dungeonzero.items.ComboSystem.nextIndex(category, comboIndex, comboWindow > 0);
+        comboStep = dungeonzero.items.ComboSystem.moveset(category).get(comboIndex);
+        attackWindup = category.getWindupSeconds() + comboStep.extraWindup();
+        swingDuration = getAttackDuration() * comboStep.duration();
+        attackTimer = attackWindup + swingDuration;
+        attackCooldown = getAttackCooldownSeconds() * comboStep.recovery();
+        comboWindow = attackCooldown + dungeonzero.items.ComboSystem.WINDOW;
         specialAttack = special;
         leftHandStrike = !leftHandStrike;
         momentumStrike = momentumTimer > 0 && !special;
@@ -269,6 +286,184 @@ public class Player extends Entity {
         return weapon == null ? GameConfig.PLAYER_ATTACK_RANGE : weapon.getReach();
     }
 
+    // ---------- Habilidade da arma (1.3) ----------
+
+    private double abilityCooldown;
+    private double abilityTimer;
+    private double abilityDuration;
+    private double parryTimer;
+    private double abilityInvulnerability;
+    private dungeonzero.items.WeaponAbility activeAbility;
+
+    /** Pode usar a habilidade da arma: vivo, recarga cumprida, sem golpe, esquiva, bloqueio ou outra habilidade. */
+    public boolean canUseAbility() {
+        return isAlive() && abilityCooldown <= 0 && abilityTimer <= 0 && !isAttacking() && !isDodging() && !blocking;
+    }
+
+    /** Começa a habilidade (o sistema de combate executa os golpes). @return falso se não pode agora */
+    public boolean beginAbility(dungeonzero.items.WeaponAbility ability) {
+        if (!canUseAbility()) {
+            return false;
+        }
+        activeAbility = ability;
+        attackDirection = facing;
+        abilityTimer = ability.getDuration();
+        abilityDuration = ability.getDuration();
+        abilityCooldown = ability.getCooldown() * cooldownScale;
+        parryTimer = ability.getParryWindow();
+        abilityInvulnerability = ability.isDashInvulnerable() ? ability.getDashSeconds() : 0;
+        resetCombo();
+        return true;
+    }
+
+    /** Fator de recarga das habilidades (sinergias e modificações; 1 = normal). */
+    private double cooldownScale = 1.0;
+
+    public void setAbilityCooldownScale(double scale) {
+        cooldownScale = Math.max(0.5, Math.min(1.5, scale));
+    }
+
+    /** Habilidade em andamento (o jogador fica comprometido com ela). */
+    public boolean isUsingAbility() {
+        return abilityTimer > 0;
+    }
+
+    public dungeonzero.items.WeaponAbility getActiveAbility() {
+        return abilityTimer > 0 ? activeAbility : null;
+    }
+
+    /** Segundos desde o começo da habilidade em andamento. */
+    public double getAbilityElapsed() {
+        return abilityDuration - abilityTimer;
+    }
+
+    public double getAbilityCooldown() {
+        return abilityCooldown;
+    }
+
+    /** Restaura a recarga (salvamento). */
+    public void restoreAbilityCooldown(double seconds) {
+        abilityCooldown = Math.max(0, seconds);
+    }
+
+    /** Guarda de aparo ativa (Rapier). */
+    public boolean isParrying() {
+        return parryTimer > 0;
+    }
+
+    /** O aparo aconteceu: encerra a guarda. */
+    public void endParry() {
+        parryTimer = 0;
+    }
+
+    /** Interrompe a habilidade (troca de sala, derrota). */
+    public void cancelAbility() {
+        abilityTimer = 0;
+        parryTimer = 0;
+        abilityInvulnerability = 0;
+        activeAbility = null;
+    }
+
+    // ---------- Besta: virotes e recarga (1.3) ----------
+
+    /** Virotes por carga e tempos de recarga (vazia; parcial depois de um tempo sem disparar). */
+    public static final int CROSSBOW_MAGAZINE = 3;
+    public static final double CROSSBOW_RELOAD = 1.5;
+    public static final double CROSSBOW_IDLE_RELOAD = 1.2;
+    private int bolts = CROSSBOW_MAGAZINE;
+    private double reloadTimer;
+    private double sinceShot;
+
+    private void updateCrossbow(double dt) {
+        sinceShot += dt;
+        if (reloadTimer > 0) {
+            reloadTimer = Math.max(0, reloadTimer - dt);
+            if (reloadTimer == 0) {
+                bolts = getMagazine();
+            }
+        } else if (bolts < getMagazine() && sinceShot >= CROSSBOW_IDLE_RELOAD) {
+            reloadTimer = getReloadSeconds() * 0.6; // completa a carga parcial sem precisar esvaziar
+        } else if (bolts > getMagazine()) {
+            bolts = getMagazine(); // trocou para uma besta de carga menor
+        }
+    }
+
+    /** Gasta um virote; vazia, começa a recarga. @return falso sem virote */
+    public boolean consumeBolt() {
+        if (bolts <= 0) {
+            return false;
+        }
+        bolts--;
+        sinceShot = 0;
+        reloadTimer = 0;
+        if (bolts == 0) {
+            reloadTimer = getReloadSeconds();
+        }
+        return true;
+    }
+
+    private boolean drum() {
+        Weapon w = getWeapon();
+        return w != null && w.getEffect() == dungeonzero.items.WeaponEffect.DRUM;
+    }
+
+    /** Virotes por carga da besta equipada (Besta de Bronze: 5). */
+    public int getMagazine() {
+        return drum() ? dungeonzero.items.WeaponEffect.DRUM_MAGAZINE : CROSSBOW_MAGAZINE;
+    }
+
+    /** Recarga completa da besta equipada. */
+    public double getReloadSeconds() {
+        return CROSSBOW_RELOAD * (drum() ? dungeonzero.items.WeaponEffect.DRUM_RELOAD : 1.0);
+    }
+
+    public int getBolts() {
+        return bolts;
+    }
+
+    /** Recarregando a besta (janela que os inimigos aprendem a explorar). */
+    public boolean isReloading() {
+        return reloadTimer > 0;
+    }
+
+    public double getReloadTimer() {
+        return reloadTimer;
+    }
+
+    // ---------- Sequências de golpes (1.3) ----------
+
+    private int comboIndex = -1;
+    private double comboWindow;
+    private dungeonzero.items.ComboSystem.ComboStep comboStep =
+            dungeonzero.items.ComboSystem.moveset(WeaponCategory.SWORD).get(0);
+    private double swingDuration = GameConfig.PLAYER_ATTACK_DURATION;
+
+    /** Golpe da sequência em andamento (ou o último dado). */
+    public dungeonzero.items.ComboSystem.ComboStep getComboStep() {
+        return comboStep;
+    }
+
+    /** Índice do golpe atual na sequência (0 = primeiro). */
+    public int getComboIndex() {
+        return Math.max(0, comboIndex);
+    }
+
+    /** Ainda dá para emendar o próximo golpe da sequência. */
+    public boolean isComboWindowOpen() {
+        return comboWindow > 0;
+    }
+
+    /** Recomeça a sequência (esquiva, bloqueio, dano recebido, troca de arma ou de sala). */
+    public void resetCombo() {
+        comboIndex = -1;
+        comboWindow = 0;
+    }
+
+    /** Alcance do golpe atual (arma × golpe da sequência). */
+    public double getStepReach() {
+        return getAttackReach() * comboStep.reach();
+    }
+
     /** Lâminas duplas alternam o lado a cada golpe. */
     public boolean isLeftHandStrike() {
         return leftHandStrike;
@@ -286,12 +481,17 @@ public class Player extends Entity {
 
     /** Golpe em andamento (preparação ou acerto): o jogador está comprometido com ele. */
     public boolean isAttacking() {
+        return attackTimer > 0 || abilityTimer > 0;
+    }
+
+    /** Golpe comum em andamento (preparação ou acerto), sem contar habilidades de arma. */
+    public boolean isSwinging() {
         return attackTimer > 0;
     }
 
     /** Preparando o golpe (ainda não acerta). */
     public boolean isAttackWindingUp() {
-        return attackTimer > getAttackDuration();
+        return attackTimer > swingDuration;
     }
 
     /** Janela em que o golpe acerta (depois da preparação). */
@@ -304,7 +504,7 @@ public class Player extends Entity {
         if (!isAttackWindingUp() || attackWindup <= 0) {
             return 1;
         }
-        return 1 - (attackTimer - getAttackDuration()) / attackWindup;
+        return 1 - (attackTimer - swingDuration) / attackWindup;
     }
 
     public boolean isSpecialAttack() {
@@ -315,7 +515,7 @@ public class Player extends Entity {
 
     /** Pode esquivar: vivo, fora do intervalo de recarga, sem bloquear, sem golpear e sem esquiva em curso. */
     public boolean canDodge() {
-        return isAlive() && dodgeCooldown <= 0 && !blocking && !isAttacking() && !isDodging();
+        return isAlive() && dodgeCooldown <= 0 && !blocking && !isAttacking() && !isDodging() && abilityTimer <= 0;
     }
 
     /**
@@ -328,8 +528,9 @@ public class Player extends Entity {
         dodgeDirX = dirX;
         dodgeDirY = dirY;
         dodgeRemaining = GameConfig.DODGE_DURATION;
+        resetCombo();
         dodgeElapsed = 0;
-        dodgeCooldown = attributes.value(Attribute.DODGE_RECOVERY);
+        dodgeCooldown = attributes.value(Attribute.DODGE_RECOVERY) * dodgeRecoveryScale;
         dodgeOrigin = getBounds();
         perfectDodgeAwarded = false;
         specialDodge = special;
@@ -339,9 +540,9 @@ public class Player extends Entity {
         return dodgeRemaining > 0;
     }
 
-    /** Invulnerável na parte inicial da esquiva. */
+    /** Invulnerável na parte inicial da esquiva (ou no avanço de uma habilidade que atravessa inimigos). */
     public boolean isDodgeInvulnerable() {
-        return isDodging() && dodgeElapsed < GameConfig.DODGE_INVULNERABILITY;
+        return (isDodging() && dodgeElapsed < GameConfig.DODGE_INVULNERABILITY) || abilityInvulnerability > 0;
     }
 
     public double getDodgeElapsed() {
@@ -391,19 +592,55 @@ public class Player extends Entity {
 
     /** Pode iniciar o bloqueio: vivo, sem esquivar e sem golpe em andamento. */
     public boolean canStartBlock() {
-        return isAlive() && !isDodging() && !isAttacking();
+        return isAlive() && !isDodging() && !isAttacking() && abilityTimer <= 0;
     }
 
     /** Entra ou sai da postura defensiva. A direção de defesa fica travada na orientação atual. */
     public void setBlocking(boolean value) {
         if (value && !blocking) {
             blockDirection = facing;
+            resetCombo();
+            // erguer a guarda de novo logo depois não vale como bloqueio perfeito (sem "metralhar" a tecla)
+            perfectBlockAllowed = sinceBlockStart >= PERFECT_BLOCK_REARM;
+            sinceBlockStart = 0;
         }
         blocking = value && isAlive();
     }
 
     public boolean isBlocking() {
         return blocking;
+    }
+
+    /** Bloqueio perfeito (1.3): guarda erguida no máximo este tempo antes do golpe. */
+    public static final double PERFECT_BLOCK_WINDOW = 0.20;
+    /** Tempo mínimo entre duas guardas para a segunda poder ser perfeita. */
+    public static final double PERFECT_BLOCK_REARM = 0.60;
+    private double sinceBlockStart = 10;
+    private boolean perfectBlockAllowed = true;
+
+    /** A guarda foi erguida agora há pouco: o golpe que chegar é um bloqueio perfeito. */
+    public boolean isPerfectBlockTiming() {
+        return blocking && perfectBlockAllowed && sinceBlockStart <= getPerfectBlockWindow();
+    }
+
+    /** Janela do bloqueio perfeito com poção e encantamento (1.3). */
+    public double getPerfectBlockWindow() {
+        return PERFECT_BLOCK_WINDOW + perfectBlockBonus
+                + (buffs.has(dungeonzero.items.BuffType.STABILITY) ? dungeonzero.items.BuffType.STABILITY_PERFECT_WINDOW
+                : 0);
+    }
+
+    private double perfectBlockBonus;
+    /** Recarga da esquiva (×) vinda do Passo Exato (1.3). */
+    private double dodgeRecoveryScale = 1.0;
+
+    public void setDodgeRecoveryScale(double scale) {
+        dodgeRecoveryScale = Math.max(0.5, Math.min(1.5, scale));
+    }
+
+    /** Janela extra do bloqueio perfeito vinda da Guarda Exata (encantamento da Chrys). */
+    public void setPerfectBlockBonus(double seconds) {
+        perfectBlockBonus = Math.max(0, Math.min(0.2, seconds));
     }
 
     public Direction getBlockDirection() {
@@ -413,7 +650,7 @@ public class Player extends Entity {
     /** Progresso do golpe atual, de 0 (início) a 1 (fim). */
     /** Progresso da janela de acerto (0 a 1); 0 durante a preparação. */
     public double getAttackProgress() {
-        return Math.max(0, Math.min(1, 1 - attackTimer / getAttackDuration()));
+        return Math.max(0, Math.min(1, 1 - attackTimer / swingDuration));
     }
 
     public Direction getAttackDirection() {
@@ -433,10 +670,36 @@ public class Player extends Entity {
         hp -= applied;
         damageTaken += applied;
         invulnerabilityTimer = GameConfig.PLAYER_INVULNERABILITY;
+        hurtTimer = HURT_POSE_SECONDS;
+        resetCombo(); // apanhar quebra a sequência
         if (hp == 0) {
             blocking = false;
+            killedBy = damageSource;
         }
         return applied;
+    }
+
+    /** Recuo visível depois de apanhar (só animação). */
+    public static final double HURT_POSE_SECONDS = 0.18;
+    private double hurtTimer;
+
+    public boolean isHurtPose() {
+        return hurtTimer > 0;
+    }
+
+    /** Quem está causando o dano que vai ser aplicado agora (null = não identificado). */
+    private String damageSource;
+    /** Causa da derrota, quando identificável (tela de derrota). */
+    private String killedBy;
+
+    /** Anota a origem do próximo dano (nome do inimigo ou do perigo); null limpa. */
+    public void setDamageSource(String source) {
+        damageSource = source;
+    }
+
+    /** Inimigo ou perigo que causou a derrota, ou null se não foi possível identificar. */
+    public String getKilledBy() {
+        return killedBy;
     }
 
     /**
@@ -453,6 +716,7 @@ public class Player extends Entity {
         damageTaken += applied;
         if (hp == 0) {
             blocking = false;
+            killedBy = damageSource;
         }
         return applied;
     }

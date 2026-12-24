@@ -50,7 +50,8 @@ public final class MenuController implements MenuView {
             "Sair");
     static final List<String> PAUSE_ITEMS = List.of("Continuar", "Opções", "Como jogar", "Menu principal");
     static final List<String> OPTION_ITEMS = List.of("Música", "Efeitos", "Dicas do tutorial", "Escala da interface",
-            "Reduzir tremor", "Tela cheia", "Reduzir clarões", "Como jogar", "Voltar");
+            "Reduzir tremor", "Tela cheia", "Reduzir clarões", "Volume geral", "Brilho", "Partículas",
+            "Tamanho da janela", "Teclas…", "Zona morta do controle", "Como jogar", "Voltar");
     static final List<String> CONFIRM_ITEMS = List.of("Não, voltar", "Sim, começar de novo");
     static final List<String> MODE_ITEMS = List.of("Expedição", "Expedição Clássica", "Voltar");
 
@@ -61,8 +62,27 @@ public final class MenuController implements MenuView {
     static final int OPTION_SHAKE = 4;
     static final int OPTION_FULLSCREEN = 5;
     static final int OPTION_FLASHES = 6;
-    static final int OPTION_HOW_TO = 7;
-    static final int OPTION_BACK = 8;
+    static final int OPTION_MASTER = 7;
+    static final int OPTION_BRIGHTNESS = 8;
+    static final int OPTION_PARTICLES = 9;
+    static final int OPTION_WINDOW = 10;
+    static final int OPTION_KEYS = 11;
+    static final int OPTION_DEADZONE = 12;
+    static final int OPTION_HOW_TO = 13;
+    static final int OPTION_BACK = 14;
+
+    /** Tela de teclas: ações remapeáveis, depois "Restaurar padrão" e "Voltar". */
+    static final List<String> KEY_ITEMS;
+
+    static {
+        java.util.List<String> items = new java.util.ArrayList<>();
+        for (GameAction a : dungeonzero.systems.KeyBindings.REMAPPABLE) {
+            items.add(dungeonzero.systems.KeyBindings.label(a));
+        }
+        items.add("Restaurar padrão");
+        items.add("Voltar");
+        KEY_ITEMS = List.copyOf(items);
+    }
 
     private static final String SAVE_FAILED = "Não foi possível salvar as opções; elas valem até fechar o jogo.";
     private static final String NO_RUN = "Nenhuma partida em andamento.";
@@ -137,6 +157,7 @@ public final class MenuController implements MenuView {
             case MAIN -> updateMain();
             case PAUSE, CONFIRM_NEW_GAME, SELECT_MODE -> updateList();
             case OPTIONS -> updateOptions();
+            case KEYS -> updateKeys();
             case HOW_TO_PLAY -> {
                 if (closePressed()) {
                     screen = howToOrigin;
@@ -297,7 +318,7 @@ public final class MenuController implements MenuView {
         Point click = input.getClick();
         if (click != null) {
             for (int i = 0; i < OPTION_ITEMS.size(); i++) {
-                boolean adjustable = i <= OPTION_FULLSCREEN;
+                boolean adjustable = isAdjustable(i);
                 if (adjustable && MenuLayout.decrease(i).contains(click)) {
                     selected = i;
                     adjust(i, -1);
@@ -323,9 +344,22 @@ public final class MenuController implements MenuView {
         return Result.NONE;
     }
 
+    /** Linhas com ◄ ► (as outras só abrem ou voltam). */
+    static boolean isAdjustable(int option) {
+        return option != OPTION_KEYS && option != OPTION_HOW_TO && option != OPTION_BACK;
+    }
+
     private void activateOption() {
         switch (selected) {
             case OPTION_TUTORIAL, OPTION_SHAKE, OPTION_FULLSCREEN, OPTION_FLASHES -> adjust(selected, +1);
+            case OPTION_PARTICLES -> adjust(selected, options.getParticles() >= GameOptions.PARTICLE_LEVELS.length - 1
+                    ? -(GameOptions.PARTICLE_LEVELS.length - 1) : +1);
+            case OPTION_WINDOW -> adjust(selected, options.getWindowSize() >= GameOptions.WINDOW_SIZES.length - 1
+                    ? -(GameOptions.WINDOW_SIZES.length - 1) : +1);
+            case OPTION_KEYS -> {
+                screen = Screen.KEYS;
+                selected = 0;
+            }
             case OPTION_UI_SCALE -> adjust(selected, options.getUiScale() >= GameOptions.UI_SCALES[
                     GameOptions.UI_SCALES.length - 1] ? -3 : +1);
             case OPTION_HOW_TO -> openHowTo(Screen.OPTIONS);
@@ -347,6 +381,13 @@ public final class MenuController implements MenuView {
             case OPTION_SHAKE -> options.setReduceShake(!options.isReduceShake());
             case OPTION_FULLSCREEN -> options.setFullscreen(!options.isFullscreen());
             case OPTION_FLASHES -> options.setReduceFlashes(!options.isReduceFlashes());
+            case OPTION_MASTER -> options.setMasterVolume(options.getMasterVolume()
+                    + direction * GameOptions.VOLUME_STEP);
+            case OPTION_BRIGHTNESS -> options.setBrightness(options.getBrightness()
+                    + direction * GameOptions.VOLUME_STEP);
+            case OPTION_PARTICLES -> options.setParticles(options.getParticles() + direction);
+            case OPTION_WINDOW -> options.setWindowSize(options.getWindowSize() + direction);
+            case OPTION_DEADZONE -> options.setDeadzone(options.getDeadzone() + direction);
             default -> {
                 return;
             }
@@ -369,6 +410,121 @@ public final class MenuController implements MenuView {
     public boolean toggleHudCompact() {
         options.setHudCompact(!options.isHudCompact());
         return store.getFile() == null || store.save(options);
+    }
+
+    // ---------- teclas (1.3) ----------
+
+    private GameAction capturingFor;
+
+    private Result updateKeys() {
+        if (capturingFor != null) {
+            int key = input.takeCapturedKey();
+            if (key > 0) {
+                java.util.Map<GameAction, Integer> next = dungeonzero.systems.KeyBindings.assign(
+                        options.getKeyOverrides(), capturingFor, key);
+                feedback = next.equals(options.getKeyOverrides())
+                        && dungeonzero.systems.KeyBindings.keyFor(capturingFor, next) != key
+                        ? "Essa tecla é reservada (setas, ENTER, ESC, F3/F4/F11, X, N)." : "";
+                options.setKeyOverrides(next);
+                capturingFor = null;
+                onOptionsChanged.accept(options);
+            } else if (input.wasPressed(GameAction.PAUSE)) {
+                input.cancelCapture();
+                capturingFor = null;
+            }
+            return Result.NONE;
+        }
+        hover(KEY_ITEMS.size(), MenuLayout::optionRow);
+        if (input.wasPressed(GameAction.MOVE_UP)) {
+            selected = Math.floorMod(selected - 1, KEY_ITEMS.size());
+        } else if (input.wasPressed(GameAction.MOVE_DOWN)) {
+            selected = Math.floorMod(selected + 1, KEY_ITEMS.size());
+        }
+        Point click = input.getClick();
+        if (click != null) {
+            for (int i = 0; i < KEY_ITEMS.size(); i++) {
+                if (MenuLayout.optionRow(i).contains(click)) {
+                    selected = i;
+                    activateKey();
+                    return Result.NONE;
+                }
+            }
+        }
+        if (input.wasPressed(GameAction.PAUSE)) {
+            screen = Screen.OPTIONS;
+            selected = OPTION_KEYS;
+        } else if (input.wasPressed(GameAction.CONFIRM)) {
+            activateKey(); // só ENTER: o Espaço pode estar sendo trocado
+        }
+        return Result.NONE;
+    }
+
+    private void activateKey() {
+        int actions = dungeonzero.systems.KeyBindings.REMAPPABLE.size();
+        if (selected < actions) {
+            capturingFor = dungeonzero.systems.KeyBindings.REMAPPABLE.get(selected);
+            input.beginCapture();
+            feedback = "";
+        } else if (selected == actions) {
+            options.setKeyOverrides(java.util.Map.of());
+            onOptionsChanged.accept(options);
+            feedback = "Teclas padrão restauradas.";
+        } else {
+            screen = Screen.OPTIONS;
+            selected = OPTION_KEYS;
+        }
+    }
+
+    @Override
+    public boolean isCapturingKey() {
+        return capturingFor != null;
+    }
+
+    @Override
+    public List<String> getKeyNames() {
+        List<String> names = new java.util.ArrayList<>();
+        for (GameAction a : dungeonzero.systems.KeyBindings.REMAPPABLE) {
+            names.add(capturingFor == a ? "pressione uma tecla…" : dungeonzero.systems.KeyBindings.name(
+                    dungeonzero.systems.KeyBindings.keyFor(a, options.getKeyOverrides())));
+        }
+        return names;
+    }
+
+    @Override
+    public int getMasterVolume() {
+        return options.getMasterVolume();
+    }
+
+    @Override
+    public int getBrightness() {
+        return options.getBrightness();
+    }
+
+    @Override
+    public String getParticlesLabel() {
+        return GameOptions.PARTICLE_LEVELS[options.getParticles()];
+    }
+
+    @Override
+    public String getWindowLabel() {
+        int[] size = GameOptions.WINDOW_SIZES[options.getWindowSize()];
+        return size[0] + "×" + size[1];
+    }
+
+    @Override
+    public String getDeadzoneLabel() {
+        return Math.round(options.deadzoneValue() * 100) + "%";
+    }
+
+    private Supplier<String> gamepadStatus = () -> "";
+
+    public void setGamepadStatus(Supplier<String> status) {
+        gamepadStatus = status == null ? () -> "" : status;
+    }
+
+    @Override
+    public String getGamepadStatus() {
+        return gamepadStatus.get();
     }
 
     private void leaveOptions() {
@@ -421,6 +577,7 @@ public final class MenuController implements MenuView {
             case MAIN -> MAIN_ITEMS;
             case PAUSE -> PAUSE_ITEMS;
             case OPTIONS -> OPTION_ITEMS;
+            case KEYS -> KEY_ITEMS;
             case CONFIRM_NEW_GAME -> CONFIRM_ITEMS;
             case SELECT_MODE -> MODE_ITEMS;
             case HOW_TO_PLAY, STATISTICS, CREDITS -> List.of();

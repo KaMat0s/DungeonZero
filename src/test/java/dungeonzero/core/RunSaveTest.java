@@ -4,6 +4,7 @@ import dungeonzero.combat.ResonanceConfig;
 import dungeonzero.combat.ResonanceEnchantment;
 import dungeonzero.combat.ResonanceModifier;
 import dungeonzero.dungeon.Room;
+import dungeonzero.entities.DungeonKeeper;
 import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Player;
 import dungeonzero.items.BuffType;
@@ -126,7 +127,7 @@ class RunSaveTest {
     }
 
     @Test
-    @DisplayName("SV02 — Morrer apaga a partida salva (não dá para voltar atrás)")
+    @DisplayName("SV02 — Morrer apaga o salvamento normal; \"Continuar\" só retenta o andar pelo checkpoint (1.3)")
     void deathDeletesSave() {
         GameManager game = open();
         game.newGame(7);
@@ -141,8 +142,13 @@ class RunSaveTest {
             game.update(1 / 60.0);
         }
         assertEquals(GameState.GAME_OVER, game.getState());
-        assertFalse(Files.exists(saveFile()));
-        assertFalse(open().getMenu().isContinueAvailable());
+        assertFalse(Files.exists(saveFile()), "o estado da derrota não é continuável");
+        GameManager reopened = open();
+        assertTrue(reopened.getMenu().isContinueAvailable(), "a retomada pendente fica no checkpoint");
+        assertTrue(reopened.resumePendingCheckpoint());
+        assertEquals(1, reopened.getFloorNumber());
+        assertTrue(reopened.getPlayer().isAlive());
+        assertEquals(reopened.getPlayer().getMaxHp(), reopened.getPlayer().getHp(), "vida do começo do andar");
     }
 
     @Test
@@ -616,5 +622,65 @@ class RunSaveTest {
         GameManager second = open();
         assertTrue(second.loadSavedRun());
         assertEquals(before, swings.get(second.getStatistics()));
+    }
+
+    @Test
+    @DisplayName("SV22 — Crédito da forja, garantia de recompensa e técnica da Chrys voltam depois de reabrir (1.3)")
+    void buildStateRestored() {
+        GameManager first = open();
+        first.newGame(5150);
+        first.getPlayer().getWallet().addForgeCredit(137);
+        first.getItems().getGuarantee().restore(1, 2);
+        first.getResonanceLoadout().restore(Set.of(), Set.of(ResonanceEnchantment.CADENCE_ECHO), Set.of(),
+                ResonanceEnchantment.CADENCE_ECHO);
+        first.advanceFloor();
+        first.prepareExit();
+
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        assertEquals(137, second.getPlayer().getWallet().getForgeCredit());
+        assertEquals(1, second.getItems().getGuarantee().getUselessStreak());
+        assertEquals(2, second.getItems().getGuarantee().getAttuned());
+        assertEquals(ResonanceEnchantment.CADENCE_ECHO, second.getResonanceLoadout().getEnchantment());
+        second.update(1 / 60.0);
+        assertEquals(9.0, second.getCombat().getTuning().pulseCooldown(), 1e-9,
+                "técnica equipada já ajusta o combate depois de carregar");
+    }
+
+    @Test
+    @DisplayName("SV23 — Keeper no meio da luta: vida, fase, placas arrancadas e sequência voltam iguais (1.3)")
+    void keeperMidFight() {
+        GameManager first = open();
+        first.newGame(5005);
+        while (first.getFloorNumber() < 5) {
+            first.advanceFloor();
+        }
+        first.forceState(GameState.PLAYING);
+        Room arena = bossRoom(first);
+        first.placePlayer(arena, arena.getSpawnTile().x * 32 + 4, arena.getSpawnTile().y * 32 + 4);
+        DungeonKeeper keeper = (DungeonKeeper) arena.getEnemies().stream()
+                .filter(e -> e instanceof DungeonKeeper).findFirst().orElseThrow();
+        keeper.takeDamage((int) (keeper.getMaxHp() * 0.55));
+        for (int t = 0; t < 10 && !keeper.isPostureBroken(); t++) {
+            keeper.addPosture(keeper.getMaxPosture());
+        }
+        for (int i = 0; i < 5; i++) {
+            first.update(1 / 60.0);
+            first.getPlayer().heal(10000);
+        }
+        assertEquals(1, keeper.getPlatesLost());
+        int hp = keeper.getHp();
+        int phase = keeper.getPhase();
+        first.prepareExit();
+
+        GameManager second = open();
+        assertTrue(second.loadSavedRun());
+        Room again = second.getCurrentRoom();
+        DungeonKeeper back = (DungeonKeeper) again.getEnemies().stream()
+                .filter(e -> e instanceof DungeonKeeper).findFirst().orElseThrow();
+        assertEquals(hp, back.getHp());
+        assertEquals(phase, back.getPhase());
+        assertEquals(1, back.getPlatesLost(), "placa arrancada não volta");
+        assertEquals(DungeonKeeper.ARMORED_FACTOR + DungeonKeeper.PLATE_STEP, back.frontFactor(), 1e-9);
     }
 }

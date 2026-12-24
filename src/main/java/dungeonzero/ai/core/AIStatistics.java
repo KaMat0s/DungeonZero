@@ -15,6 +15,7 @@ public class AIStatistics {
     private int successes;
     private int failures;
     private int profileChanges;
+    private int weaponReads;
     private double keeperAdaptation = -1;
     private final Map<Strategy, Integer> strategyUses = new EnumMap<>(Strategy.class);
 
@@ -39,6 +40,15 @@ public class AIStatistics {
         } else {
             failures++;
         }
+    }
+
+    /** Um inimigo reconheceu a arma do jogador (1.3). */
+    public void recordWeaponRead() {
+        weaponReads++;
+    }
+
+    public int getWeaponReads() {
+        return weaponReads;
     }
 
     public void recordProfileChange() {

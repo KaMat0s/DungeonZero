@@ -47,6 +47,18 @@ public final class RunRecords {
         playSeconds += Math.max(0, seconds);
     }
 
+    /**
+     * Derrota na Expedição (com checkpoint por andar): a expedição continua, então não conta como partida encerrada.
+     * Soma a derrota e o que aconteceu na tentativa perdida (inimigos, ouro e tempo desde o começo do andar).
+     */
+    public void recordExpeditionDeath(int floor, int attemptEnemies, int attemptGold, double attemptSeconds) {
+        deaths++;
+        deepestFloor = Math.max(deepestFloor, floor);
+        enemiesDefeated += Math.max(0, attemptEnemies);
+        goldCollected += Math.max(0, attemptGold);
+        playSeconds += Math.max(0, attemptSeconds);
+    }
+
     /** Classifica a vitória: sem derrotas na expedição ou depois de retomar checkpoint. */
     public void recordVictoryKind(boolean withoutDeaths) {
         if (withoutDeaths) {
