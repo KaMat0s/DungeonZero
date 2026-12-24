@@ -175,8 +175,11 @@ class MusicTest {
         double cFoundry = centroid(render(BiomeMusicProfile.FOUNDRY, MusicState.COMBAT, 20));
         double cAxioma = centroid(render(BiomeMusicProfile.AXIOMA, MusicState.BOSS, 20));
         double cVarkos = centroid(render(BiomeMusicProfile.VARKOS, MusicState.BOSS, 20));
-        assertTrue(Math.abs(cCrypt - cFoundry) > 0.01, cCrypt + " vs " + cFoundry);
-        assertTrue(Math.abs(cAxioma - cVarkos) > 0.01, cAxioma + " vs " + cVarkos);
+        // 1.4: a medida (diferença entre amostras vizinhas) cai pela metade em 44,1 kHz para o mesmo som; o limiar
+        // de 0,01 foi calibrado em 22 050 Hz e acompanha a taxa
+        double min = 0.01 * 22_050 / MusicManager.SAMPLE_RATE;
+        assertTrue(Math.abs(cCrypt - cFoundry) > min, cCrypt + " vs " + cFoundry);
+        assertTrue(Math.abs(cAxioma - cVarkos) > min, cAxioma + " vs " + cVarkos);
     }
 
     /** Brilho aproximado: energia da diferença entre amostras sobre a energia do sinal. */

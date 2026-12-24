@@ -1,0 +1,58 @@
+==============================================================
+          DUNGEON ZERO — LICENÇAS DE TERCEIROS (1.4.1)
+==============================================================
+
+Arte, música, efeitos sonoros, textos e código do jogo são
+originais (Copyright (c) 2026 Kaique Matos Costa). A música e os
+efeitos são sintetizados pelo próprio código do jogo, sem
+amostras de terceiros (ver docs/AUDIO-LICENCAS.md no código).
+
+O jogo inclui os componentes de terceiros abaixo.
+
+--------------------------------------------------------------
+1. Java Native Access (JNA) 5.14.0
+--------------------------------------------------------------
+Uso: leitura de controles XInput (Xbox e compatíveis) no
+Windows. Vai dentro de app\DungeonZero.jar.
+Projeto: https://github.com/java-native-access/jna
+Licença: dupla, Apache License 2.0 OU LGPL 2.1+ — o Dungeon
+Zero usa a JNA nos termos da Apache License 2.0.
+Texto da licença do projeto JNA:
+
+SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1
+
+Java Native Access (JNA) is licensed under the LGPL, version 2.1
+or later, or (from version 4.0 onward) the Apache License,
+version 2.0.
+
+You can freely decide which license you want to apply to the project.
+
+You may obtain a copy of the LGPL License at:
+
+http://www.gnu.org/licenses/licenses.html
+
+A copy is also included in the downloadable source code package
+containing JNA, in file "LGPL2.1", under the same directory
+as this file.
+
+You may obtain a copy of the Apache License at:
+
+http://www.apache.org/licenses/
+
+A copy is also included in the downloadable source code package
+containing JNA, in file "AL2.0", under the same directory
+as this file.
+
+Commercial support may be available, please e-mail
+twall[at]users[dot]sf[dot]net.
+
+
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+--------------------------------------------------------------
+2. Ambiente de execução Java (pasta "runtime")
+--------------------------------------------------------------
+Gerado pelo jpackage/jlink a partir do OpenJDK (Eclipse
+Temurin no build oficial). Licença: GNU GPL v2 com a
+"Classpath Exception". O aviso de licença completo do OpenJDK
+fica em runtime\legal\ (copiado pelo próprio jlink).

@@ -30,6 +30,14 @@ import dungeonzero.utils.GameConfig;
  * {@link #REGEN_DELAY} s sem levar dano. Quebrar um esporângio rompe o elo e o atordoa por um instante.
  * Invoca slimes corrompidos com aviso (no máximo {@link #MAX_SUMMONS} vivos). Para manter a reação justa, os
  * cogumelos não passam de {@link #MAX_BLASTS} avisos simultâneos.</p>
+ * <p>1.4.1 — controle territorial mais legível:</p>
+ * <ul>
+ *   <li>Crescimento de fungos: cada esporângio vivo estende um rastro de micélio (poças temporárias que corrompem)
+ *       em direção ao jogador, um passo a cada {@link #MYCELIUM_INTERVAL} s (até {@link #MYCELIUM_STEPS} passos).
+ *       Quebrar o esporângio seca o rastro dele na hora — interação direta com o cenário;</li>
+ *   <li>Janela sinalizada: depois da Infestação o chefe fica esgotado ({@link #EXHAUST_SECONDS} s de postura
+ *       exposta, com o aviso "GUARDA ABERTA" na barra).</li>
+ * </ul>
  */
 public final class FungalKeeperAI extends BossBehavior {
 
@@ -52,6 +60,12 @@ public final class FungalKeeperAI extends BossBehavior {
     public static final double SUMMON_INTERVAL = 14;
     public static final double SUMMON_WARNING = 0.9;
     public static final int MAX_BLASTS = 9;
+    public static final double MYCELIUM_INTERVAL = 4.0;
+    public static final int MYCELIUM_STEPS = 4;
+    public static final double MYCELIUM_STEP = 34;
+    public static final double MYCELIUM_RADIUS = 20;
+    public static final double MYCELIUM_SECONDS = 10;
+    public static final double EXHAUST_SECONDS = 1.8;
 
     private int mushrooms;
     private double homeX = Double.NaN;
@@ -66,6 +80,11 @@ public final class FungalKeeperAI extends BossBehavior {
     private int podsBroken;
     private int summons;
     private double regenerated;
+    private final java.util.Map<Enemy, java.util.List<Hazard>> mycelium = new java.util.IdentityHashMap<>();
+    private double myceliumTimer = MYCELIUM_INTERVAL;
+    private int myceliumGrown;
+    private int myceliumDried;
+    private int exhaustions;
 
     @Override
     public Strategy[] strategies() {
@@ -193,6 +212,11 @@ public final class FungalKeeperAI extends BossBehavior {
                         w.room().getHazards().add(Hazard.pool(x, y, r, fury ? 6 : 5));
                     }
                 }
+                boss.exposePosture(EXHAUST_SECONDS); // esgotado depois da infestação: janela clara
+                exhaustions++;
+                if (exhaustions == 1) {
+                    w.events().onBossMechanic(ctl, "esgotado depois da infestação — guarda aberta");
+                }
             }
             default -> {
             }
@@ -225,6 +249,7 @@ public final class FungalKeeperAI extends BossBehavior {
             w.events().onBossMechanic(ctl, "o elo com o esporângio se rompeu");
         }
         lastPods = pods;
+        growMycelium(ctl, w, dt);
         // Regeneração condicionada: elo ativo, dentro do território e sem dano recente.
         if (lastHp >= 0 && boss.getHp() < lastHp) {
             sinceHurt = 0;
@@ -287,6 +312,69 @@ public final class FungalKeeperAI extends BossBehavior {
                 w.events().onBossMechanic(ctl, "invoca criaturas da infestação");
             }
         }
+    }
+
+    /**
+     * Micélio: cada esporângio vivo estende o próprio rastro em direção ao jogador; esporângio quebrado seca o rastro.
+     */
+    private void growMycelium(AIController ctl, AIWorld w, double dt) {
+        java.util.Iterator<java.util.Map.Entry<Enemy, java.util.List<Hazard>>> it = mycelium.entrySet().iterator();
+        while (it.hasNext()) {
+            java.util.Map.Entry<Enemy, java.util.List<Hazard>> e = it.next();
+            if (!e.getKey().isAlive()) {
+                for (Hazard h : e.getValue()) {
+                    if (!h.isExpired()) {
+                        h.extinguish();
+                        myceliumDried++;
+                    }
+                }
+                it.remove();
+            }
+        }
+        myceliumTimer -= dt;
+        if (myceliumTimer > 0) {
+            return;
+        }
+        myceliumTimer = phaseOf(ctl) >= 2 ? MYCELIUM_INTERVAL * 0.75 : MYCELIUM_INTERVAL;
+        Player p = w.player();
+        for (Enemy e : w.room().getEnemies()) {
+            if (!(e instanceof SporePod) || !e.isAlive()) {
+                continue;
+            }
+            java.util.List<Hazard> trail = mycelium.computeIfAbsent(e, k -> new java.util.ArrayList<>());
+            trail.removeIf(Hazard::isExpired);
+            if (trail.size() >= MYCELIUM_STEPS) {
+                continue;
+            }
+            double dx = p.getCenterX() - e.getCenterX();
+            double dy = p.getCenterY() - e.getCenterY();
+            double len = Math.max(1, Math.hypot(dx, dy));
+            double d = MYCELIUM_STEP * (trail.size() + 1);
+            if (d > len) {
+                continue;
+            }
+            double x = e.getCenterX() + dx / len * d;
+            double y = e.getCenterY() + dy / len * d;
+            if (w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                continue;
+            }
+            Hazard h = Hazard.pool(x, y, MYCELIUM_RADIUS, MYCELIUM_SECONDS).markMycelium();
+            w.room().getHazards().add(h);
+            trail.add(h);
+            myceliumGrown++;
+        }
+    }
+
+    public int getMyceliumGrown() {
+        return myceliumGrown;
+    }
+
+    public int getMyceliumDried() {
+        return myceliumDried;
+    }
+
+    public int getExhaustions() {
+        return exhaustions;
     }
 
     private static int activeBlasts(AIWorld w) {

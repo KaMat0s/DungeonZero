@@ -168,8 +168,8 @@ class MenuTest {
         tap(KeyEvent.VK_ENTER);
         assertFalse(menu().isTutorialEnabled());
         assertFalse(game.getTutorial().isEnabled());
-        for (int i = 0; i < 11; i++) {
-            tap(KeyEvent.VK_DOWN); // 1.3: "Como jogar" depois das opções novas (volume geral … zona morta)
+        for (int i = 0; i < 14; i++) {
+            tap(KeyEvent.VK_DOWN); // "Como jogar" depois das opções da 1.3 e das três da 1.4 (ambiente, texto, legendas)
         }
         tap(KeyEvent.VK_ENTER);
         assertEquals(MenuView.Screen.HOW_TO_PLAY, menu().getScreen());

@@ -394,14 +394,20 @@ final class RunSave {
         try {
             Files.createDirectories(file.getParent());
             p.setProperty("checksum", checksum(p));
-            try (OutputStream out = Files.newOutputStream(tmp)) {
+            try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(tmp,
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
+                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                 OutputStream out = java.nio.channels.Channels.newOutputStream(channel)) {
                 p.store(out, "Dungeon Zero - partida salva");
+                out.flush();
+                channel.force(true); // 1.4: dados no disco antes da troca (queda de energia não deixa arquivo vazio)
             }
             // Confere o que foi para o disco antes de trocar o salvo anterior.
             if (readOne(tmp) == null) {
                 throw new IOException("o arquivo gravado não confere (disco cheio ou corrompido)");
             }
-            if (Files.isRegularFile(file)) {
+            // 1.4: a reserva só recebe um salvo que confere — um principal danificado não apaga a reserva boa.
+            if (Files.isRegularFile(file) && readOne(file) != null) {
                 try {
                     Files.copy(file, backupOf(file), StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException | SecurityException ignored) {
@@ -500,8 +506,7 @@ final class RunSave {
         for (Path f : new Path[]{file, backupOf(file)}) {
             if (Files.isRegularFile(f)) {
                 try {
-                    Files.move(f, f.resolveSibling(f.getFileName().toString().replace("run.properties", "run.falhou-"
-                            + stamp) + (f.equals(file) ? ".properties" : ".bak.properties")),
+                    Files.move(f, f.resolveSibling(quarantineName(file, stamp, !f.equals(file))),
                             StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException | SecurityException ignored) {
                     // Fica onde está; o próximo salvamento sobrescreve.
@@ -509,6 +514,16 @@ final class RunSave {
             }
         }
         log(file, "salvo guardado de lado (não carregou): " + reason);
+    }
+
+    /**
+     * Nome do arquivo guardado de lado: {@code run.falhou-<data>.properties}, {@code checkpoint.falhou-<data>.bak.properties}
+     * (1.4: vale para qualquer arquivo, não só o {@code run.properties}).
+     */
+    static String quarantineName(Path file, String stamp, boolean backup) {
+        String name = file.getFileName().toString();
+        String base = name.endsWith(".properties") ? name.substring(0, name.length() - ".properties".length()) : name;
+        return base + ".falhou-" + stamp + (backup ? ".bak" : "") + ".properties";
     }
 
     static Path backupOf(Path file) {

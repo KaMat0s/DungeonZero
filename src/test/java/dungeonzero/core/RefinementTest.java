@@ -96,7 +96,7 @@ class RefinementTest {
     }
 
     @Test
-    @DisplayName("RF04 — Keeper: carapaça fora das brechas; brecha depois do golpe dele; habilidades ignoram")
+    @DisplayName("RF04 — Keeper: carapaça fora das brechas; brecha depois do golpe pesado dele; habilidades ignoram")
     void keeperCarapace() {
         DungeonKeeper k = new DungeonKeeper(200, 200);
         k.update(1 / 60.0);
@@ -111,7 +111,17 @@ class RefinementTest {
         for (int i = 0; i < 60 && !k.consumeStrike(); i++) {
             k.update(1 / 60.0);
         }
-        assertTrue(k.isOpen(), "golpe solto abre a carapaça");
+        k.update(1 / 60.0);
+        assertFalse(k.isOpen(), "1.4: o golpe rápido não abre a carapaça");
+        for (int i = 0; i < 120 && !k.canAttack(); i++) {
+            k.update(1 / 60.0);
+        }
+        assertTrue(k.beginWindup(dungeonzero.entities.Enemy.StrikeKind.HEAVY, 0.6));
+        for (int i = 0; i < 60 && !k.consumeStrike(); i++) {
+            k.update(1 / 60.0);
+        }
+        k.update(1 / 60.0);
+        assertTrue(k.isOpen(), "golpe pesado solto abre a carapaça");
         assertEquals(DungeonKeeper.OPENING_FACTOR, k.incomingDamageFactor(cx + 50, cy), 1e-9);
         for (int i = 0; i < (int) (DungeonKeeper.PUNISH_WINDOW * 60) + 2; i++) {
             k.update(1 / 60.0);

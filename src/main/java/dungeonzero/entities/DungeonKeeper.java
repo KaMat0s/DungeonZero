@@ -25,7 +25,8 @@ import java.util.Random;
  */
 public class DungeonKeeper extends Enemy {
 
-    public static final int BASE_HP = 520;
+    /** 1.4: era 520 — a arena de armas mediu lutas de 7 a 18 s; um chefe precisa de tempo para ensinar. */
+    public static final int BASE_HP = 860;
     public static final int BASE_ATTACK = 17;
     /** Abaixo desta fração de vida começa a fase 2 ("A Fúria do Guardião"). */
     public static final double PHASE_TWO_THRESHOLD = 0.50;
@@ -33,8 +34,9 @@ public class DungeonKeeper extends Enemy {
     private static final double FRAME_DURATION = 0.3;
 
     public static final double ARMORED_FACTOR = 0.3;
-    public static final double OPENING_FACTOR = 1.25;
-    public static final double PUNISH_WINDOW = 1.1;
+    public static final double OPENING_FACTOR = 1.15; // 1.4: era 1,25
+    /** Brecha depois de um golpe pesado, de uma onda ou da réplica (1.4: era 1,1 s depois de qualquer golpe). */
+    public static final double PUNISH_WINDOW = 0.9;
     /** Golpes pelos lados e pelas costas fora das brechas. */
     public static final double REAR_FACTOR = 0.6;
     /** Ângulo (cos) a partir do qual o golpe conta como frontal: até ~60° da frente. */
@@ -48,6 +50,7 @@ public class DungeonKeeper extends Enemy {
     public static final int MASH_HITS = 3;
 
     private boolean casting;
+    private StrikeKind lastWindupKind = StrikeKind.NORMAL;
     private double openingTimer;
     private boolean wasWinding;
     private int armoredHits;
@@ -64,6 +67,7 @@ public class DungeonKeeper extends Enemy {
 
     public DungeonKeeper(double x, double y) {
         super(x, y, 28, 20, BASE_HP, BASE_ATTACK, 72, 520, 1.1, 0.55, 22);
+        useAnimation("crypt_keeper"); // 1.4: folha por estado (a conjuração usa o clipe da habilidade)
     }
 
     @Override
@@ -79,8 +83,12 @@ public class DungeonKeeper extends Enemy {
         }
         wasBroken = broken;
         boolean winding = isWindingUp();
-        if (wasWinding && !winding && isAlive() && !isStunned()) {
-            openingTimer = PUNISH_WINDOW; // golpe solto: a carapaça se abre por um instante
+        if (winding) {
+            lastWindupKind = getWindupKind();
+        }
+        if (wasWinding && !winding && isAlive() && !isStunned() && lastWindupKind != StrikeKind.NORMAL) {
+            // 1.4: só o golpe comprometido (pesado, onda) abre a carapaça; o golpe rápido não deixa brecha
+            openingTimer = PUNISH_WINDOW;
         }
         wasWinding = winding;
     }
@@ -185,6 +193,9 @@ public class DungeonKeeper extends Enemy {
 
     /** Pose de conjuração (rajada de projéteis), apenas visual. */
     public void setCasting(boolean casting) {
+        if (casting && !this.casting) {
+            playSpecialAnimation();
+        }
         this.casting = casting;
     }
 

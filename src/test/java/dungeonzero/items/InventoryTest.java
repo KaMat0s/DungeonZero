@@ -121,7 +121,7 @@ class InventoryTest {
     void catalog() {
         Object[][] expected = {
                 {ItemCatalog.RUSTY_SWORD, 0, Rarity.COMMON}, {ItemCatalog.IRON_SWORD, 7, Rarity.COMMON},
-                {ItemCatalog.CURSED_SWORD, 12, Rarity.RARE}, {ItemCatalog.ABYSS_BLADE, 24, Rarity.LEGENDARY}};
+                {ItemCatalog.CURSED_SWORD, 12, Rarity.RARE}, {ItemCatalog.ABYSS_BLADE, 28, Rarity.LEGENDARY}}; // 1.4: 24 → 28 (arena de armas)
         for (Object[] e : expected) {
             Weapon w = (Weapon) ItemCatalog.create((String) e[0]);
             assertEquals(e[1], w.getAttackBonus());

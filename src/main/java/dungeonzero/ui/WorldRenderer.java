@@ -70,6 +70,10 @@ public class WorldRenderer {
     private final FoundryRenderer foundry;
     private final AIIndicatorRenderer aiIndicators;
     private final LightingRenderer lighting = new LightingRenderer();
+    /** Teto de luzes acesas por perigos num quadro (1.4.1). */
+    static final int MAX_HAZARD_LIGHTS = 24;
+    /** Raio máximo da luz de um perigo (1.4.1). */
+    static final double MAX_HAZARD_LIGHT_RADIUS = 96;
     private final List<LightSource> lights = new ArrayList<>();
     private final List<Object> drawOrder = new ArrayList<>();
     private double ambientTime;
@@ -230,6 +234,78 @@ public class WorldRenderer {
      * Regiões contaminadas (violeta com cristais cintilando), poças temporárias (somem aos poucos) e áreas do
      * vazio (anel de aviso que se fecha; depois, núcleo escuro com borda magenta girando).
      */
+    private final java.util.List<Hazard> sweepCells = new java.util.ArrayList<>();
+
+    /**
+     * Varredura da Recalibração (1.4.1): cada coluna acende do fraco ao forte conforme o aviso acaba, formando uma
+     * parede que corre pela arena — a faixa livre aparece como o vão na parede. As células da mesma coluna são
+     * desenhadas como trechos contínuos (poucos retângulos por coluna, não quatro por célula: medido, a versão por
+     * célula custava 25–50 ms por quadro no renderizador por software).
+     */
+    private void drawSweeps(Graphics2D g, double time) {
+        if (sweepCells.isEmpty()) {
+            return;
+        }
+        sweepCells.sort((a, b) -> a.getX() != b.getX() ? Double.compare(a.getX(), b.getX())
+                : Double.compare(a.getY(), b.getY()));
+        int i = 0;
+        while (i < sweepCells.size()) {
+            Hazard first = sweepCells.get(i);
+            int j = i + 1;
+            while (j < sweepCells.size() && sweepCells.get(j).getX() == first.getX()
+                    && sweepCells.get(j).getY() - sweepCells.get(j - 1).getY() <= 33
+                    && sweepCells.get(j).isWarning() == first.isWarning()) {
+                j++;
+            }
+            Hazard last = sweepCells.get(j - 1);
+            int x = (int) Math.round(first.getX() - 32);
+            int y = (int) Math.round(first.getY() - 16);
+            int h = (int) Math.round(last.getY() + 16) - y;
+            if (first.isWarning()) {
+                double p = first.getWarningProgress(first.getTotalWarning());
+                double near = Math.max(0, (p - 0.55) / 0.45);
+                g.setColor(new Color(70, 220, 200, (int) (20 + 60 * p + 90 * near)));
+                g.fillRect(x + 2, y, 60, h);
+                g.setColor(new Color(190, 255, 245, (int) (60 + 150 * near)));
+                g.fillRect(x + 2, y, 1, h);
+                g.fillRect(x + 61, y, 1, h);
+                int scan = (int) ((time * 48 + first.getX()) % Math.max(1, h));
+                g.fillRect(x + 6, y + scan, 52, 1);
+            } else {
+                g.setColor(new Color(220, 255, 250, (int) (90 + 150 * first.getLifeFraction())));
+                g.fillRect(x, y, 64, h);
+            }
+            i = j;
+        }
+        sweepCells.clear();
+    }
+
+    /** Micélio (1.4.1): mancha esverdeada com fios ramificados que pulsam; some aos poucos. */
+    private static void drawMycelium(Graphics2D g, Hazard h, double r, double ry, double time) {
+        double life = Math.min(1, h.getLifeFraction() * 2.5);
+        g.setColor(new Color(70, 96, 52, (int) (90 * life)));
+        g.fill(new java.awt.geom.Ellipse2D.Double(h.getX() - r, h.getY() - ry, r * 2, ry * 2));
+        long seed = Double.doubleToLongBits(h.getX() * 17 + h.getY() * 3);
+        java.util.Random rnd = new java.util.Random(seed);
+        for (int i = 0; i < 6; i++) {
+            double a = rnd.nextDouble() * Math.PI * 2;
+            double len = r * (0.55 + rnd.nextDouble() * 0.45);
+            double pulse = 0.6 + 0.4 * Math.sin(time * 2.4 + i);
+            g.setColor(new Color(206, 214, 160, (int) (170 * life * pulse)));
+            double x0 = h.getX();
+            double y0 = h.getY();
+            for (int k = 1; k <= 3; k++) {
+                double ak = a + (rnd.nextDouble() - 0.5) * 0.8;
+                double x1 = h.getX() + Math.cos(ak) * len * k / 3;
+                double y1 = h.getY() + Math.sin(ak) * len * k / 3 / 1.35;
+                g.drawLine((int) Math.round(x0), (int) Math.round(y0), (int) Math.round(x1), (int) Math.round(y1));
+                x0 = x1;
+                y0 = y1;
+            }
+            g.fillRect((int) Math.round(x0) - 1, (int) Math.round(y0) - 1, 2, 2);
+        }
+    }
+
     private void drawHazards(Graphics2D g, Room room, double time) {
         if (room.getHazards().isEmpty()) {
             return;
@@ -240,6 +316,14 @@ public class WorldRenderer {
             double ry = r / 1.35;
             java.awt.geom.Ellipse2D.Double shape = new java.awt.geom.Ellipse2D.Double(h.getX() - r, h.getY() - ry,
                     r * 2, ry * 2);
+            if (h.isMycelium()) {
+                drawMycelium(g, h, r, ry, time);
+                continue;
+            }
+            if (h.isSweep()) {
+                sweepCells.add(h); // desenhadas juntas, em colunas (ver drawSweeps)
+                continue;
+            }
             switch (h.getKind()) {
                 case CRYSTAL_PATCH, POOL -> {
                     double life = h.getKind() == Hazard.Kind.POOL ? Math.min(1, h.getLifeFraction() * 2.5) : 1;
@@ -308,6 +392,7 @@ public class WorldRenderer {
                 }
             }
         }
+        drawSweeps(g, time);
     }
 
     /** Cristal que brota: rachadura brilhando no aviso; depois, os cristais da folha do Cavaleiro Profanado. */
@@ -340,6 +425,17 @@ public class WorldRenderer {
             g.setColor(new Color(255, 120, 255, (int) (110 + 120 * pulse)));
             g.setStroke(new BasicStroke(2f));
             g.draw(shape);
+            if (h.isCrystal()) {
+                // implosão de cristal: o cristal treme e racha, crescendo com o aviso
+                BufferedImage c = assets.get("boss_spike_1");
+                double sc = (0.7 + 0.5 * p) * r * 1.4 / c.getWidth();
+                int cw = (int) Math.round(c.getWidth() * sc);
+                int ch = (int) Math.round(c.getHeight() * sc);
+                int jitter = (int) Math.round(Math.sin(time * 40) * 2 * p);
+                g.drawImage(c, (int) Math.round(h.getX() - cw / 2.0) + jitter, (int) Math.round(h.getY() - ch * 0.8),
+                        cw, ch, null);
+                return;
+            }
             BufferedImage m = assets.get("cave_mushroom");
             int size = (int) Math.round(m.getWidth() * (0.8 + 0.6 * p));
             g.drawImage(m, (int) Math.round(h.getX() - size / 2.0), (int) Math.round(h.getY() - size * 0.8), size,
@@ -446,36 +542,39 @@ public class WorldRenderer {
     }
 
     private void drawPlayer(Graphics2D g, Player player, GameView view, double time) {
-        int px = (int) Math.round(player.getX());
-        int py = (int) Math.round(player.getY());
         drawShadow(g, player);
         drawPreparedAura(g, player, view, time);
         boolean blinkHidden = player.isAlive() && player.isInvulnerable() && ((int) (time * 16) % 2 == 0);
-        HeroPose pose = HeroPose.of(poseInput(player, time));
-        Direction look = player.isSwinging() || player.isUsingAbility() ? player.getAttackDirection()
-                : player.getFacing();
-        boolean weaponBehind = look == Direction.UP;
-        if (weaponBehind) {
-            drawHeldWeapon(g, player, pose);
+        if (player.isAlive()) {
+            deathSeenAt = -1;
+        } else if (deathSeenAt < 0) {
+            deathSeenAt = time;
+        }
+        // 1.4.1: herói "Modelo D" — quadro desenhado da referência aprovada + arma equipada na mão do quadro
+        HeroAnimator.Pick pick = HeroAnimator.pick(player, deathSeenAt < 0 ? 0 : time - deathSeenAt, time);
+        dungeonzero.utils.HeroAtlas atlas = assets.heroAtlas();
+        dungeonzero.utils.HeroAtlas.Frame[] clip = atlas.clip(pick.clip());
+        if (clip == null) {
+            clip = atlas.clip("idle." + HeroAnimator.group(player.getWeaponCategory()) + "."
+                    + HeroAnimator.view(player.getFacing()));
+        }
+        dungeonzero.utils.HeroAtlas.Frame fr = clip[Math.min(pick.index(), clip.length - 1)];
+        int ax = (int) Math.round(player.getCenterX()) + fr.dx();
+        int ay = (int) Math.round(player.getY()) + player.getHeight() + fr.dy();
+        dungeonzero.items.Weapon weapon = player.getWeapon();
+        String wid = weapon == null ? null : weapon.getId();
+        if (fr.hasWeapon() && fr.back()) {
+            drawHeroWeapon(g, atlas, wid, ax, ay, fr, false);
         }
         if (!blinkHidden) {
-            int frame = player.isDodging() ? 1 : player.getAnimationFrame();
-            BufferedImage sprite = assets.hero(player.getFacing().getSpriteKey(), frame);
-            int sx = spriteX(px, player.getWidth());
-            int sy = spriteY(py, player.getHeight());
-            if (pose.scaleX() == 1 && pose.scaleY() == 1 && pose.bodyDx() == 0 && pose.bodyDy() == 0) {
-                g.drawImage(sprite, sx, sy, null);
-            } else {
-                // amassa/estica a partir dos pés e desloca o corpo (peso do golpe, recuo, rolamento)
-                int w = (int) Math.round(T * pose.scaleX());
-                int h = (int) Math.round(T * pose.scaleY());
-                int dx = sx + (T - w) / 2 + (int) Math.round(pose.bodyDx());
-                int dy = sy + (T - h) + (int) Math.round(pose.bodyDy());
-                g.drawImage(sprite, dx, dy, w, h, null);
-            }
+            dungeonzero.utils.HeroAtlas.Body body = atlas.body(fr.body());
+            g.drawImage(body.image(), ax + body.offX(), ay + body.offY(), null);
         }
-        if (!weaponBehind) {
-            drawHeldWeapon(g, player, pose);
+        if (fr.hasWeapon() && !fr.back()) {
+            drawHeroWeapon(g, atlas, wid, ax, ay, fr, true);
+            if (!blinkHidden && fr.handPatch() != null) {   // punho por cima do cabo
+                g.drawImage(fr.handPatch().image(), ax + fr.handPatch().offX(), ay + fr.handPatch().offY(), null);
+            }
         }
         if (player.isBlocking()) {
             drawGuard(g, player, time);
@@ -485,43 +584,46 @@ public class WorldRenderer {
         }
     }
 
-    private final WeaponSprites weaponSprites = new WeaponSprites();
-
-    private static double angleOf(Direction d) {
-        return switch (d) {
-            case RIGHT -> 0;
-            case DOWN -> 90;
-            case LEFT -> 180;
-            case UP -> 270;
-        };
-    }
-
-    private static HeroPose.Input poseInput(Player p, double time) {
-        Direction dir = p.isSwinging() || p.isUsingAbility() ? p.getAttackDirection() : p.getFacing();
-        double dodge = Math.min(1, p.getDodgeElapsed() / GameConfig.DODGE_DURATION);
-        return new HeroPose.Input(p.getWeaponCategory(), angleOf(dir), p.isAttackWindingUp(), p.getWindupProgress(),
-                p.isStrikeActive(), p.getAttackProgress(), p.getComboIndex(), p.isLeftHandStrike(), p.isMoving(),
-                time, p.isBlocking(), p.isDodging(), dodge, p.isHurtPose(), p.isAlive(), p.isReloading(),
-                p.isUsingAbility(), p.getAbilityElapsed());
-    }
-
-    /** Arma equipada na mão, girada pela pose da categoria (1.3). */
-    private void drawHeldWeapon(Graphics2D g, Player player, HeroPose pose) {
-        dungeonzero.items.Weapon weapon = player.getWeapon();
-        if (weapon == null || !pose.weaponVisible()) {
+    /** Arma equipada (e a segunda, nas lâminas duplas e manoplas) no ângulo e na mão do quadro. */
+    private void drawHeroWeapon(Graphics2D g, dungeonzero.utils.HeroAtlas atlas, String wid, int ax, int ay,
+                                dungeonzero.utils.HeroAtlas.Frame fr, boolean offFirst) {
+        if (wid == null) {
             return;
         }
-        WeaponSprites.Grip grip = weaponSprites.grip(weapon.getId(), assets.get(weapon.getSpriteKey()));
+        if (fr.hasOffWeapon() && offFirst) {
+            drawWeaponAt(g, atlas, wid, ax + fr.offHandX(), ay + fr.offHandY(), fr.offAngle());
+        }
+        drawWeaponAt(g, atlas, wid, ax + fr.handX(), ay + fr.handY(), fr.angle());
+        if (fr.hasOffWeapon() && !offFirst) {
+            drawWeaponAt(g, atlas, wid, ax + fr.offHandX(), ay + fr.offHandY(), fr.offAngle());
+        }
+    }
+
+    private void drawWeaponAt(Graphics2D g, dungeonzero.utils.HeroAtlas atlas, String wid, double hx, double hy,
+                              double angle) {
+        dungeonzero.utils.HeroAtlas.Body w = atlas.weapon(wid, angle);
+        if (w != null) {
+            g.drawImage(w.image(), (int) Math.round(hx) + w.offX(), (int) Math.round(hy) + w.offY(), null);
+        } else {
+            drawIconWeapon(g, wid, hx, hy, angle);
+        }
+    }
+
+    private final WeaponSprites weaponSprites = new WeaponSprites();
+    /** Instante em que o herói caiu (quadros da morte); -1 vivo. */
+    private double deathSeenAt = -1;
+
+    /** Arma sem desenho na mão (item novo sem sprite gerado): o ícone girado em volta do cabo, na mão do quadro. */
+    private void drawIconWeapon(Graphics2D g, String wid, double hx, double hy, double angle) {
+        dungeonzero.items.Weapon weapon = dungeonzero.items.ItemCatalog.weapon(wid);
+        WeaponSprites.Grip grip = weaponSprites.grip(wid, assets.get(weapon.getSpriteKey()));
         if (grip == null) {
             return;
         }
-        double rad = Math.toRadians(pose.weaponAngle());
-        double hx = player.getCenterX() + pose.bodyDx() + Math.cos(rad) * pose.weaponDist();
-        double hy = player.getCenterY() - 6 + pose.bodyDy() + Math.sin(rad) * pose.weaponDist() * 0.8;
-        double unit = pose.weaponScale() * 16.0 / grip.image().getWidth();
+        double unit = 1.5 * 16.0 / grip.image().getWidth();
         java.awt.geom.AffineTransform old = g.getTransform();
         g.translate(hx, hy);
-        g.rotate(Math.toRadians(pose.weaponAngle() - grip.angle()));
+        g.rotate(Math.toRadians(angle - grip.angle()));
         g.scale(unit, unit);
         g.drawImage(grip.image(), (int) Math.round(-grip.pivotX()), (int) Math.round(-grip.pivotY()), null);
         g.setTransform(old);
@@ -806,11 +908,13 @@ public class WorldRenderer {
             boolean left = enemy.isFacingLeft();
             boolean flash = enemy.isHurtFlashing() && anim.getState() != AnimationState.HURT // o dano já tem clarão
                     && !VisualComfort.isReduceFlashes();
-            sprite = assets.animationFrame(set, anim.getClip().row(), anim.getFrame(), left, flash);
+            AssetManager.AnimFrame frame = assets.animationSprite(set, anim.getClip().row(), anim.getFrame(), left,
+                    flash); // 1.4.1: quadro recortado + deslocamento na célula
+            sprite = frame.image();
             int footX = (int) Math.round(enemy.getCenterX());
             int footY = ey + enemy.getHeight() + 1;
-            drawX = footX - (left ? set.getMirroredAnchorX() : set.getAnchorX());
-            drawY = footY - set.getAnchorY();
+            drawX = footX - (left ? set.getMirroredAnchorX() : set.getAnchorX()) + frame.offX();
+            drawY = footY - set.getAnchorY() + frame.offY();
             size = set.getSourceWidth();
             sx = footX - size / 2;
             sy = footY - set.getSourceHeight();
@@ -1094,9 +1198,17 @@ public class WorldRenderer {
         if (cavernTiles) {
             // Cavernas: o cristal brilha. Áreas contaminadas e os cristais dos inimigos emitem luz violeta fraca,
             // o que também deixa os perigos e as criaturas escuras legíveis no escuro.
+            // Custo medido na 1.4.1 (andar 30): cada luz recorta a máscara de iluminação pixel a pixel. A onda de
+            // choque crescia como um disco de luz de até ~300 px de raio (10–19 ms por quadro só nisso) e a varredura
+            // do Axioma somava ~190 luzes. A onda (um anel, já desenhada clara) e a varredura não acendem luz; as
+            // demais luzes de perigos têm raio e quantidade limitados — as áreas continuam desenhadas normalmente.
+            int hazardLights = 0;
             for (Hazard h : room.getHazards()) {
-                if (!h.isWarning()) {
-                    lights.add(new LightSource(h.getX(), h.getY(), h.getRadius() * 1.5, 0.5));
+                if (!h.isWarning() && !h.isSweep() && h.getKind() != Hazard.Kind.SHOCKWAVE
+                        && hazardLights < MAX_HAZARD_LIGHTS) {
+                    lights.add(new LightSource(h.getX(), h.getY(), Math.min(MAX_HAZARD_LIGHT_RADIUS,
+                            h.getRadius() * 1.5), 0.5));
+                    hazardLights++;
                 }
             }
             for (Enemy e : room.getEnemies()) {
@@ -1168,9 +1280,16 @@ public class WorldRenderer {
 
     /** Desenha piso, paredes (face ou topo), pilares, passagens e sombras de contato em uma imagem. */
     private BufferedImage buildRoomImage(Room room) {
-        BufferedImage img = new BufferedImage(room.getWidthPx(), room.getHeightPx(), BufferedImage.TYPE_INT_RGB);
+        // 1.4: reaproveita a imagem da sala anterior (mesmo tamanho). Uma imagem nova a cada porta era um objeto
+        // "humongous" (2,3 MB) para o G1 e disparava coletas de 25 ms justamente na troca de sala (DESEMPENHO.md).
+        BufferedImage img = roomImage;
+        if (img == null || img.getWidth() != room.getWidthPx() || img.getHeight() != room.getHeightPx()) {
+            img = new BufferedImage(room.getWidthPx(), room.getHeightPx(), BufferedImage.TYPE_INT_RGB);
+        }
         Graphics2D g = img.createGraphics();
         try {
+            g.setColor(Color.BLACK);
+            g.fillRect(0, 0, img.getWidth(), img.getHeight());
             for (int row = 0; row < room.getRows(); row++) {
                 for (int col = 0; col < room.getCols(); col++) {
                     drawTile(g, room, col, row);
@@ -1213,7 +1332,8 @@ public class WorldRenderer {
             if (tile == Tile.MOLTEN) {
                 g.drawImage(assets.get("foundry_molten_" + ((col + row) % 2)), x, y, null);
             } else if (tile == Tile.PILLAR) {
-                g.drawImage(assets.get("pillar"), x, y, null);
+                // 1.4: obstáculo com a arte do bioma (coluna/estátua/sarcófago, cristal/rocha/raiz, máquina/prensa/canos)
+                g.drawImage(assets.get(dungeonzero.dungeon.BiomeDecor.pillarKey(cachedBiome, col, row)), x, y, null);
             } else if (tile == Tile.STAIRS) {
                 g.drawImage(assets.get("stairs"), x, y, null);
             }

@@ -26,9 +26,14 @@ public final class AnimationLibrary {
     /** Espécies da Fundição com folha de animação (prefixo {@code fdy_}). */
     public static final List<String> FOUNDRY_SETS = List.of("fdy_warden", "fdy_riveter", "fdy_harpooner",
             "fdy_bellows", "fdy_bell", "fdy_presser", "fdy_weaver", "fdy_mirror", "fdy_varkos", "fdy_axioma");
+    /** Pasta das folhas das Criptas (1.4; prefixo {@code crypt_}). */
+    public static final String CRYPT_FOLDER = "/assets/enemies/crypts/anim/";
+    /** Espécies das Criptas (andares 1 a 5) com folha de animação, incluindo o Dungeon Keeper. */
+    public static final List<String> CRYPT_SETS = List.of("crypt_slime", "crypt_skeleton", "crypt_goblin",
+            "crypt_keeper");
     /** Todas as folhas empacotadas. */
-    public static final List<String> ALL_SETS = java.util.stream.Stream.concat(CAVERN_SETS.stream(),
-            FOUNDRY_SETS.stream()).toList();
+    public static final List<String> ALL_SETS = java.util.stream.Stream.of(CRYPT_SETS, CAVERN_SETS, FOUNDRY_SETS)
+            .flatMap(List::stream).toList();
 
     private static final Map<String, AnimationSet> CACHE = new HashMap<>();
 
@@ -41,7 +46,7 @@ public final class AnimationLibrary {
     }
 
     private static String folderOf(String name) {
-        return name.startsWith("fdy_") ? FOUNDRY_FOLDER : FOLDER;
+        return name.startsWith("fdy_") ? FOUNDRY_FOLDER : name.startsWith("crypt_") ? CRYPT_FOLDER : FOLDER;
     }
 
     /**

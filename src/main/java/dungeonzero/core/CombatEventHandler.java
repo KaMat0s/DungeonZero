@@ -85,6 +85,7 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
         statistics.get().recordStableFrequency();
         resonance.onPerfectBlock(attackId);
         ai.onBlockSuccess(attackId);
+        player.get().playParryPose(dungeonzero.combat.CombatSystem.COUNTER_WINDOW); // 1.4.1: quadros do desvio
         effects.spawnBlockFlash(x, y - 8);
         effects.spawnPerfectFlash(x, y - 8);
         effects.spawn("BLOQUEIO PERFEITO", x, y - 30, EffectSystem.Kind.PERFECT);
@@ -154,14 +155,15 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onEnemyDamaged(Enemy enemy, int damage) {
-        sound.play(enemy.isMetallic() ? SoundSystem.Sound.HIT_METAL : SoundSystem.Sound.HIT_FLESH);
         Player hitter = player.get();
+        sound.play(SoundSystem.impactFor(hitter == null || hitter.getWeapon() == null ? null
+                : hitter.getWeapon().getWeaponCategory(), enemy.isMetallic())); // 1.4.1: pesada, perfurante ou alvo
         if (ai != null && hitter.getWeapon() != null) {
             ai.recordWeaponHit(hitter.getWeapon().getWeaponCategory().name()); // preferência de arma (memória)
         }
         ai.onPlayerAttackLanded(enemy);
         ai.onEnemyDamaged(enemy, damage);
-        effects.hitstop(0.03); // peso do impacto (críticos, quebras e chefes pedem mais)
+        effects.hitstop(hitstopFor(hitter)); // peso do impacto pela arma (críticos, quebras e chefes pedem mais)
         effects.spawn(String.valueOf(damage), enemy.getCenterX(), enemy.getY() - 20, EffectSystem.Kind.ENEMY_DAMAGE);
         particles.burst(enemy.getCenterX(), enemy.getCenterY() - 6, 6, 40, 110, 0.3, 2, Palette.FX_IMPACT, 120);
         // Defesas dos chefes: o jogador vê por que o golpe rendeu pouco (e quando rendeu muito).
@@ -191,27 +193,20 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
         }
     }
 
-    /** Entrada na arena: apresentação do chefe (faixa com nome e título; tremor nos chefes principais). */
+    /**
+     * Entrada na arena: tremor e som nos chefes principais e animação de entrada. O nome, o epíteto e a dica vêm do
+     * cartão de apresentação do HUD (1.4.1, {@code BossIntro}) — sem faixa duplicada.
+     */
     void onBossIntro(Enemy boss, int floor) {
         if (boss == null) {
             return;
         }
         if (boss instanceof CavernBoss cb) {
-            String title = switch (boss.getName()) {
-                case "Malakar" -> "O Coração Corrompido desperta";
-                case "Cavaleiro Profanado" -> "O juramento foi quebrado";
-                case "Varkos" -> "As prensas despertam";
-                case "Axioma" -> "O Motor de Mil Ecos calibra";
-                default -> "Os esporos se agitam";
-            };
-            messages.showBanner(boss.getName().toUpperCase(), title, MessageSystem.Tone.AI, 3.6);
             boss.playClipAnimation("entry"); // chefes com folha própria (Fundição) tocam a entrada
             if (cb.isMainBoss()) {
                 effects.shake(5, 0.6);
                 sound.play(SoundSystem.Sound.KEEPER_PHASE);
             }
-        } else {
-            messages.show("O Guardião da Masmorra desperta. Ele conhece seus passos.", 3.2);
         }
     }
 
@@ -266,6 +261,37 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     public void onCriticalHit(Enemy enemy, int damage) {
         effects.spawn("CRÍTICO!", enemy.getCenterX(), enemy.getY() - 34, EffectSystem.Kind.CRITICAL);
         particles.burst(enemy.getCenterX(), enemy.getCenterY(), 10, 60, 140, 0.35, 2, 0xFFFFD648, 0);
+    }
+
+    /** Hitstop do acerto comum pela categoria (1.4): armas pesadas "param" mais o mundo; rápidas, menos. */
+    static double hitstopFor(Player p) {
+        if (p == null || p.getWeapon() == null) {
+            return 0.03;
+        }
+        return switch (p.getWeaponCategory()) {
+            case HAMMER, GREATSWORD, FLAIL -> 0.05;
+            case AXE, HALBERD, SCYTHE -> 0.04;
+            case DAGGER, DUAL_BLADES, GAUNTLETS, RAPIER -> 0.02;
+            default -> 0.03;
+        };
+    }
+
+    @Override
+    public void onStrikeResisted(Enemy enemy, double factor) {
+        if (enemy instanceof dungeonzero.entities.DungeonKeeper
+                || enemy instanceof dungeonzero.entities.caverns.DesecratedKnight) {
+            return; // esses dois já têm aviso próprio (carapaça/escudo)
+        }
+        effects.spawn("resistido", enemy.getCenterX(), enemy.getY() - 32, EffectSystem.Kind.BLOCK);
+        particles.burst(enemy.getCenterX(), enemy.getCenterY() - 6, 5, 40, 100, 0.25, 2, Palette.FX_SILVER, 140);
+    }
+
+    @Override
+    public void onFlankStrike(Enemy enemy, int damage) {
+        // 1.4: o flanco da adaga tem marca própria (texto curto e lascas claras atrás do inimigo)
+        effects.spawn("FLANCO", enemy.getCenterX(), enemy.getY() - 26, EffectSystem.Kind.CRITICAL);
+        particles.burst(enemy.getCenterX() - enemy.getFacingX() * 8, enemy.getCenterY() - enemy.getFacingY() * 8, 6,
+                50, 120, 0.25, 2, 0xFFE6ECFF, 0);
     }
 
     @Override
@@ -347,8 +373,13 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     public void onFrequencyGenerated(ResonanceType type, boolean renewed) {
         statistics.get().recordGenerated(type);
         ai.onFrequency(type);
-        messages.showBanner(type.getAwakenMessage(), renewed ? "frequência renovada" : type.getDisplayName(),
-                toneOf(type));
+        sound.play(switch (type) { // 1.4.1: cada frequência tem o próprio som
+            case RED -> SoundSystem.Sound.RESONANCE_RED;
+            case BLUE -> SoundSystem.Sound.RESONANCE_BLUE;
+            case GRAY -> SoundSystem.Sound.RESONANCE_GRAY;
+        });
+        messages.showToast(type.getAwakenMessage(), renewed ? "frequência renovada" : type.getDisplayName(),
+                toneOf(type), type.getSymbolKey());
         Player p = player.get();
         particles.burst(p.getCenterX(), p.getCenterY() - 10, 22, 60, 170, 0.6, 2, colorOf(type), 0);
         tutorial.trigger(TutorialSystem.Tip.COMBINE, floorNumber.getAsInt());
@@ -356,14 +387,16 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onFrequencyExpired(ResonanceType type) {
-        messages.showBanner("RESSONÂNCIA DISSIPADA", type.getDisplayName(), MessageSystem.Tone.NEUTRAL);
+        messages.showToast("RESSONÂNCIA DISSIPADA", type.getDisplayName(), MessageSystem.Tone.NEUTRAL,
+                type.getSymbolKey());
     }
 
     @Override
     public void onCombined(ResonanceCombination combination) {
         statistics.get().recordCombination();
         ai.onCombination(combination);
-        messages.showBanner(combination.getPreparedMessage(), "RESSONÂNCIA COMBINADA", MessageSystem.Tone.COMBO);
+        messages.showToast(combination.getPreparedMessage(), "[" + combination.getTrigger().getKeyLabel() + "] para liberar",
+                MessageSystem.Tone.COMBO, combination.getFirst().getSymbolKey(), combination.getSecond().getSymbolKey());
         Player p = player.get();
         particles.burst(p.getCenterX(), p.getCenterY() - 10, 16, 80, 200, 0.7, 3, colorOf(combination.getFirst()), 0);
         particles.burst(p.getCenterX(), p.getCenterY() - 10, 16, 80, 200, 0.7, 3, colorOf(combination.getSecond()), 0);
@@ -372,14 +405,17 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onAbilityExpired(ResonanceCombination combination) {
-        messages.showBanner("RESSONÂNCIA DISSIPADA", combination.getDisplayName(), MessageSystem.Tone.NEUTRAL);
+        messages.showToast("RESSONÂNCIA DISSIPADA", combination.getDisplayName(), MessageSystem.Tone.NEUTRAL,
+                combination.getFirst().getSymbolKey(), combination.getSecond().getSymbolKey());
     }
 
     @Override
     public void onAbilityConsumed(ResonanceCombination combination) {
         statistics.get().recordAbilityUse(combination);
+        player.get().playCastPose();
         ai.onSpecialUsed(combination);
-        messages.showBanner(combination.getDisplayName().toUpperCase(), "habilidade liberada", MessageSystem.Tone.COMBO);
+        messages.showToast(combination.getDisplayName().toUpperCase(), "habilidade liberada", MessageSystem.Tone.COMBO,
+                combination.getFirst().getSymbolKey(), combination.getSecond().getSymbolKey());
     }
 
     // ---------- Resultado das habilidades ----------
@@ -418,6 +454,7 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
             return;
         }
         statistics.get().recordResonanceForm(form);
+        sound.play(SoundSystem.Sound.RESONANCE_RELEASE); // 1.4.1
         effects.spawn(form.getDisplayName(), player.getCenterX(), player.getY() - 14, EffectSystem.Kind.PERFECT);
     }
 

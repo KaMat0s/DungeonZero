@@ -56,6 +56,12 @@ public final class ItemCatalog {
     public static final String MERCURY_RAPIER = "mercury_rapier";
     public static final String OVERLOAD_HALBERD = "overload_halberd";
     public static final String BRONZE_CROSSBOW = "bronze_crossbow";
+    /** 1.4: buracos de progressão (besta antes do andar 9; adagas acima de incomum). */
+    public static final String HUNTER_CROSSBOW = "hunter_crossbow";
+    public static final String SHARD_DAGGER = "shard_dagger";
+    public static final String COPPER_STILETTO = "copper_stiletto";
+    public static final java.util.List<String> ARSENAL_14 = java.util.List.of(HUNTER_CROSSBOW, SHARD_DAGGER,
+            COPPER_STILETTO);
     public static final String VARKOS_HAMMER = "varkos_hammer";
     /** As 20 armas da 1.3, na ordem dos biomas. */
     public static final List<String> ARSENAL_13 = List.of(SENTINEL_SWORD, SILENT_DAGGERS, SEPULCHRAL_AXE,
@@ -132,32 +138,32 @@ public final class ItemCatalog {
         weapon(IRON_SWORD, "Espada de Ferro", "Equilibrada, honesta e confiável. Forjada pela Chloe.",
                 Rarity.COMMON, 65, 7, WeaponCategory.SWORD, 0.45, 44, WeaponEffect.NONE);
         weapon(CRIMSON_SABER, "Sabre Carmesim", "Curvo, leve e afiado. Corta e já está pronto de novo.",
-                Rarity.UNCOMMON, 110, 10, WeaponCategory.SABER, 0.35, 48, WeaponEffect.NONE);
+                Rarity.UNCOMMON, 110, 9, WeaponCategory.SABER, 0.42, 48, WeaponEffect.NONE); // 1.4: 10/0,35 → 9/0,42
         weapon(WAR_AXE, "Machado de Guerra", "Pesado. Cada golpe varre tudo o que estiver na frente.",
-                Rarity.UNCOMMON, 140, 15, WeaponCategory.AXE, 0.85, 48, WeaponEffect.NONE);
+                Rarity.UNCOMMON, 140, 16, WeaponCategory.AXE, 0.74, 48, WeaponEffect.NONE); // 1.4: 15/0,85 → 16/0,74
         weapon(GUARDIAN_SPEAR, "Lança do Guardião", "Mantém a morte a dois passos de distância.",
-                Rarity.UNCOMMON, 135, 11, WeaponCategory.SPEAR, 0.65, 85, WeaponEffect.NONE);
+                Rarity.UNCOMMON, 135, 12, WeaponCategory.SPEAR, 0.60, 85, WeaponEffect.NONE); // 1.4: 11/0,65 → 12/0,60
         weapon(TITANIC_HAMMER, "Martelo Titânico", "Lento como uma sentença e igualmente definitivo.",
                 Rarity.RARE, 180, 20, WeaponCategory.HAMMER, 1.10, 42, WeaponEffect.SHATTER);
         weapon(TWIN_FANGS, "Presas Gêmeas", "Duas lâminas curtas que nunca param de morder.",
                 Rarity.RARE, 170, 9, WeaponCategory.DUAL_BLADES, 0.20, 32, WeaponEffect.NONE);
         weapon(SPECTRAL_SCYTHE, "Foice Espectral", "A lâmina atravessa a névoa e o que estiver nela.",
-                Rarity.RARE, 220, 18, WeaponCategory.SCYTHE, 0.80, 72, WeaponEffect.REAPER);
+                Rarity.RARE, 220, 19, WeaponCategory.SCYTHE, 0.74, 72, WeaponEffect.REAPER); // 1.4: 18/0,80 → 19/0,74
         weapon(ABYSS_BLADE, "Lâmina do Abismo", "Corta como se o próprio vazio tivesse fio.",
-                Rarity.LEGENDARY, 260, 24, WeaponCategory.SWORD, 0.60, 60, WeaponEffect.SUNDER);
+                Rarity.LEGENDARY, 260, 28, WeaponCategory.SWORD, 0.52, 60, WeaponEffect.SUNDER); // 1.4: 24/0,60 → 28/0,52
         weapon(RESONANCE_SWORD, "Espada da Ressonância", "Vibra com as frequências de quem a empunha.",
-                Rarity.LEGENDARY, 300, 16, WeaponCategory.SWORD, 0.50, 55, WeaponEffect.RESONANCE_FOCUS);
+                Rarity.LEGENDARY, 300, 22, WeaponCategory.SWORD, 0.48, 55, WeaponEffect.RESONANCE_FOCUS); // 1.4: 16/0,50 → 22/0,48
         weapon(CURSED_SWORD, "Espada amaldiçoada", "Sussurra o nome de quem a empunhou antes de você.",
                 Rarity.RARE, 150, 12, WeaponCategory.SWORD, 0.45, 40, WeaponEffect.NONE);
         weapon(IRON_GREATSWORD, "Espadão de ferro", "Precisa das duas mãos e de um instante de preparo. Vale a espera.",
                 Rarity.UNCOMMON, 125, 14, WeaponCategory.GREATSWORD, 0.75, 52, WeaponEffect.NONE);
 
         cavernWeapon(CRYSTAL_SABER, "Sabre de Cristal", "A lâmina canta quando corta o ar das cavernas.",
-                Rarity.RARE, 190, 19, WeaponCategory.SABER, 0.34, 50, 6);
+                Rarity.RARE, 190, 16, WeaponCategory.SABER, 0.41, 50, 6); // 1.4: 19/0,34 → 16/0,41
         cavernWeapon(SPORE_AXE, "Machado de Esporos", "Cada golpe solta uma nuvem dourada. Pesado e certeiro.",
-                Rarity.RARE, 210, 24, WeaponCategory.AXE, 0.82, 50, 6);
+                Rarity.RARE, 210, 26, WeaponCategory.AXE, 0.72, 50, 6); // 1.4: 24/0,82 → 26/0,72
         cavernWeapon(CRYSTAL_LANCE, "Lança Cristalina", "Uma estalactite afiada presa a uma haste de ferro negro.",
-                Rarity.EPIC, 280, 26, WeaponCategory.SPEAR, 0.62, 92, 8);
+                Rarity.EPIC, 280, 28, WeaponCategory.SPEAR, 0.58, 92, 8); // 1.4: 26/0,62 → 28/0,58
         cavernWeapon(VOID_FANGS, "Presas do Vazio", "Duas lâminas que parecem não ter peso nenhum.",
                 Rarity.EPIC, 300, 20, WeaponCategory.DUAL_BLADES, 0.19, 34, 9);
         cavernWeapon(DESECRATED_GREATSWORD, "Espadão Profanado", "Já foi uma arma sagrada. A corrupção a deixou mais pesada.",
@@ -172,24 +178,24 @@ public final class ItemCatalog {
         arsenal(SILENT_DAGGERS, "Adagas do Silêncio", "Lâminas escurecidas que não brilham à luz das tochas.",
                 Rarity.UNCOMMON, 95, 6, WeaponCategory.DAGGER, 0.26, 30, WeaponEffect.SILENT, 2);
         arsenal(SEPULCHRAL_AXE, "Machado Sepulcral", "Lâmina de osso polido. Fica mais faminta a cada queda.",
-                Rarity.UNCOMMON, 120, 14, WeaponCategory.AXE, 0.86, 48, WeaponEffect.GRAVE, 2);
+                Rarity.UNCOMMON, 120, 15, WeaponCategory.AXE, 0.75, 48, WeaponEffect.GRAVE, 2); // 1.4: 14/0,86 → 15/0,75
         arsenal(OATH_RAPIER, "Rapier do Juramento", "Uma lâmina fina com um voto gravado na guarda.",
-                Rarity.UNCOMMON, 110, 9, WeaponCategory.RAPIER, 0.32, 54, WeaponEffect.OATH, 1);
+                Rarity.UNCOMMON, 110, 9, WeaponCategory.RAPIER, 0.35, 54, WeaponEffect.OATH, 1); // 1.4: 0,32 → 0,35
         arsenal(CRYPT_FLAIL, "Mangual das Criptas", "Uma bola de ferro velho numa corrente enferrujada. Gira e"
-                + " pesa.", Rarity.RARE, 150, 20, WeaponCategory.FLAIL, 1.05, 50, WeaponEffect.NONE, 3); // 15 → 20 (bot 1.3)
+                + " pesa.", Rarity.RARE, 150, 22, WeaponCategory.FLAIL, 0.86, 50, WeaponEffect.NONE, 3); // 15 → 20 (bot 1.3); 1.4: 20/1,05 → 22/0,86
         arsenal(WATCH_SPEAR, "Lança do Vigia", "A flâmula rasgada ainda marca a distância segura.",
-                Rarity.COMMON, 60, 7, WeaponCategory.SPEAR, 0.66, 82, WeaponEffect.WATCH, 1);
+                Rarity.COMMON, 60, 8, WeaponCategory.SPEAR, 0.61, 82, WeaponEffect.WATCH, 1); // 1.4: 7/0,66 → 8/0,61
         // ---------- 1.3: Cavernas da Corrupção (6–20) ----------
         arsenal(SHARED_CRYSTAL_BLADE, "Lâmina do Cristal Partilhado", "Lascas se soltam no último golpe e"
                 + " procuram outro alvo.", Rarity.RARE, 200, 20, WeaponCategory.SWORD, 0.45, 46, WeaponEffect.SHARD, 6);
         arsenal(CORRUPTION_CLAWS, "Garras da Corrupção", "Manoplas com garras de cristal corrompido.",
-                Rarity.RARE, 190, 17, WeaponCategory.GAUNTLETS, 0.22, 26, WeaponEffect.CORRODE, 7);
+                Rarity.RARE, 190, 11, WeaponCategory.GAUNTLETS, 0.31, 26, WeaponEffect.CORRODE, 7); // 1.4: 17/0,22 → 11/0,31
         arsenal(DESECRATED_HALBERD, "Alabarda Profanada", "O gancho prende, a lâmina empurra contra a pedra.",
-                Rarity.RARE, 230, 22, WeaponCategory.HALBERD, 0.70, 66, WeaponEffect.PIN, 8);
+                Rarity.RARE, 230, 21, WeaponCategory.HALBERD, 0.74, 66, WeaponEffect.PIN, 8); // 1.4: 22/0,70 → 21/0,74
         arsenal(VOID_CROSSBOW, "Besta do Vazio", "Os virotes atravessam como se a carne não estivesse ali.",
                 Rarity.RARE, 240, 22, WeaponCategory.CROSSBOW, 0.55, 240, WeaponEffect.PIERCE, 9); // 18 → 22 (bot 1.3)
         arsenal(ABYSS_CRYSTAL_SCYTHE, "Foice do Abismo Cristalino", "Quanto mais gente na frente, mais funda a"
-                + " ceifa.", Rarity.EPIC, 320, 27, WeaponCategory.SCYTHE, 0.80, 74, WeaponEffect.CROWD, 10);
+                + " ceifa.", Rarity.EPIC, 320, 28, WeaponCategory.SCYTHE, 0.74, 74, WeaponEffect.CROWD, 10); // 1.4: 27/0,80 → 28/0,74
         arsenal(OBSIDIAN_HAMMER, "Martelo de Obsidiana", "Pedra vulcânica negra. Nenhum feitiço termina"
                 + " debaixo dele.", Rarity.EPIC, 330, 34, WeaponCategory.HAMMER, 1.08, 44, WeaponEffect.OBSIDIAN, 11);
         arsenal(SPORE_GREATSWORD, "Espadão das Esporas", "Musgo dourado cresce na lâmina e explode no impacto.",
@@ -198,25 +204,34 @@ public final class ItemCatalog {
         arsenal(CONDUCTIVE_SWORD, "Espada Condutora", "Fio de cobre enrolado na lâmina; a carga cresce a cada"
                 + " corte.", Rarity.EPIC, 380, 36, WeaponCategory.SWORD, 0.45, 48, WeaponEffect.CHARGE, 21);
         arsenal(PRESSURE_GAUNTLETS, "Manoplas de Pressão", "Pistões nos nós dos dedos. Guarda nenhuma aguenta.",
-                Rarity.EPIC, 370, 32, WeaponCategory.GAUNTLETS, 0.22, 26, WeaponEffect.GUARDBREAK, 21);
+                Rarity.EPIC, 370, 23, WeaponCategory.GAUNTLETS, 0.31, 26, WeaponEffect.GUARDBREAK, 21); // 1.4: 32/0,22 → 23/0,31
         arsenal(SLAG_FLAIL, "Mangual de Escória", "A bola ainda está quente da fornalha.", Rarity.EPIC, 390, 40,
-                WeaponCategory.FLAIL, 1.05, 54, WeaponEffect.IGNITE, 22);
+                WeaponCategory.FLAIL, 0.86, 54, WeaponEffect.IGNITE, 22); // 1.4: 1,05 → 0,86
         arsenal(MERCURY_RAPIER, "Rapier de Mercúrio", "Lâmina líquida que se refaz depois de cada esquiva.",
-                Rarity.EPIC, 380, 31, WeaponCategory.RAPIER, 0.32, 56, WeaponEffect.MERCURY, 22);
+                Rarity.EPIC, 380, 29, WeaponCategory.RAPIER, 0.35, 56, WeaponEffect.MERCURY, 22); // 1.4: 31/0,32 → 29/0,35
         arsenal(OVERLOAD_HALBERD, "Alabarda de Sobrecarga", "Só desperta com uma frequência correndo pela haste.",
-                Rarity.EPIC, 400, 38, WeaponCategory.HALBERD, 0.70, 70, WeaponEffect.OVERCHARGE, 23);
+                Rarity.EPIC, 400, 36, WeaponCategory.HALBERD, 0.74, 70, WeaponEffect.OVERCHARGE, 23); // 1.4: 38/0,70 → 36/0,74
         arsenal(BRONZE_CROSSBOW, "Besta de Bronze", "Tambor de cinco virotes. Pesada para recarregar.",
                 Rarity.EPIC, 390, 30, WeaponCategory.CROSSBOW, 0.55, 250, WeaponEffect.DRUM, 23);
         arsenal(VARKOS_HAMMER, "Martelo de Varkos", "O pistão do Mestre das Prensas, preso a um cabo de"
                 + " bronze. Cada golpe final vira uma prensa.", Rarity.LEGENDARY, 520, 50, WeaponCategory.HAMMER,
                 1.08, 48, WeaponEffect.PRESS_WAVE, 26);
 
+        // ---------- 1.4: fecham buracos de progressão do arsenal ----------
+        arsenal(HUNTER_CROSSBOW, "Besta de Caça", "Leve, de madeira clara. Feita para quem prefere manter distância.",
+                Rarity.UNCOMMON, 110, 9, WeaponCategory.CROSSBOW, 0.55, 220, WeaponEffect.NONE, 3);
+        arsenal(SHARD_DAGGER, "Adaga de Cristal Partido", "Uma lasca de cristal afiada como vidro. Corta fundo"
+                + " quem não está olhando.", Rarity.RARE, 210, 13, WeaponCategory.DAGGER, 0.25, 32,
+                WeaponEffect.LACERATE, 6);
+        arsenal(COPPER_STILETTO, "Estilete de Cobre", "Fino como uma agulha e quente da forja. Entra no vão da"
+                + " armadura.", Rarity.EPIC, 360, 24, WeaponCategory.DAGGER, 0.24, 34, WeaponEffect.AMBUSH, 21);
+
         foundryWeapon(PRESS_MAUL, "Malho de Prensa", "Cabeça de pistão em cabo de ferro. A postura cede e o chão treme.",
                 Rarity.EPIC, 400, 44, WeaponCategory.HAMMER, 1.05, 46, WeaponEffect.AFTERSHOCK);
         foundryWeapon(RELAY_BLADES, "Lâminas de Relé", "Duas lâminas de bronze que zumbem perto dos relés.",
                 Rarity.EPIC, 380, 27, WeaponCategory.DUAL_BLADES, 0.19, 34, WeaponEffect.RELAY_CHARGE);
         foundryWeapon(COPPER_LANCE, "Lança de Cobre", "Ponta de cobre enrolada em fio. Conduz através do metal.",
-                Rarity.EPIC, 390, 34, WeaponCategory.SPEAR, 0.62, 92, WeaponEffect.CONDUCTOR);
+                Rarity.EPIC, 390, 34, WeaponCategory.SPEAR, 0.58, 92, WeaponEffect.CONDUCTOR); // 1.4: 0,62 → 0,58
         FACTORIES.put(SLAG_ARMOR, () -> new Armor(SLAG_ARMOR, "Armadura de Escória",
                 "Escória fundida sobre couro. Metade do dano de calor; correntes soltam mais cedo; sobrecargas "
                         + "instáveis duram metade.", Rarity.LEGENDARY, 420, 24, ArmorClass.MEDIUM));

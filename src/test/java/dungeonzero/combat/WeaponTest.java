@@ -190,7 +190,7 @@ class WeaponTest {
         assertEquals(0.15, sword.getResonanceBonus().abilityDamageBonus(), 1e-12);
         assertEquals(0, sword.getResonanceBonus().frequencySeconds(), 1e-12);
         Player p = armed(ItemCatalog.RESONANCE_SWORD);
-        int attack = 10 + 16;
+        int attack = 10 + ItemCatalog.weapon(ItemCatalog.RESONANCE_SWORD).getAttackBonus(); // 1.4: 16 → 22
         assertEquals((int) Math.round(attack * 1.5 * 1.15), ResonanceAbilities.abilityPower(p, 1.5));
         assertTrue(ItemCatalog.isShopExclusive(ItemCatalog.RESONANCE_SWORD));
         assertFalse(ItemCatalog.equipmentIds(Rarity.LEGENDARY).contains(ItemCatalog.RESONANCE_SWORD));
@@ -214,10 +214,11 @@ class WeaponTest {
     void comparisonData() {
         Object[][] table = {
                 {ItemCatalog.IRON_DAGGER, 4, 0.25, 30, 45}, {ItemCatalog.IRON_SWORD, 7, 0.45, 44, 65},
-                {ItemCatalog.CRIMSON_SABER, 10, 0.35, 48, 110}, {ItemCatalog.WAR_AXE, 15, 0.85, 48, 140},
-                {ItemCatalog.GUARDIAN_SPEAR, 11, 0.65, 85, 135}, {ItemCatalog.TITANIC_HAMMER, 20, 1.10, 42, 180},
-                {ItemCatalog.TWIN_FANGS, 9, 0.20, 32, 170}, {ItemCatalog.SPECTRAL_SCYTHE, 18, 0.80, 72, 220},
-                {ItemCatalog.ABYSS_BLADE, 24, 0.60, 60, 260}, {ItemCatalog.RESONANCE_SWORD, 16, 0.50, 55, 300}};
+                // 1.4: valores da arena de armas (docs/BALANCEAMENTO.md, seção 1.4)
+                {ItemCatalog.CRIMSON_SABER, 9, 0.42, 48, 110}, {ItemCatalog.WAR_AXE, 16, 0.74, 48, 140},
+                {ItemCatalog.GUARDIAN_SPEAR, 12, 0.60, 85, 135}, {ItemCatalog.TITANIC_HAMMER, 20, 1.10, 42, 180},
+                {ItemCatalog.TWIN_FANGS, 9, 0.20, 32, 170}, {ItemCatalog.SPECTRAL_SCYTHE, 19, 0.74, 72, 220},
+                {ItemCatalog.ABYSS_BLADE, 28, 0.52, 60, 260}, {ItemCatalog.RESONANCE_SWORD, 22, 0.48, 55, 300}};
         assertEquals(10, ItemCatalog.CHLOE_WEAPONS.size());
         for (Object[] row : table) {
             Weapon w = ItemCatalog.weapon((String) row[0]);

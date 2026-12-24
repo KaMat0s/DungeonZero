@@ -37,7 +37,7 @@ public final class MusicPreview {
             return;
         }
         File dir = new File(args.length > 0 ? args[0] : "previas-musica");
-        double seconds = args.length > 1 ? Double.parseDouble(args[1]) : 75;
+        double seconds = args.length > 1 ? Double.parseDouble(args[1]) : 120; // 1.4: prévias longas
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("Não foi possível criar " + dir);
         }
@@ -48,22 +48,33 @@ public final class MusicPreview {
             mixer.setTrack(new MusicTrack(p, MusicManager.SAMPLE_RATE));
             double length = Math.min(seconds, p.lengthSeconds());
             int n = (int) (length * MusicManager.SAMPLE_RATE);
-            float[] out = new float[n];
+            mixer.setAmbienceVolume(70);
+            float[] outL = new float[n];
+            float[] outR = new float[n];
             long t0 = System.nanoTime();
+            float[] bl = new float[1024];
+            float[] br = new float[1024];
             for (int i = 0; i < n; i += 1024) {
-                float[] block = new float[Math.min(1024, n - i)];
-                mixer.render(block, block.length);
-                System.arraycopy(block, 0, out, i, block.length);
+                int len = Math.min(1024, n - i);
+                mixer.render(bl, br, len);
+                System.arraycopy(bl, 0, outL, i, len);
+                System.arraycopy(br, 0, outR, i, len);
             }
             double ms = (System.nanoTime() - t0) / 1e6;
-            byte[] pcm = new byte[n * 2];
+            byte[] pcm = new byte[n * 4];
             for (int i = 0; i < n; i++) {
-                int s = Math.round(out[i] * 32000);
-                pcm[i * 2] = (byte) s;
-                pcm[i * 2 + 1] = (byte) (s >> 8);
+                int l = Math.round(outL[i] * 32000);
+                int r = Math.round(outR[i] * 32000);
+                pcm[i * 4] = (byte) l;
+                pcm[i * 4 + 1] = (byte) (l >> 8);
+                pcm[i * 4 + 2] = (byte) r;
+                pcm[i * 4 + 3] = (byte) (r >> 8);
             }
-            AudioFormat format = new AudioFormat(MusicManager.SAMPLE_RATE, 16, 1, true, false);
-            String name = p.name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+            // 1.4: estéreo, 44,1 kHz, 16 bits
+            AudioFormat format = new AudioFormat(MusicManager.SAMPLE_RATE, 16, 2, true, false);
+            String name = java.text.Normalizer.normalize(p.name(), java.text.Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                    .replaceAll("^-|-$", ""); // 1.4.1: sem perder letras acentuadas no nome do arquivo
             File wav = new File(dir, name + ".wav");
             try (AudioInputStream in = new AudioInputStream(new ByteArrayInputStream(pcm), format, n)) {
                 AudioSystem.write(in, AudioFileFormat.Type.WAVE, wav);

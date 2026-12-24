@@ -119,9 +119,10 @@ public class EffectRenderer {
         dungeonzero.animation.AnimationClip death = set.clip("death");
         boolean left = v.getX2() > 0.5;
         int frame = death.frameAt(v.getProgress() * death.duration());
-        BufferedImage image = assets.animationFrame(set, death.row(), frame, left, false);
+        dungeonzero.utils.AssetManager.AnimFrame image = assets.animationSprite(set, death.row(), frame, left, false);
         int ax = left ? set.getMirroredAnchorX() : set.getAnchorX();
-        g.drawImage(image, (int) Math.round(v.getX()) - ax, (int) Math.round(v.getY()) - set.getAnchorY(), null);
+        g.drawImage(image.image(), (int) Math.round(v.getX()) - ax + image.offX(),
+                (int) Math.round(v.getY()) - set.getAnchorY() + image.offY(), null);
     }
 
     private void drawAfterimage(Graphics2D g, EffectSystem.VisualEffect v) {
@@ -214,7 +215,7 @@ public class EffectRenderer {
             };
             boolean label = text.getKind() == EffectSystem.Kind.BLOCK || text.getKind() == EffectSystem.Kind.PERFECT
                     || text.getKind() == EffectSystem.Kind.ITEM || text.getKind() == EffectSystem.Kind.XP;
-            g.setFont(label ? LABEL_FONT : DAMAGE_FONT);
+            g.setFont(VisualComfort.font(label ? LABEL_FONT : DAMAGE_FONT));
             FontMetrics fm = label ? labelMetrics : damageMetrics;
             int alpha = (int) Math.round(255 * text.getAlpha());
             int x = (int) Math.round(text.getX() - fm.stringWidth(text.getText()) / 2.0);

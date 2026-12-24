@@ -9,7 +9,9 @@ import dungeonzero.dungeon.Hazard;
 import dungeonzero.dungeon.ResonanceCircuit;
 import dungeonzero.dungeon.ResonanceRelay;
 import dungeonzero.dungeon.Room;
+import dungeonzero.entities.Enemy;
 import dungeonzero.entities.Player;
+import dungeonzero.entities.Projectile;
 import dungeonzero.entities.foundry.Axioma;
 import dungeonzero.utils.GameConfig;
 
@@ -25,6 +27,18 @@ import java.awt.Point;
  *   <li>Fase 2: relés trocam de frequência em rodízio anunciado.</li>
  *   <li>Fase 3: alterna modo ofensivo (anéis abertos, ataques mais frequentes) e defensivo (anéis fechados, ondas de
  *       ressonância); a arena aquece um quadrante por vez (três sempre livres); sobrecarga dos dutos.</li>
+ * </ul>
+ * 1.4.1 — o confronto mais marcante:
+ * <ul>
+ *   <li>Recalibração (entrada nas fases 2 e 3): uma varredura de ecos cruza a arena coluna por coluna, partindo do
+ *       lado mais longe do jogador, com uma faixa livre de três linhas perto dele; Axioma não ataca durante a
+ *       varredura e o núcleo fica exposto ao fim ({@link #RECALIBRATION_EXPOSE} s);</li>
+ *   <li>Síntese (fase 3): a cada {@link #SYNTH_INTERVAL} s, Axioma reproduz em sequência um padrão de cada chefe da
+ *       campanha — onda do Guardião, linha de cristais do Cavaleiro, cogumelos do Mantenedor, leque de Malakar e
+ *       prensas de Varkos —, um por vez, com {@link #SYNTH_STEP} s entre eles e aviso em cada um; no fim o núcleo
+ *       superaquece ({@link #SYNTH_EXPOSE} s exposto);</li>
+ *   <li>Reação às frequências: uma habilidade de Ressonância que atinge os anéis fechados os faz ressoar e abrir
+ *       por {@link #RESONANCE_OPEN} s (vale também no modo defensivo).</li>
  * </ul>
  */
 public final class AxiomaAI extends BossBehavior {
@@ -44,6 +58,23 @@ public final class AxiomaAI extends BossBehavior {
     public static final double RETUNE_SECONDS = 10.0;
     public static final double MODE_SECONDS = 7.0;
     public static final double QUADRANT_SECONDS = 9.0;
+    public static final double RECALIBRATION_WARNING = 1.3;
+    public static final double RECALIBRATION_STEP = 0.08;
+    public static final double RECALIBRATION_EXPOSE = 2.5;
+    public static final int RECALIBRATION_GAP = 3;
+    /**
+     * Raio de cada eco da varredura: colunas a cada dois blocos, centradas na junção deles; com 40 px a parede não
+     * deixa frestas entre colunas nem entre linhas (verificado nos testes) e a faixa livre mantém ~70 px de altura.
+     */
+    public static final double SWEEP_RADIUS = 40;
+    public static final double SYNTH_INTERVAL = 24.0;
+    public static final double SYNTH_FIRST = 6.0;
+    public static final double SYNTH_STEP = 1.2;
+    public static final double SYNTH_EXPOSE = 3.5;
+    public static final double RESONANCE_OPEN = 2.5;
+    /** Nomes dos padrões da Síntese, na ordem em que saem (um de cada chefe anterior). */
+    public static final String[] SYNTH_MEMORIES = {"Guardião", "Cavaleiro", "Mantenedor",
+            "Malakar", "Varkos"};
 
     private double ringTimer = RING_CYCLE[0][1];
     private boolean ringsClosed;
@@ -60,6 +91,16 @@ public final class AxiomaAI extends BossBehavior {
     private int echoes;
     private int retunes;
     private int quadrants;
+    private double recalibration;
+    private int recalibrations;
+    private int sweepHazards;
+    private double synthTimer = SYNTH_FIRST;
+    private int synthStep = -1;
+    private double synthDelay;
+    private int syntheses;
+    private int synthSteps;
+    private double resonanceOpen;
+    private int resonanceOpenings;
 
     public AxiomaAI() {
         cooldown(Strategy.SLAM, 3.0);
@@ -84,8 +125,16 @@ public final class AxiomaAI extends BossBehavior {
                 || s == Strategy.ECHO) && isAvailable(s, c);
     }
 
+    /** Recalibrando ou sintetizando: nenhum outro ataque se sobrepõe (1.4.1). */
+    public boolean isSequenceRunning() {
+        return recalibration > 0 || synthStep >= 0;
+    }
+
     @Override
     public boolean isAvailable(Strategy s, AIContext c) {
+        if (isSequenceRunning() && s != Strategy.WAIT && s != Strategy.CHASE) {
+            return false;
+        }
         return switch (s) {
             case SLAM -> ready(s) && c.playerVisible() && c.canAttack() && c.distance() < 240;
             case BOLTS -> ready(s) && c.playerVisible() && c.canAttack();
@@ -257,7 +306,15 @@ public final class AxiomaAI extends BossBehavior {
             double[] cycle = RING_CYCLE[Math.min(2, phase - 1)];
             ringTimer = ringsClosed ? cycle[0] : cycle[1];
         }
-        boss.setRingsClosed(defensive || (ringsClosed && !(phase >= 3 && boss.isOffensiveMode())));
+        if (boss.consumeRingsResonated()) {
+            resonanceOpen = RESONANCE_OPEN;
+            resonanceOpenings++;
+            w.events().onBossMechanic(ctl, "a frequência faz os anéis ressoarem — eles se abrem");
+        }
+        resonanceOpen = Math.max(0, resonanceOpen - dt);
+        boss.setRingsClosed(resonanceOpen <= 0
+                && (defensive || (ringsClosed && !(phase >= 3 && boss.isOffensiveMode()))));
+        sequences(ctl, w, boss, dt);
         // Vulnerabilidades
         ResonanceCircuit circuit = w.room().getCircuit();
         if (circuit != null) {
@@ -350,8 +407,172 @@ public final class AxiomaAI extends BossBehavior {
             cooldown(Strategy.ECHO, 1.5);
         } else if (phase == 3) {
             w.events().onBossMechanic(ctl, "colapso: os anéis racharam");
-            boss.exposeCore(3.0);
+            synthTimer = SYNTH_FIRST + RECALIBRATION_WARNING + 2.0;
         }
+        recalibrate(ctl, w, boss);
+    }
+
+    /**
+     * Recalibração: varredura de ecos coluna por coluna, do lado mais longe do jogador para o outro, com uma faixa
+     * livre de {@link #RECALIBRATION_GAP} linhas a no máximo seis linhas do jogador.
+     */
+    private void recalibrate(AIController ctl, AIWorld w, Axioma boss) {
+        Room room = w.room();
+        Player p = w.player();
+        cancelCast(ctl); // nada pendente se sobrepõe à varredura
+        secondLineTimer = 0;
+        defensiveWaveTimer = 0;
+        int cols = room.getCols();
+        int rows = room.getRows();
+        int pc = (int) Math.floor(p.getCenterX() / T);
+        int pr = (int) Math.floor(p.getCenterY() / T);
+        boolean fromLeft = pc >= cols / 2;
+        int lo = Math.max(2, pr - 6);
+        int hi = Math.min(rows - 2 - RECALIBRATION_GAP, pr + 4);
+        int gap = lo + ctl.getRandom().nextInt(Math.max(1, hi - lo + 1));
+        int damage = Math.max(1, (int) Math.round(boss.getAttack() * 0.6));
+        int step = 0;
+        for (int i = 0; i < cols - 2; i += 2) {
+            int c = fromLeft ? 1 + i : cols - 3 - i; // a coluna c cobre os blocos c e c + 1
+            double warning = RECALIBRATION_WARNING + step * RECALIBRATION_STEP;
+            for (int r = 2; r < rows - 1; r++) {
+                if (r >= gap && r < gap + RECALIBRATION_GAP || room.isSolid(c, r) && room.isSolid(c + 1, r)) {
+                    continue;
+                }
+                room.getHazards().add(Hazard.echo(c * T + T, r * T + T / 2.0, SWEEP_RADIUS, warning, damage).markSweep());
+                sweepHazards++;
+            }
+            step++;
+        }
+        recalibration = RECALIBRATION_WARNING + step * RECALIBRATION_STEP + 0.4;
+        recalibrations++;
+        lastGap = gap;
+        boss.setAttackCooldown(Math.max(boss.getAttackCooldown(), recalibration));
+        w.events().onBossMechanic(ctl, "recalibração: procure a faixa livre");
+    }
+
+    private int lastGap = -1;
+
+    /** Recalibração e Síntese em andamento (chamado a cada quadro). */
+    private void sequences(AIController ctl, AIWorld w, Axioma boss, double dt) {
+        if (recalibration > 0) {
+            recalibration -= dt;
+            boss.setAttackCooldown(Math.max(boss.getAttackCooldown(), 0.3));
+            if (recalibration <= 0 && boss.isAlive()) {
+                boss.exposeCore(RECALIBRATION_EXPOSE);
+            }
+            return;
+        }
+        if (boss.getPhase() < 3 || !boss.isAlive()) {
+            synthStep = -1;
+            return;
+        }
+        if (synthStep < 0) {
+            synthTimer -= dt;
+            if (synthTimer <= 0 && !isCasting() && !boss.isWindingUp() && !boss.isStunned()) {
+                synthStep = 0;
+                synthDelay = SYNTH_STEP;
+                syntheses++;
+                boss.signalSynthesis();
+                boss.playSpecialAnimation();
+                w.events().onBossMechanic(ctl, "síntese: " + String.join(" → ", SYNTH_MEMORIES));
+            }
+            return;
+        }
+        boss.setAttackCooldown(Math.max(boss.getAttackCooldown(), 0.3));
+        if (boss.isStunned()) {
+            return; // atordoado: a sequência espera
+        }
+        synthDelay -= dt;
+        if (synthDelay > 0) {
+            return;
+        }
+        synthesize(w, boss, ctl, synthStep);
+        synthSteps++;
+        synthStep++;
+        synthDelay = SYNTH_STEP;
+        if (synthStep >= SYNTH_MEMORIES.length) {
+            synthStep = -1;
+            synthTimer = SYNTH_INTERVAL;
+            boss.exposeCore(SYNTH_EXPOSE);
+            w.events().onBossMechanic(ctl, "o núcleo superaquece depois da síntese");
+        }
+    }
+
+    /** Um padrão de cada chefe anterior, sempre anunciado. */
+    private void synthesize(AIWorld w, Axioma boss, AIController ctl, int step) {
+        Room room = w.room();
+        Player p = w.player();
+        int damage = Math.max(1, (int) Math.round(boss.getAttack() * 0.6));
+        double bx = boss.getCenterX();
+        double by = boss.getCenterY() + 8;
+        double aim = Math.atan2(p.getCenterY() - by, p.getCenterX() - bx);
+        boss.playSpecialAnimation(); // um aviso só, no começo, com a ordem completa (sem uma faixa por padrão)
+        switch (step) {
+            case 0 -> room.getHazards().add(Hazard.shockwave(bx, by, 30, 200, 1.4, damage)); // esquive através
+            case 1 -> { // linha de cristais na direção do jogador: saia de lado
+                for (int i = 1; i <= 9; i++) {
+                    double x = bx + Math.cos(aim) * (30 + i * 30);
+                    double y = by + Math.sin(aim) * (30 + i * 30);
+                    if (room.isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                        break;
+                    }
+                    room.getHazards().add(Hazard.spike(x, y, 19, 0.5 + i * 0.07, damage));
+                }
+            }
+            case 2 -> { // cogumelos: saia dos círculos
+                double[][] at = {{0, 6}, {-70, -30}, {70, -30}};
+                for (double[] o : at) {
+                    double x = p.getCenterX() + o[0];
+                    double y = p.getCenterY() + o[1];
+                    if (!room.isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                        room.getHazards().add(Hazard.blast(x, y, 40, 0.9, damage));
+                    }
+                }
+            }
+            case 3 -> { // leque de cristais: bloqueie ou esquive
+                for (int i = 0; i < 5; i++) {
+                    double a = aim + (i - 2) * 0.22;
+                    room.getProjectiles().add(new Projectile(bx, by - 14, bx + Math.cos(a) * 100,
+                            by - 14 + Math.sin(a) * 100, 200, damage, Enemy.nextAttackId(), boss).markCrystal());
+                }
+            }
+            default -> { // prensas em volta do jogador: uma fica livre
+                double[][] offsets = {{-50, -36}, {50, -36}, {-50, 36}, {50, 36}};
+                int skip = ctl.getRandom().nextInt(offsets.length);
+                for (int i = 0; i < offsets.length; i++) {
+                    double x = p.getCenterX() + offsets[i][0];
+                    double y = p.getCenterY() + offsets[i][1];
+                    if (i != skip && !room.isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                        room.getHazards().add(Hazard.press(x, y, 30, 1.0, damage));
+                    }
+                }
+            }
+        }
+    }
+
+    public int getRecalibrations() {
+        return recalibrations;
+    }
+
+    public int getSweepHazards() {
+        return sweepHazards;
+    }
+
+    public int getLastGap() {
+        return lastGap;
+    }
+
+    public int getSyntheses() {
+        return syntheses;
+    }
+
+    public int getSynthSteps() {
+        return synthSteps;
+    }
+
+    public int getResonanceOpenings() {
+        return resonanceOpenings;
     }
 
     public int getEchoes() {

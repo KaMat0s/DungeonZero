@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import java.awt.image.BufferedImage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class AssetManagerTest {
@@ -19,26 +21,49 @@ class AssetManagerTest {
     }
 
     @Test
-    @DisplayName("Herói tem 4 direções x 3 quadros em 32x32")
+    @DisplayName("Herói Modelo D (1.4.1): 4 direções x 4 quadros de caminhada, ~64 px de altura, pés na última linha")
     void heroSprites() {
+        // 1.4.1: o herói passou a ser o "Modelo D" aprovado pelo usuário (antes: 3 quadros de 32x32)
         for (String dir : new String[]{"down", "up", "left", "right"}) {
-            for (int f = 0; f < 3; f++) {
+            for (int f = 0; f < 4; f++) {
                 BufferedImage img = assets.hero(dir, f);
-                assertEquals(GameConfig.TILE_SIZE, img.getWidth());
-                assertEquals(GameConfig.TILE_SIZE, img.getHeight());
+                assertTrue(img.getHeight() >= 56 && img.getHeight() <= 72, dir + f + " altura " + img.getHeight());
+                assertTrue(img.getWidth() <= 128, dir + f + " largura " + img.getWidth());
+                boolean feet = false;
+                for (int x = 0; x < img.getWidth(); x++) {
+                    feet |= (img.getRGB(x, img.getHeight() - 1) >>> 24) != 0;
+                }
+                assertTrue(feet, "pés na última linha: " + dir + f);
             }
         }
     }
 
     @Test
-    @DisplayName("Esquerda é o espelho exato da direita")
+    @DisplayName("Esquerda tem quadros próprios (armadura assimétrica da referência); golpes à esquerda são o espelho exato")
     void leftMirrorsRight() {
+        // 1.4.1: a referência aprovada desenha a esquerda à parte (ombreira e cachecol trocam de lado),
+        // então a caminhada à esquerda NÃO é o espelho; os quadros de ação sem versão própria são espelhados.
         BufferedImage right = assets.hero("right", 0);
         BufferedImage left = assets.hero("left", 0);
-        int w = right.getWidth();
-        for (int y = 0; y < right.getHeight(); y++) {
+        boolean same = right.getWidth() == left.getWidth() && right.getHeight() == left.getHeight();
+        if (same) {
+            int diff = 0;
+            for (int y = 0; y < right.getHeight(); y++) {
+                for (int x = 0; x < right.getWidth(); x++) {
+                    diff += right.getRGB(x, y) != left.getRGB(right.getWidth() - 1 - x, y) ? 1 : 0;
+                }
+            }
+            same = diff == 0;
+        }
+        assertFalse(same, "esquerda desenhada à parte");
+        HeroAtlas atlas = assets.heroAtlas();
+        BufferedImage cut = atlas.body("cut_1").image();
+        BufferedImage mirrored = atlas.body("M:cut_1").image();
+        int w = cut.getWidth();
+        assertEquals(w, mirrored.getWidth());
+        for (int y = 0; y < cut.getHeight(); y++) {
             for (int x = 0; x < w; x++) {
-                assertEquals(right.getRGB(x, y), left.getRGB(w - 1 - x, y));
+                assertEquals(cut.getRGB(x, y), mirrored.getRGB(w - 1 - x, y));
             }
         }
     }

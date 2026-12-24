@@ -97,6 +97,23 @@ public class GameManager implements GameView {
     private final CombatSystem combat;
     private final AISystem ai = new AISystem(0L, collision);
     private final SoundSystem sound = new SoundSystem(!GraphicsEnvironment.isHeadless());
+    /** Sons lidos do estado do mundo (1.4.1): vozes das criaturas, passos, máquinas e cristais. */
+    private final dungeonzero.systems.SoundCues soundCues = new dungeonzero.systems.SoundCues();
+    /** Legendas dos sons importantes (1.4, acessibilidade). */
+    private final dungeonzero.systems.SoundCaptions captions = new dungeonzero.systems.SoundCaptions();
+    {
+        sound.setCaptions(captions);
+    }
+
+    @Override
+    public boolean isPadActive() {
+        return gamepad.isConnected() && input.isPadActive();
+    }
+
+    @Override
+    public java.util.List<dungeonzero.systems.SoundCaptions.Caption> getSoundCaptions() {
+        return captions.getCaptions();
+    }
     /** Música adaptativa (sem saída de áudio em ambiente sem tela: o estado continua sendo seguido). */
     private final dungeonzero.audio.MusicManager music =
             new dungeonzero.audio.MusicManager(!GraphicsEnvironment.isHeadless());
@@ -190,6 +207,17 @@ public class GameManager implements GameView {
     private double saveIndicator;
     /** Pedido de gravação no próximo quadro (ao pausar). */
     private volatile boolean saveRequested;
+    /** 1.4: nova tentativa de gravações que falharam, a cada {@link #SAVE_RETRY_SECONDS} s. */
+    private double retryTimer;
+    static final double SAVE_RETRY_SECONDS = 5.0;
+    /** Resumo do estado consolidado (itens, equipamento, aprimoramentos, crédito, gastos, nível, técnica). */
+    private long lastFingerprint;
+    /** Chefe caiu neste quadro (regra do golpe derradeiro). */
+    private boolean bossFellThisFrame;
+    /** Andares em que o auxílio da forja já foi dado nesta expedição (uma vez por andar). */
+    private final java.util.TreeSet<Integer> aidGiven = new java.util.TreeSet<>();
+    /** Derrotas no mesmo andar a partir das quais a Chloe manda o auxílio da forja. */
+    public static final int AID_AFTER_DEFEATS = 2;
     /** Intervalo máximo entre gravações automáticas (o jogo também grava ao limpar sala, pausar, descer e fechar). */
     public static final double AUTOSAVE_SECONDS = 15.0;
     private Runnable exitHandler = () -> { };
@@ -280,6 +308,10 @@ public class GameManager implements GameView {
                 this::canContinue, () -> records);
         this.menu.setClassicRecords(() -> classicRecords);
         this.menu.setGamepadStatus(() -> gamepad.describe());
+        this.menu.setDeviceLine(() -> gamepad.isConnected()
+                ? (input.isPadActive() ? "Em uso: controle — " + gamepad.describe()
+                : "Em uso: teclado e mouse · controle conectado (" + gamepad.describe() + ")")
+                : "Em uso: teclado e mouse · nenhum controle conectado");
         this.menu.setLegacyLine(() -> {
             StringBuilder b = new StringBuilder("Legado do Zero: ");
             int n = 0;
@@ -337,6 +369,11 @@ public class GameManager implements GameView {
         return gamepad;
     }
 
+    /** Desconexões do controle percebidas (testes). */
+    public int getPadDisconnects() {
+        return padDisconnects;
+    }
+
     public InputHandler getInput() {
         return input;
     }
@@ -350,9 +387,16 @@ public class GameManager implements GameView {
     private void applyOptions(GameOptions options) {
         sound.setVolumes(options.effectiveMusic(), options.effectiveEffects());
         music.setVolume(options.effectiveMusic());
+        music.setAmbienceVolume(options.effectiveAmbience());
+        dungeonzero.ui.VisualComfort.setTextScale(GameOptions.TEXT_SIZES[options.getTextSize()]);
+        captions.setEnabled(options.isSoundCaptions());
         dungeonzero.ui.VisualComfort.setBrightness(options.getBrightness());
         particles.setDensity(GameOptions.PARTICLE_DENSITY[options.getParticles()]);
         input.applyBindings(options.getKeyOverrides());
+        options.setPadOverrides(dungeonzero.systems.gamepad.PadBindings.toNames(
+                dungeonzero.systems.gamepad.PadBindings.fromNames(options.getPadOverrides()))); // inválidos: padrão
+        dungeonzero.ui.ControlPrompts.setPadBindings(dungeonzero.systems.gamepad.PadBindings.fromNames(
+                options.getPadOverrides())); // 1.4.1: dicas seguem os botões
         if (windowSizeHandler != null) {
             int[] size = GameOptions.WINDOW_SIZES[options.getWindowSize()];
             windowSizeHandler.accept(new java.awt.Dimension(size[0], size[1]));
@@ -395,6 +439,7 @@ public class GameManager implements GameView {
         expeditionId = java.util.UUID.randomUUID().toString();
         expeditionDeaths = 0;
         floorAttempts.clear();
+        aidGiven.clear();
         lastDeathCause = null;
         migratedCheckpoint = false;
         checkpoints.clear("nova expedição");
@@ -455,7 +500,7 @@ public class GameManager implements GameView {
      * @param sync verdadeiro para gravar já, nesta thread (ao fechar o jogo); falso agenda na thread de gravação
      * @return falso se não há como gravar ou se a gravação síncrona falhou
      */
-    private boolean saveNow(boolean sync) {
+    boolean saveNow(boolean sync) { // pacote: arena de armas (1.4) grava o ponto de partida
         if (saveWriter == null || player == null || !player.isAlive() || floorRandomState == null
                 || dungeon == null || getFloor() == null || !activeRun) {
             return false;
@@ -622,6 +667,8 @@ public class GameManager implements GameView {
         data.setProperty("expedition.mode", mode.name());
         data.setProperty("expedition.deaths", String.valueOf(expeditionDeaths));
         data.setProperty("expedition.attempts", encodeAttempts());
+        data.setProperty("expedition.aid", aidGiven.stream().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(",")));
         data.setProperty("save.format", String.valueOf(SAVE_FORMAT));
         data.setProperty("reward.useless", items.getGuarantee().getUselessStreak() + ";"
                 + items.getGuarantee().getAttuned());
@@ -640,7 +687,7 @@ public class GameManager implements GameView {
         }
         floorAttempts.putIfAbsent(getFloorNumber(), 1);
         migratedCheckpoint = false;
-        boolean ok = checkpoints.record(captureRun(), expeditionId, getFloorNumber());
+        boolean ok = checkpoints.recordNow(captureRun(), expeditionId, getFloorNumber());
         if (!ok && checkpoints.getFile() != null && !checkpointFailedShown) {
             checkpointFailedShown = true;
             messages.show("Não foi possível gravar o checkpoint no disco.");
@@ -864,6 +911,10 @@ public class GameManager implements GameView {
         java.util.Properties clean = new java.util.Properties();
         clean.putAll(data);
         clean.remove("pending.retry");
+        int aid = grantRecoveryAid();
+        if (aid > 0) {
+            clean = captureRun(); // o auxílio entra no checkpoint: retentar de novo não o repete nem o perde
+        }
         checkpoints.record(clean, expeditionId, getFloorNumber());
         markAttemptStart();
         recordsFor(mode).recordCheckpointResume();
@@ -873,6 +924,40 @@ public class GameManager implements GameView {
         messages.show("Andar " + getFloorNumber() + " — tentativa " + getFloorAttempt());
         saveNow(false);
         return true;
+    }
+
+    /**
+     * Auxílio da forja (1.4, recuperação de partidas desfavoráveis): a partir da {@link #AID_AFTER_DEFEATS}ª derrota no
+     * mesmo andar, uma vez por andar e por expedição, a Chloe manda crédito da forja do tamanho de um aprimoramento da
+     * arma atual (limitado ao teto do crédito). Não dá ouro nem itens; morrer de novo no mesmo andar não repete.
+     *
+     * @return crédito concedido (0 se nada)
+     */
+    int grantRecoveryAid() {
+        int floor = getFloorNumber();
+        int defeats = floorAttempts.getOrDefault(floor, 1) - 1;
+        if (defeats < AID_AFTER_DEFEATS || aidGiven.contains(floor) || player == null || player.getWeapon() == null
+                || mode == ExpeditionMode.CLASSIC) {
+            return 0;
+        }
+        int price = dungeonzero.shop.ForgeSystem.priceFor(player.getWeapon());
+        if (price <= 0) {
+            return 0;
+        }
+        dungeonzero.items.Wallet w = player.getWallet();
+        int before = w.getForgeCredit();
+        w.addForgeCredit(price);
+        int granted = w.getForgeCredit() - before;
+        aidGiven.add(floor);
+        if (granted > 0) {
+            messages.show("Auxílio da forja: a Chloe mandou " + granted + " de crédito para o andar " + floor + ".");
+            RunSave.log(checkpoints.getFile(), "auxílio da forja: " + granted + " (andar " + floor + ")");
+        }
+        return granted;
+    }
+
+    public java.util.Set<Integer> getAidGiven() {
+        return java.util.Collections.unmodifiableSet(aidGiven);
     }
 
     private RunRecords recordsFor(ExpeditionMode m) {
@@ -902,6 +987,49 @@ public class GameManager implements GameView {
         saveRequested = true;
     }
 
+    /**
+     * Resumo barato (sem alocação) do que não pode se perder num fechamento: itens e quantidades, equipamento e
+     * aprimoramentos, crédito da forja, gastos e vendas, nível e técnica da Chrys. O ouro recolhido do chão fica de
+     * fora (o salvamento por tempo cobre).
+     */
+    long consolidatedFingerprint() {
+        if (player == null) {
+            return 0;
+        }
+        long h = 17;
+        dungeonzero.items.Inventory inv = player.getInventory();
+        for (int i = 0; i < dungeonzero.items.Inventory.SIZE; i++) {
+            dungeonzero.items.ItemStack st = inv.get(i);
+            h = h * 31 + (st == null ? 0 : st.getItem().getId().hashCode() * 7L + st.getCount());
+            if (st != null && st.getItem() instanceof dungeonzero.items.Weapon w) {
+                h = h * 31 + w.getUpgradeLevel();
+            }
+        }
+        for (dungeonzero.items.EquipmentSlot slot : EQUIPMENT_SLOTS) {
+            dungeonzero.items.Equipment e = inv.getEquipped(slot);
+            h = h * 31 + (e == null ? 0 : e.getId().hashCode());
+            if (e instanceof dungeonzero.items.Weapon w) {
+                h = h * 31 + w.getUpgradeLevel();
+            }
+        }
+        dungeonzero.items.Wallet w = player.getWallet();
+        h = h * 31 + w.getSpent();
+        h = h * 31 + w.getSalesIncome();
+        h = h * 31 + w.getForgeCredit();
+        h = h * 31 + player.getProgress().getLevel();
+        dungeonzero.combat.ResonanceEnchantment ench = resonance.getLoadout().getEnchantment();
+        h = h * 31 + (ench == null ? 0 : ench.ordinal() + 1);
+        return h;
+    }
+
+    private static final dungeonzero.items.EquipmentSlot[] EQUIPMENT_SLOTS = dungeonzero.items.EquipmentSlot.values();
+
+    /** Há gravação (partida ou checkpoint) que falhou e está esperando nova tentativa (HUD). */
+    @Override
+    public boolean isSavePending() {
+        return (saveWriter != null && saveWriter.hasFailedWrite()) || checkpoints.hasFailedWrite();
+    }
+
     /** Salvamento automático: no máximo {@link #AUTOSAVE_SECONDS} s de jogo entre gravações. */
     private void updateAutosave(double deltaSeconds) {
         saveIndicator = Math.max(0, saveIndicator - deltaSeconds);
@@ -910,6 +1038,21 @@ public class GameManager implements GameView {
             return;
         }
         autosaveTimer += deltaSeconds;
+        retryTimer += deltaSeconds;
+        if (retryTimer >= SAVE_RETRY_SECONDS) {
+            retryTimer = 0;
+            boolean retried = saveWriter != null && saveWriter.retryFailed();
+            retried |= checkpoints.retryFailed();
+            if (retried) {
+                RunSave.log(savePath, "nova tentativa de gravação");
+            }
+        }
+        long fingerprint = consolidatedFingerprint();
+        if (fingerprint != lastFingerprint) {
+            // 1.4: compra, forja, fusão, equipamento, poção, descarte, nível, técnica — gravado logo em seguida
+            lastFingerprint = fingerprint;
+            saveRequested = true;
+        }
         if (saveRequested) {
             saveRequested = false;
             saveNow(false);
@@ -961,6 +1104,12 @@ public class GameManager implements GameView {
             expeditionId = data.getProperty("expedition.id", "legado-" + seed); // salvos da 1.1.0 ganham um id
             expeditionDeaths = Integer.parseInt(data.getProperty("expedition.deaths", "0"));
             decodeAttempts(data.getProperty("expedition.attempts"));
+            aidGiven.clear();
+            for (String f : data.getProperty("expedition.aid", "").split(",")) {
+                if (!f.isBlank()) {
+                    aidGiven.add(Integer.parseInt(f.strip()));
+                }
+            }
             String[] reward = data.getProperty("reward.useless", "0;0").split(";");
             String cause = data.getProperty("death.cause", "");
             lastDeathCause = cause.isBlank() ? null : cause;
@@ -1168,15 +1317,52 @@ public class GameManager implements GameView {
         RunSave.delete(savePath, "novo jogo por cima da partida salva");
     }
 
+    private boolean padWasConnected;
+    private int padPreviousButtons;
+    private int padDisconnects;
+
     /** Um passo da simulação. Chamado pelo GameLoop a cada quadro. */
     public void update(double deltaSeconds) {
+        // 1.4: lê sempre (o XInput procura controles ligados a quente); ao desligar, nada fica "segurado"
+        dungeonzero.systems.gamepad.PadState padState = gamepad.poll();
         if (gamepad.isConnected()) {
-            dungeonzero.systems.gamepad.PadMapper.Result pad = padMapper.update(gamepad.poll(),
-                    menu.getOptions().deadzoneValue());
-            input.applyPad(pad.held(), pad.pressed());
+            if (!padWasConnected) {
+                messages.show("Controle conectado: " + gamepad.describe() + ".", 2.5); // 1.4.1
+            }
+            int fresh = padState.buttons() & ~padPreviousButtons;
+            padPreviousButtons = padState.buttons();
+            if (menu.isCapturingPad()) {
+                // 1.4.1: tela de botões — o próximo botão apertado vira a escolha, sem disparar ação
+                input.applyPad(java.util.Set.of(), java.util.Set.of());
+                padMapper.update(dungeonzero.systems.gamepad.PadState.NONE, 0);
+                for (dungeonzero.systems.gamepad.PadState.Button b : dungeonzero.systems.gamepad.PadState.Button.values()) {
+                    if ((fresh & b.bit()) != 0) {
+                        menu.onPadButton(b);
+                        break;
+                    }
+                }
+            } else {
+                dungeonzero.systems.GameOptions o = menu.getOptions();
+                dungeonzero.systems.gamepad.PadMapper.Result pad = padMapper.update(padState, o.deadzoneValue(),
+                        dungeonzero.systems.gamepad.PadBindings.fromNames(o.getPadOverrides()), o.padAxisThreshold());
+                input.applyPad(pad.held(), pad.pressed());
+            }
+            padWasConnected = true;
+        } else if (padWasConnected) {
+            input.applyPad(java.util.Set.of(), java.util.Set.of());
+            padMapper.update(dungeonzero.systems.gamepad.PadState.NONE, 0);
+            padPreviousButtons = 0;
+            padWasConnected = false;
+            padDisconnects++;
+            menu.cancelPadCapture();
+            pauseIfPlaying(); // 1.4.1: a partida para até o jogador voltar (controle ou teclado)
+            messages.show("Controle desconectado. Jogo pausado — use o teclado ou ligue o controle de novo.");
         }
         input.beginFrame();
         updateMusic(deltaSeconds);
+        if (state == GameState.PLAYING && player != null && currentRoom != null && !currentRoom.isSafeZone()) {
+            soundCues.update(sound, currentRoom, player, dungeonzero.dungeon.Biome.of(getFloorNumber())); // 1.4.1
+        }
         if (checkRequest != 0) {
             runCheckRequest();
         }
@@ -1636,8 +1822,16 @@ public class GameManager implements GameView {
         particles.update(dt);
         effects.update(dt);
         messages.update(dt);
+        captions.update(dt);
         tutorial.update(dt);
 
+        if (!player.isAlive() && bossFellThisFrame) {
+            // 1.4 — golpe derradeiro: chefe e herói caíram no mesmo quadro. O herói fica com 1 de vida: a recompensa
+            // já está no chão e o checkpoint do andar seguinte a consolida; nada é contado duas vezes.
+            player.surviveLastBlow();
+            messages.show("Por um fio! O chefe caiu primeiro.");
+        }
+        bossFellThisFrame = false;
         if (!player.isAlive()) {
             state = GameState.GAME_OVER;
             gameOverDetail = false;
@@ -1978,6 +2172,7 @@ public class GameManager implements GameView {
             }
         }
         if (bossDefeated != null) {
+            bossFellThisFrame = true;
             currentRoom.getEnemies().removeIf(Enemy::isStructure); // cristais do chefe se desfazem
             currentRoom.getHazards().removeIf(h -> h.getKind() != Hazard.Kind.CRYSTAL_PATCH);
             currentRoom.getProjectiles().clear();
@@ -2164,6 +2359,10 @@ public class GameManager implements GameView {
                 theme = boss instanceof dungeonzero.entities.foundry.Varkos ? dungeonzero.audio.MusicManager.Theme.VARKOS
                         : boss instanceof dungeonzero.entities.foundry.Axioma ? dungeonzero.audio.MusicManager.Theme.AXIOMA
                         : biome == dungeonzero.dungeon.Biome.CRYPTS ? dungeonzero.audio.MusicManager.Theme.CRYPT_BOSS
+                        : boss instanceof dungeonzero.entities.caverns.DesecratedKnight
+                        ? dungeonzero.audio.MusicManager.Theme.KNIGHT
+                        : boss instanceof dungeonzero.entities.caverns.FungalKeeper
+                        ? dungeonzero.audio.MusicManager.Theme.FUNGAL
                         : dungeonzero.audio.MusicManager.Theme.CAVERN_BOSS;
                 boolean main = BossSchedule.rankOf(getFloorNumber()).orElse(BossSchedule.Rank.MINIBOSS)
                         == BossSchedule.Rank.MAIN;

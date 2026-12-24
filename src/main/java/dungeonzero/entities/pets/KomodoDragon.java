@@ -188,24 +188,33 @@ public class KomodoDragon extends Entity {
         return switch (state) {
             case WALKING, RETURNING -> "komodo_walk_" + ((int) (clock * 6) % 4);
             case SLEEPING -> "komodo_sleep_" + ((int) (clock / 1.2) % 2);
-            case REACTING_TO_PLAYER, REACTING_TO_CHRYS -> ((int) (stateTime * 3) % 2 == 0)
-                    ? "komodo_tongue_0" : "komodo_tongue_1";
+            case REACTING_TO_PLAYER, REACTING_TO_CHRYS -> "komodo_tongue_" + TONGUE[(int) (stateTime * 6) % TONGUE.length];
             case WATCHING -> "komodo_look_" + ((int) (clock / 0.9) % 2);
             case RESTING -> restingFrame();
         };
     }
 
-    /** Respiração em dois quadros, piscada breve a cada ~4 s e cauda balançando. */
+    /** Língua: recolhida, para fora, comprida, para fora (1.4.1: três quadros, ida e volta). */
+    private static final int[] TONGUE = {0, 2, 1, 2};
+
+    /**
+     * Respiração em quatro tempos, piscada breve a cada ~4 s, cauda balançando (a ponta sobe mais) e, de vez em
+     * quando, a língua para sentir o ar (1.4.1).
+     */
     private String restingFrame() {
         double blinkPhase = clock % 4.3;
         if (blinkPhase < 0.15) {
             return "komodo_blink";
         }
         double tailPhase = clock % 7.0;
-        if (tailPhase < 0.8) {
-            return "komodo_tail_" + ((int) (tailPhase / 0.4) % 2);
+        if (tailPhase < 1.2) {
+            return "komodo_tail_" + ((int) (tailPhase / 0.3) % 4);
         }
-        return "komodo_rest_" + ((int) (clock / 1.1) % 2);
+        double tonguePhase = clock % 9.7;
+        if (tonguePhase < 0.67) {
+            return "komodo_tongue_" + TONGUE[(int) (tonguePhase * 6) % TONGUE.length];
+        }
+        return "komodo_rest_" + ((int) (clock / 0.55) % 4);
     }
 
     public PetState getState() {

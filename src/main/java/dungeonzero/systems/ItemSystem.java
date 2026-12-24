@@ -231,6 +231,7 @@ public class ItemSystem {
         player.getInventory().takeOne(slot);
         int healed = player.heal(potion.healFor(player.getMaxHp()));
         potionCooldown = POTION_COOLDOWN;
+        player.playPotionPose();
         return new PotionUse(PotionResult.HEALED, potion, healed);
     }
 
@@ -262,6 +263,7 @@ public class ItemSystem {
         }
         player.onEquipmentChanged();
         potionCooldown = POTION_COOLDOWN;
+        player.playPotionPose();
         return new BuffUse(renewed ? BuffResult.RENEWED : BuffResult.APPLIED, potion);
     }
 

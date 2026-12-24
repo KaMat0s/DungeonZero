@@ -38,6 +38,7 @@ import java.util.Map;
  *   <li>Controle da arena (fase 2): cada onda ergue estacas de osso, com aviso, no anel em volta dele.</li>
  *   <li>Investida contra a parede: ele fica atordoado ({@link #WALL_STUN} s) — atrair para a parede é uma brecha.</li>
  * </ul>
+ * 1.4.1 — consolidado como primeiro teste: réplica com aviso maior na fase 1 e brecha no fim da sequência da fase 1.
  */
 public final class DungeonKeeperAI extends BaseBehavior {
 
@@ -58,11 +59,20 @@ public final class DungeonKeeperAI extends BaseBehavior {
     /** Golpe retardado da fase 2 (testa paciência). */
     public static final double DELAYED_WINDUP = 1.1;
     public static final double RIPOSTE_WINDUP = 0.35;
+    /**
+     * 1.4.1 — primeiro teste de habilidade: na fase 1 a réplica tem aviso mais longo (quem ainda está aprendendo a
+     * ler a carapaça tem tempo de sair) e a sequência do Guardião termina com a postura exposta.
+     */
+    public static final double PHASE_ONE_RIPOSTE_WINDUP = 0.5;
+    /** Janela de postura exposta depois do golpe vertical da sequência na fase 1 (1.4.1). */
+    public static final double PHASE_ONE_SEQUENCE_EXPOSURE = 0.9;
     public static final double RIPOSTE_RADIUS = 64;
     public static final double WALL_STUN = 1.4;
     public static final double SPIKE_RING = 125;
     public static final int SPIKES = 5;
     public static final double SPIKE_WARNING = 0.9;
+    /** Estacas da onda na fase 1 (1.4: pressão territorial desde o começo; a fase 2 continua com {@link #SPIKES}). */
+    public static final int PHASE_ONE_SPIKES = 3;
 
     private static final Strategy[] STRATEGIES = {
             Strategy.CHASE, Strategy.ATTACK, Strategy.HEAVY_ATTACK, Strategy.FEINT, Strategy.COUNTER,
@@ -299,12 +309,18 @@ public final class DungeonKeeperAI extends BaseBehavior {
         if (special == null && prevWinding && !winding && ctl.getState() == AIState.WINDUP && keeper.isAlive()
                 && !keeper.isStunned()) {
             Strategy struck = ctl.getStrikeStrategy();
-            if (struck == Strategy.SLAM && phase >= 2) {
-                raiseSpikes(keeper, w); // a onda ergue estacas no anel: controle da arena
+            if (struck == Strategy.SLAM) {
+                // a onda ergue estacas no anel: controle da arena (1.4: já na fase 1, com 3 estacas)
+                raiseSpikes(keeper, w, phase >= 2 ? SPIKES : PHASE_ONE_SPIKES);
             }
             if (continueSequence(keeper, ctl, struck, phase)) {
                 prevWinding = true;
                 return false;
+            }
+            if (struck == Strategy.HEAVY_ATTACK && sequenceStep == 1 && phase == 1) {
+                // 1.4.1: fim da sequência na fase 1 — a lição do ritmo termina numa brecha clara.
+                keeper.exposePosture(PHASE_ONE_SEQUENCE_EXPOSURE);
+                lessonWindows++;
             }
             sequenceStep = 0;
         }
@@ -426,7 +442,7 @@ public final class DungeonKeeperAI extends BaseBehavior {
     /** Réplica contra quem golpeia a carapaça sem parar: onda curta ao redor, com aviso. */
     private boolean startRiposte(DungeonKeeper keeper, AIController ctl, AIWorld w) {
         keeper.setSlamRadius(RIPOSTE_RADIUS);
-        if (!keeper.chainWindup(Enemy.StrikeKind.SLAM, RIPOSTE_WINDUP)) {
+        if (!keeper.chainWindup(Enemy.StrikeKind.SLAM, riposteWindup(keeper.getPhase()))) {
             return false;
         }
         w.reservations().tryReserve(keeper);
@@ -435,13 +451,25 @@ public final class DungeonKeeperAI extends BaseBehavior {
         return true;
     }
 
+    /** Aviso da réplica por fase (1.4.1: mais longo na fase 1). */
+    public static double riposteWindup(int phase) {
+        return phase >= 2 ? RIPOSTE_WINDUP : PHASE_ONE_RIPOSTE_WINDUP;
+    }
+
+    /** Brechas didáticas abertas no fim da sequência da fase 1 (1.4.1). */
+    public int getLessonWindows() {
+        return lessonWindows;
+    }
+
+    private int lessonWindows;
+
     /** Estacas de osso no anel em volta dele, com aviso; a primeira mira onde o jogador está. */
-    private void raiseSpikes(DungeonKeeper keeper, AIWorld w) {
+    private void raiseSpikes(DungeonKeeper keeper, AIWorld w, int count) {
         Player player = w.player();
         double base = Math.atan2(player.getCenterY() - keeper.getCenterY(), player.getCenterX() - keeper.getCenterX());
         int damage = Math.max(1, (int) Math.round(keeper.getAttack() * 0.5));
-        for (int i = 0; i < SPIKES; i++) {
-            double a = base + i * (Math.PI * 2 / SPIKES);
+        for (int i = 0; i < count; i++) {
+            double a = base + i * (Math.PI * 2 / count);
             double x = keeper.getCenterX() + Math.cos(a) * SPIKE_RING;
             double y = keeper.getCenterY() + Math.sin(a) * SPIKE_RING;
             int col = (int) Math.floor(x / dungeonzero.utils.GameConfig.TILE_SIZE);

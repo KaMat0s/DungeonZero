@@ -72,7 +72,11 @@ public final class CorruptionSystem {
                 continue;
             }
             if (h.isSingleHit()) {
-                if (h.canHitOnce() && !player.isInvulnerable()) {
+                // 1.4.1: a invulnerabilidade da esquiva vale também para os golpes únicos do chão (onda de choque,
+                // cristais, explosões, prensas, ecos) — o que os textos do jogo sempre prometeram ("esquivar no
+                // momento certo atravessa a onda"). Antes só a proteção depois de apanhar contava; a esquiva não
+                // salvava de nada aqui. O perigo continua valendo: se a esquiva acabar dentro dele, ele acerta.
+                if (h.canHitOnce() && !player.isInvulnerable() && !player.isDodgeInvulnerable()) {
                     h.markHit();
                     if (h.getDamage() > single) {
                         singleSource = hazardSource(h, room);

@@ -49,7 +49,7 @@ final class CombatTestSupport {
     }
 
     /** Ouvinte que registra todos os eventos recebidos. */
-    static final class Recorder implements CombatListener {
+    static class Recorder implements CombatListener {
         int validAttacks;
         final List<Integer> enemyDamage = new ArrayList<>();
         final List<Enemy> killed = new ArrayList<>();

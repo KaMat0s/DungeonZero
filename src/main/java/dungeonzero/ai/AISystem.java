@@ -485,8 +485,12 @@ public final class AISystem {
         prevAttacking = player.isAttacking();
         boolean dodging = player.isDodging();
         if (dodging && !prevDodging) {
+            // 1.4: lado da esquiva em relação à frente do herói (+1/-1; 0 = para frente/trás) — é o que se vê
+            double side = player.getFacing().getDx() * player.getDodgeDirY()
+                    - player.getFacing().getDy() * player.getDodgeDirX();
             emit(BehaviorEvent.directional(BehaviorEvent.Type.DODGE, ++eventCounter, time,
-                    player.getDodgeDirX(), player.getDodgeDirY(), 0), null);
+                    player.getDodgeDirX(), player.getDodgeDirY(), Math.abs(side) < 0.3 ? 0 : Math.signum(side)),
+                    null);
         }
         prevDodging = dodging;
         boolean blocking = player.isBlocking();

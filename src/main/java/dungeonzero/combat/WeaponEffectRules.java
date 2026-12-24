@@ -78,13 +78,35 @@ public final class WeaponEffectRules {
         return effect(player) == WeaponEffect.GUARDBREAK ? WeaponEffect.GUARDBREAK_PASS : CombatSystem.ENEMY_GUARD_PASS;
     }
 
-    /** Crítico garantido pendente (Rapier do Juramento): consumido no golpe. */
+    /** Crítico garantido pendente (Rapier do Juramento; Estilete de Cobre logo depois da esquiva): consumido no golpe. */
     boolean consumeGuaranteedCrit(Player player) {
         if (guaranteedCrit && effect(player) == WeaponEffect.OATH) {
             guaranteedCrit = false;
             return true;
         }
+        if (effect(player) == WeaponEffect.AMBUSH && ambushUntil >= time) {
+            ambushUntil = -1; // uma vez por esquiva
+            procs++;
+            return true;
+        }
         return false;
+    }
+
+    // ---------- 1.4: adagas ----------
+
+    /** Fim da janela da emboscada (Estilete de Cobre). */
+    private double ambushUntil = -1;
+    private boolean wasDodging;
+    /** O golpe que está sendo aplicado veio pelo flanco (decidido pelo CombatSystem antes de {@link #afterHit}). */
+    private boolean flankStrike;
+
+    void setFlankStrike(boolean flank) {
+        this.flankStrike = flank;
+    }
+
+    /** Janela da emboscada aberta (HUD/testes). */
+    public boolean isAmbushReady() {
+        return ambushUntil >= time;
     }
 
     // ---------- reações ----------
@@ -129,10 +151,19 @@ public final class WeaponEffectRules {
                 }
             }
             case CHARGE -> chargeHits++;
+            case LACERATE -> {
+                if (flankStrike) {
+                    bleeding.put(enemy, new double[]{time + 1, 3}); // renova o corte
+                    procs++;
+                }
+            }
             default -> {
             }
         }
     }
+
+    /** Cortes da Adaga de Cristal Partido: inimigo → {próximo pulso, pulsos restantes}. */
+    private final Map<Enemy, double[]> bleeding = new java.util.HashMap<>();
 
     /**
      * Depois de um golpe inteiro: estilhaço (fim da sequência), arco elétrico (carga cheia) e onda de prensa.
@@ -240,6 +271,14 @@ public final class WeaponEffectRules {
     /** Relógio, fim das marcas e pulsos de queimadura. */
     public void update(double dt, Player player, CombatListener listener) {
         time += dt;
+        boolean dodging = player.isDodging();
+        if (wasDodging && !dodging && effect(player) == WeaponEffect.AMBUSH) {
+            ambushUntil = time + WeaponEffect.AMBUSH_WINDOW; // a janela conta a partir do fim da esquiva
+        }
+        wasDodging = dodging;
+        if (!bleeding.isEmpty()) {
+            tick(bleeding, player, WeaponEffect.LACERATE_TICK, listener);
+        }
         if (!corroded.isEmpty()) { // sem marcas, nada a percorrer (evita iteradores por quadro)
             corroded.values().removeIf(until -> until < time);
         }
@@ -266,10 +305,33 @@ public final class WeaponEffectRules {
         }
     }
 
+    private void tick(Map<Enemy, double[]> marks, Player player, double fraction, CombatListener listener) {
+        Iterator<Map.Entry<Enemy, double[]>> it = marks.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Enemy, double[]> e = it.next();
+            Enemy enemy = e.getKey();
+            double[] state = e.getValue();
+            if (!enemy.isAlive()) {
+                it.remove();
+                continue;
+            }
+            if (time >= state[0]) {
+                deal(enemy, Math.max(1, (int) Math.round(player.getAttack() * fraction)), listener);
+                state[0] += 1;
+                state[1]--;
+                if (state[1] <= 0) {
+                    it.remove();
+                }
+            }
+        }
+    }
+
     /** Troca de sala ou nova partida: marcas e queimaduras não seguem o jogador. */
     public void reset() {
         corroded.clear();
         burning.clear();
+        bleeding.clear();
+        ambushUntil = -1;
         chargeHits = 0;
         coreStrikes = 0;
     }

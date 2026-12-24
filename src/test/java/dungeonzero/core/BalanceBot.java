@@ -178,6 +178,29 @@ public final class BalanceBot {
     }
 
     private final boolean checkpoints;
+    /** Arena de armas (1.4): a arma equipada não é trocada pelo que o bot achar no andar. */
+    boolean lockWeapon;
+
+    /** Bot com uma pasta de salvamento própria (arena de armas e de chefes: grava e recarrega o mesmo ponto). */
+    BalanceBot(Profile profile, long seed, java.nio.file.Path dir) {
+        this.skill = profile.skill;
+        this.profile = profile;
+        this.seed = seed;
+        this.checkpoints = true;
+        this.game = new GameManager(input, dungeonzero.combat.ResonanceConfig.DEFAULT,
+                new dungeonzero.systems.OptionsStore(dir.resolve("options.properties")));
+        this.rnd = new Random(seed * 31 + profile.ordinal());
+    }
+
+    GameManager game() {
+        return game;
+    }
+
+    /** Joga só o andar atual (arena). */
+    FloorStats playCurrentFloor() {
+        useEvents();
+        return playFloor();
+    }
 
     /**
      * @param checkpoints expedição com checkpoints (precisa de disco: usa uma pasta temporária) ou clássica
@@ -406,7 +429,8 @@ public final class BalanceBot {
             while (!room.isCleared() && game.getState() != GameState.VICTORY) {
                 if (game.getState() == GameState.GAME_OVER) {
                     fs.died = true;
-                    StringBuilder who = new StringBuilder(room.getType().name()).append(':');
+                    StringBuilder who = new StringBuilder(room.getType().name())
+                            .append(room.getLayoutName().isEmpty() ? "" : "[" + room.getLayoutName() + "]").append(':');
                     for (Enemy e : room.getEnemies()) {
                         if (e.isAlive()) {
                             who.append(' ').append(e.getName());
@@ -419,11 +443,14 @@ public final class BalanceBot {
                 if (frameHook != null) {
                     frameHook.accept(game);
                 }
-                if ("2".equals(System.getProperty("bot.debug")) && t > ROOM_TIMEOUT - 2 && ((int) (t * 60)) % 10 == 0) {
+                if ("2".equals(System.getProperty("bot.debug")) && t > ROOM_TIMEOUT - 40 && ((int) (t * 60)) % 20 == 0) {
                     Player pl = game.getPlayer();
-                    System.out.println("t=" + (int) t + " p=" + (int) pl.getX() + "," + (int) pl.getY() + " can="
+                    System.out.println("t=" + (int) t + " hp=" + pl.getHp() + "/" + pl.getMaxHp() + " pots=" + pl.getInventory().count(dungeonzero.items.ItemCatalog.POTION_SMALL) + " p=" + (int) pl.getX() + "," + (int) pl.getY() + " can="
                             + pl.canAttack() + " atk=" + pl.isAttacking() + " face=" + pl.getFacing() + " held="
-                            + held + " state=" + game.getState());
+                            + held + " state=" + game.getState() + " enemies="
+                            + room.getEnemies().stream().map(e -> (int) e.getX() + "," + (int) e.getY() + ":" + e.getHp()
+                                    + (e.isPostureImmune() ? "P" : "") + (e.isStunned() ? "S" : ""))
+                                    .collect(java.util.stream.Collectors.joining(" ")));
                 }
                 int hp = game.getPlayer().getHp();
                 if (hp < hpTrack) {
@@ -436,7 +463,7 @@ public final class BalanceBot {
                     if (System.getProperty("bot.debug") != null) {
                         Player pl = game.getPlayer();
                         System.out.println("TIMEOUT player=" + (int) pl.getX() + "," + (int) pl.getY() + " room="
-                                + room.getType());
+                                + room.getType() + " layout=" + room.getLayoutName());
                         for (Enemy e : room.getEnemies()) {
                             System.out.println("  " + e.getName() + " " + (int) e.getX() + "," + (int) e.getY()
                                     + " hp=" + e.getHp() + " alive=" + e.isAlive() + " struct=" + e.isStructure() + " los=" + dungeonzero.systems.LineOfSight.isClear(room,
@@ -544,6 +571,7 @@ public final class BalanceBot {
         double mx = 0;
         double my = 0;
         boolean attack = false;
+        kiteFire = false;
         boolean ability = false;
         boolean block = false;
         boolean dodge = false;
@@ -574,8 +602,20 @@ public final class BalanceBot {
             }
             if (h.getKind() == Hazard.Kind.SHOCKWAVE && h.isActive()) {
                 double d = Math.hypot(px - h.getX(), (feetY - h.getY()) * 1.35);
+                double gap = d - h.getRadius();
+                if (gap > 0 && gap < WAVE_HOLD_FIRE && react(System.identityHashCode(h))) {
+                    // 1.4.1: anel chegando — não começa golpe novo (o golpe em andamento impede a esquiva); um
+                    // jogador vê o anel vindo e segura o tiro. Sem isso a besta, atirando sem parar com a mira
+                    // travada, estava no meio de um disparo em 55% das vezes em que precisava esquivar.
+                    waveSoon = true;
+                }
                 if (d > h.getRadius() - 4 && d < h.getRadius() + 26 && react(System.identityHashCode(h))) {
                     dodge = true; // atravessa a onda esquivando
+                    // 1.4.1: esquiva PARA DENTRO do anel (em direção ao centro). Antes o bot esquivava para onde já
+                    // andava; recuando (besta, lança), acompanhava a onda e terminava a invulnerabilidade dentro dela.
+                    waveDodgeX = h.getX() - px;
+                    waveDodgeY = h.getY() - feetY;
+                    waveDodge = true;
                 }
             }
         }
@@ -686,12 +726,30 @@ public final class BalanceBot {
             double reach = ranged ? RANGED_REACH : Math.max(28, p.getAttackReach() * 0.85);
             boolean los = !ranged || dungeonzero.systems.LineOfSight.isClear(room, px, py, target.getCenterX(),
                     target.getCenterY());
-            if (ranged && d < RANGED_KITE && los && !p.isReloading() && p.getBolts() > 0) {
+            if (ranged && d < RANGED_REACH * 0.7 && d >= BASH_RANGE && los && !p.isReloading() && p.getBolts() > 0
+                    && facesTarget(p, dx, dy)) {
+                // 1.4: já mirando o alvo e ele chegando perto: recua segurando o golpe (mira travada) e atira
+                mx = -dx;
+                my = -dy;
+                double bx = px - dx / Math.max(1, d) * 40;
+                double by = py - dy / Math.max(1, d) * 40;
+                if (room.isSolid((int) Math.floor(bx / 32), (int) Math.floor(by / 32))) {
+                    mx = -dy;
+                    my = dx;
+                }
+                kiteFire = true;
+            } else if (ranged && d < RANGED_KITE && los && !p.isReloading() && p.getBolts() > 0) {
                 // besta: perto demais, atira mesmo assim (recua só recarregando)
                 mx = dx * 0.01;
                 my = dy * 0.01;
                 attack = p.canAttack();
                 ability = useAbility(p, d);
+            } else if (ranged && d < BASH_RANGE && (p.isReloading() || p.getBolts() == 0) && p.canAttack()
+                    && game.getCombat().getWeaponAbilities().isBashReady()) {
+                // 1.4: colado e sem virote: coronhada (empurra) antes de abrir distância
+                mx = dx * 0.01;
+                my = dy * 0.01;
+                attack = true;
             } else if (ranged && d < RANGED_REACH * 0.75 && (p.isReloading() || p.getBolts() == 0)) {
                 // recarregando: abre distância (de lado quando a parede está atrás)
                 mx = -dx;
@@ -787,14 +845,30 @@ public final class BalanceBot {
         if (dodgeHold > 0) {
             dodgeHold -= DT;
         }
+        if (waveSoon) {
+            attack = false;
+            ability = false;
+            kiteFire = false;
+        }
+        waveSoon = false;
+        if (waveDodge && dodge) {
+            mx = waveDodgeX;
+            my = waveDodgeY;
+        }
+        waveDodge = false;
         move(mx, my);
         hold(KeyEvent.VK_Q, block);
         if (dodge && dodgeHold <= 0) {
             tap(KeyEvent.VK_SHIFT);
             dodgeHold = 0.2;
         }
-        if (attack) {
-            tap(KeyEvent.VK_SPACE);
+        if (kiteFire) {
+            hold(KeyEvent.VK_SPACE, true); // besta: mira travada, recua atirando
+        } else {
+            hold(KeyEvent.VK_SPACE, false);
+            if (attack) {
+                tap(KeyEvent.VK_SPACE);
+            }
         }
         if (ability) {
             tap(KeyEvent.VK_F);
@@ -814,6 +888,21 @@ public final class BalanceBot {
     /** Alcance de tiro da besta e distância em que o bot prefere recuar enquanto recarrega. */
     static final double RANGED_REACH = 190;
     static final double RANGED_KITE = 60;
+    private boolean kiteFire;
+    private boolean waveDodge;
+    private boolean waveSoon;
+    /** Distância (px) do anel da onda de choque a partir da qual o bot não começa golpe novo. */
+    static final double WAVE_HOLD_FIRE = 110;
+    private double waveDodgeX;
+    private double waveDodgeY;
+
+    /** O alvo está no cone da direção em que o herói olha (a mira assistida pega). */
+    private static boolean facesTarget(Player p, double dx, double dy) {
+        double len = Math.hypot(dx, dy);
+        return len > 0 && (dx * p.getFacing().getDx() + dy * p.getFacing().getDy()) / len > 0.72;
+    }
+    /** Distância (centro a centro) em que o bot usa a coronhada da besta (1.4). */
+    static final double BASH_RANGE = 40;
     private int weaponAbilities;
 
     /** Habilidade da arma [F]: pronta e com o alvo no alcance dela (a besta usa o disparo carregado de longe). */
@@ -974,7 +1063,8 @@ public final class BalanceBot {
             Equipment current = p.getInventory().getEquipped(eq.getSlot());
             boolean allowed = profile != Profile.STARTER_RAW && profile != Profile.STARTER_FORGED
                     && profile != Profile.HIGH_RARITY
-                    && !(profile == Profile.POOR && eq.getRarity().getTier() > Rarity.COMMON.getTier());
+                    && !(profile == Profile.POOR && eq.getRarity().getTier() > Rarity.COMMON.getTier())
+                    && !(lockWeapon && eq instanceof Weapon); // arena de armas (1.4): a arma testada fica
             if (allowed && score(eq) > (current == null ? -1 : score(current))) {
                 p.getInventory().equip(slot);
                 p.onEquipmentChanged();

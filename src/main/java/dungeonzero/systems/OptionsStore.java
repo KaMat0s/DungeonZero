@@ -73,6 +73,9 @@ public final class OptionsStore {
         options.setParticles(readInt(props, "display.particles", 2));
         options.setWindowSize(readInt(props, "display.window", 0));
         options.setDeadzone(readInt(props, "pad.deadzone", GameOptions.DEFAULT_DEADZONE));
+        options.setAmbienceVolume(readInt(props, "ambience.volume", GameOptions.DEFAULT_AMBIENCE));
+        options.setTextSize(readInt(props, "display.textSize", 0));
+        options.setSoundCaptions(Boolean.parseBoolean(props.getProperty("access.soundCaptions", "false")));
         java.util.Map<GameAction, Integer> keys = new java.util.EnumMap<>(GameAction.class);
         for (GameAction action : KeyBindings.REMAPPABLE) {
             int code = readInt(props, "key." + action.name(), -1);
@@ -81,6 +84,15 @@ public final class OptionsStore {
             }
         }
         options.setKeyOverrides(KeyBindings.sanitize(keys));
+        options.setPadSensitivity(readInt(props, "pad.sensitivity", GameOptions.DEFAULT_PAD_SENSITIVITY));
+        java.util.Map<GameAction, String> pad = new java.util.EnumMap<>(GameAction.class);
+        for (GameAction action : GameAction.values()) {
+            String b = props.getProperty("pad.button." + action.name());
+            if (b != null && !b.isBlank()) {
+                pad.put(action, b.trim()); // validado ao aplicar (PadBindings.sanitizeNames)
+            }
+        }
+        options.setPadOverrides(pad);
         return options;
     }
 
@@ -100,8 +112,15 @@ public final class OptionsStore {
         props.setProperty("display.particles", String.valueOf(options.getParticles()));
         props.setProperty("display.window", String.valueOf(options.getWindowSize()));
         props.setProperty("pad.deadzone", String.valueOf(options.getDeadzone()));
+        props.setProperty("ambience.volume", String.valueOf(options.getAmbienceVolume()));
+        props.setProperty("display.textSize", String.valueOf(options.getTextSize()));
+        props.setProperty("access.soundCaptions", String.valueOf(options.isSoundCaptions()));
         for (java.util.Map.Entry<GameAction, Integer> e : options.getKeyOverrides().entrySet()) {
             props.setProperty("key." + e.getKey().name(), String.valueOf(e.getValue()));
+        }
+        props.setProperty("pad.sensitivity", String.valueOf(options.getPadSensitivity()));
+        for (var e : options.getPadOverrides().entrySet()) {
+            props.setProperty("pad.button." + e.getKey().name(), e.getValue());
         }
         return write(file, props, "Dungeon Zero - opcoes");
     }

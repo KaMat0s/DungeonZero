@@ -27,11 +27,20 @@ public final class PadMapper {
     private int axisX;
     private int axisY;
 
-    /** Lê o controle: devolve {seguradas, apertadas neste quadro}. */
+    /** Lê o controle com os botões e a sensibilidade padrão. */
     public Result update(PadState s, double deadzone) {
+        return update(s, deadzone, java.util.Map.of(), AXIS_ON);
+    }
+
+    /**
+     * Lê o controle (1.4.1): botões escolhidos pelo jogador ({@link PadBindings}) e sensibilidade do analógico
+     * ({@code axisOn}: inclinação, depois da zona morta, que vira direção; o desligamento fica 0,15 abaixo).
+     */
+    public Result update(PadState s, double deadzone, java.util.Map<GameAction, PadState.Button> overrides,
+                         double axisOn) {
         double[] stick = Deadzone.apply(s.lx(), s.ly(), deadzone);
-        axisX = hysteresis(axisX, stick[0]);
-        axisY = hysteresis(axisY, stick[1]);
+        axisX = hysteresis(axisX, stick[0], axisOn);
+        axisY = hysteresis(axisY, stick[1], axisOn);
         held.clear();
         if (axisX < 0 || s.has(PadState.Button.DPAD_LEFT)) {
             held.add(GameAction.MOVE_LEFT);
@@ -45,19 +54,14 @@ public final class PadMapper {
         if (axisY > 0 || s.has(PadState.Button.DPAD_DOWN)) {
             held.add(GameAction.MOVE_DOWN);
         }
-        map(s, PadState.Button.A, GameAction.ATTACK);
-        map(s, PadState.Button.A, GameAction.CONFIRM);
-        map(s, PadState.Button.B, GameAction.DODGE);
-        map(s, PadState.Button.X, GameAction.WEAPON_SKILL);
-        map(s, PadState.Button.Y, GameAction.USE_POTION);
-        map(s, PadState.Button.LB, GameAction.BLOCK);
-        if (Deadzone.trigger(s.lt(), deadzone) >= TRIGGER_ON) {
-            held.add(GameAction.BLOCK);
+        for (GameAction a : PadBindings.REMAPPABLE) {
+            map(s, PadBindings.buttonFor(a, overrides), a);
         }
-        map(s, PadState.Button.RB, GameAction.INTERACT);
-        map(s, PadState.Button.BACK, GameAction.INVENTORY);
+        map(s, PadState.Button.A, GameAction.CONFIRM); // fixo: A confirma nos menus, qualquer que seja a troca
+        if (Deadzone.trigger(s.lt(), deadzone) >= TRIGGER_ON) {
+            held.add(GameAction.BLOCK); // gatilho esquerdo sempre bloqueia também
+        }
         map(s, PadState.Button.START, GameAction.PAUSE);
-        map(s, PadState.Button.RS, GameAction.TOGGLE_HUD);
         Set<GameAction> pressed = EnumSet.noneOf(GameAction.class);
         for (GameAction a : held) {
             if (!previous.contains(a)) {
@@ -74,14 +78,15 @@ public final class PadMapper {
         }
     }
 
-    private static int hysteresis(int current, double value) {
+    private static int hysteresis(int current, double value, double on) {
+        double off = Math.max(0.05, on - (AXIS_ON - AXIS_OFF));
         if (current == 0) {
-            return value >= AXIS_ON ? 1 : value <= -AXIS_ON ? -1 : 0;
+            return value >= on ? 1 : value <= -on ? -1 : 0;
         }
         if (current > 0) {
-            return value > AXIS_OFF ? 1 : value <= -AXIS_ON ? -1 : 0;
+            return value > off ? 1 : value <= -on ? -1 : 0;
         }
-        return value < -AXIS_OFF ? -1 : value >= AXIS_ON ? 1 : 0;
+        return value < -off ? -1 : value >= on ? 1 : 0;
     }
 
     /** Ações seguradas e apertadas. */

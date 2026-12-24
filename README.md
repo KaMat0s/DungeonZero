@@ -9,6 +9,29 @@ esquivas perfeitas e bloqueios) gera energia que se combina em habilidades espec
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
+> **1.4.1 — Identidade e Acabamento:** protagonista **"Modelo D — Assimétrico"** reconstruído das referências
+> aprovadas, com a arma na mão em todas as 14 categorias; quebra de postura e atordoamento animados e efeitos por
+> quadro nas 18 criaturas; **seis chefes revistos sem aumento de vida** (Cavaleiro duelista, micélio do Mantenedor,
+> Colapso de Malakar, manômetro de Varkos, Recalibração e Síntese do Axioma) e apresentação dos chefes;
+> **8 salas novas** assimétricas; gestos de trabalho dos mercadores; contracanto, temas do Cavaleiro e do Mantenedor,
+> 19 efeitos sonoros novos e mixagem medida; **troca de botões do controle**, sensibilidade e ícones dos botões;
+> quadros de animação recortados (menos memória), luz dos perigos mais barata (fim dos picos no Axioma) e heap inicial
+> de 256 MB; **correção:** a esquiva agora atravessa de verdade a onda de choque e os demais golpes do chão.
+> ![herói](docs/heroi-movimento-1.4.1.gif) ![chefes](docs/chefes-1.4.1.png) ![inimigos](docs/inimigos-1.4.1.gif)
+> Detalhes em `docs/ALTERACOES.md` e `docs/RELATORIO-1.4.1.md`.
+>
+> **1.4.0 — Refinamento do Abismo:** salvamentos duráveis (reserva protegida, nova tentativa com aviso no HUD,
+> checkpoint gravado antes do andar começar, gravação na hora depois de compras, forja, equipamento e poções) e
+> **auxílio da forja** para quem trava num andar; **arena de armas** (mesma seed, mesmo ponto, só a arma muda) usada
+> para rebalancear as 14 categorias — **besta** com coronhada, mira no ponto de encontro e carga 4, **adagas** com
+> flanco e duas armas novas; **chefes** revisados (Keeper mais longo e com estacas desde a fase 1; Mantenedor,
+> Varkos e Axioma mais resistentes); **herói quadro a quadro** (preparação, impacto no momento do dano,
+> recuperação, esquiva, bloqueio, dano, poção, ressonância, morte), inimigos das Criptas e Keeper animados por estado,
+> **cenário novo** nos três biomas; **música e efeitos em 44,1 kHz estéreo** com motivo do Dungeon Zero, volume do
+> ambiente e mixagem com prioridade; **controle XInput** (Xbox) no Windows; tamanho do texto e legendas de sons.
+> ![herói](docs/animacoes-heroi-1.4.gif) ![armas](docs/animacoes-armas-1.4.gif)
+> Detalhes em `docs/ALTERACOES.md` e `docs/RELATORIO-1.4.0.md`.
+>
 > **1.3.0 — Domínio das Ressonâncias:** checkpoint em **todos os 30 andares** e tela de derrota nova (retentar
 > andar, estatísticas da tentativa, menu, nova campanha); **5 categorias novas** (rapier, alabarda, mangual,
 > manoplas, besta) e **20 armas novas**; **combos** e **habilidade da arma [F]**; **bloqueio perfeito**,
@@ -150,6 +173,8 @@ A pasta traz o próprio Java (`runtime/`). Instruções para o jogador: [`packag
 ### JAR (com Java 17+ instalado)
 ```bash
 java -jar DungeonZero.jar
+# opcional, as mesmas opções da versão empacotada (menos pausas do coletor de lixo):
+java -XX:MaxGCPauseMillis=8 -Xms256m -jar DungeonZero.jar
 ```
 
 ### IntelliJ IDEA
@@ -169,16 +194,16 @@ java -jar target/DungeonZero.jar --smoke-test   # abre, verifica e fecha sozinho
 
 ## Controles
 
-| Tecla | Ação |
-|---|---|
-| W A S D / setas | Mover |
-| Espaço | Atacar (ou usar Ruptura Carmesim / Colapso Titânico preparados) |
-| Shift | Esquivar (ou usar Véu Glacial preparado) |
-| Q (segurar) | Bloquear — protege só a frente. Começar o bloqueio até 0,20 s antes do golpe = **bloqueio perfeito** (sem dano, abre contra-ataque) |
-| F | **Habilidade da arma** (1.3): uma por categoria, com recarga; com a besta, o painel mostra os virotes |
-| E | Usar a escadaria, abrir baú, beber da fonte, **conversar com um mercador** ou interagir com o dragão-de-komodo (a dica aparece sobre o herói) |
-| I | Abrir/fechar o inventário (o mundo fica congelado) |
-| R | Beber a poção mais adequada (a menor que recupera toda a vida que falta) |
+| Tecla | Controle (XInput, 1.4) | Ação |
+|---|---|---|
+| W A S D / setas | analógico esquerdo / direcional | Mover |
+| Espaço | A | Atacar (ou usar Ruptura Carmesim / Colapso Titânico preparados); com a besta e um inimigo colado (ou vazia), **coronhada**; **segurar com a besta** trava a mira: o herói anda de costas e dispara sozinho quando a besta fica pronta |
+| Shift | B | Esquivar (ou usar Véu Glacial preparado) |
+| Q (segurar) | LB ou gatilho esquerdo | Bloquear — protege só a frente. Começar o bloqueio até 0,20 s antes do golpe = **bloqueio perfeito** (sem dano, abre contra-ataque) |
+| F | X | **Habilidade da arma** (1.3): uma por categoria, com recarga; com a besta, o painel mostra os virotes |
+| E | RB | Usar a escadaria, abrir baú, beber da fonte, **conversar com um mercador** ou interagir com o dragão-de-komodo (a dica aparece sobre o herói) |
+| I | BACK | Abrir/fechar o inventário (o mundo fica congelado) |
+| R | Y | Beber a poção mais adequada (a menor que recupera toda a vida que falta) |
 | No inventário | Setas/WASD mover · Enter/Espaço/E equipar, beber ou desequipar · X descartar · R poção · I/ESC fechar |
 | Nas lojas | Setas/WASD navegar · ←/→ quantidade (Luke) ou combinação (Chrys) · Enter/E/Espaço confirmar · X restaurar/remover (Chrys) · ESC voltar/fechar · **mouse**: passar seleciona, clicar confirma |
 | Menus | Setas/WASD escolher · Enter/Espaço confirmar · ←/→ ajustar opções · ESC voltar · **mouse**: passar seleciona, clicar confirma (◄ ► nas opções) |
@@ -615,9 +640,20 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
 | **Expansão** | **20 andares, Cavernas da Corrupção, 10 inimigos, elites, corrupção, 3 chefes novos, XP e níveis, postura, forja, raridade Épica, HUD novo, balanceamento por simulação (1.0.0)** | ✅ |
 | **1.2.0** | **Fundição das Frequências (21–30), 8 inimigos, Varkos e Axioma, circuitos, ecos, eventos, checkpoints e modos, Legado do Zero, música adaptativa** | ✅ (validação sem tela; ver `docs/RELATORIO-1.2.0.md`) |
 | **1.3.0** | **Checkpoint em todo andar, arsenal (14 categorias, 20 armas), combos, habilidade [F], bloqueio perfeito, Cadência, builds e sinergias, IA que lê a arma, Keeper redesenhado, opções e troca de teclas, sons de combate** | ✅ (validação sem tela; ver `docs/RELATORIO-1.3.0.md`) |
-| M6 | Validação final em jogo real, desempenho no Windows | parcial (ver limitações) |
+| **1.4.1** | **Herói Modelo D, chefes sem aumento de vida, 8 salas, mercadores, áudio e controle refinados, quadros recortados** | ✅ (validação sem tela e sem controle físico; ver `docs/RELATORIO-1.4.1.md`) |
+| **1.4.0** | **Salvamentos duráveis e auxílio da forja, arena de armas e rebalanceamento das 14 categorias, besta e adagas, chefes revisados, herói quadro a quadro, Criptas animadas, cenário dos 3 biomas, áudio 44,1 kHz estéreo, controle XInput, acessibilidade** | ✅ (validação sem tela; ver `docs/RELATORIO-1.4.0.md`) |
+| M6 | Validação final em jogo real, desempenho no Windows, playtest com pessoas | pendente (ver limitações) |
 
 ## Limitações conhecidas
+- **1.4.0:**
+  - **controle:** leitura XInput implementada e testada sem hardware (conversão, conexão a quente, dicas); **não foi
+    testada com um controle físico** — pendente de validação real; sem troca de botões do controle (só de teclas);
+  - som e animações novas conferidos por testes, medições e capturas renderizadas, **não ouvidos nem vistos em
+    movimento numa tela real**; desempenho medido só no Linux sem tela;
+  - balanceamento medido pelo bot e pela arena de armas, **sem playtest com pessoas** (roteiro e planilha em
+    `docs/PLAYTEST-1.4.md`); a besta continua a categoria mais fraca nas mãos do bot (índice 74) e as manoplas, a
+    mais forte (130) — ver `docs/BALANCEAMENTO.md`;
+  - cenário: arte nova dos obstáculos e decoração por bioma; a geometria dos layouts (os moldes das salas) não mudou.
 - **1.3.0:**
   - **controle (gamepad):** a camada de entrada, a zona morta e o mapeamento estão prontos e testados com um controle
     virtual, mas **a leitura de um controle físico não está no pacote** (precisa de biblioteca nativa que não pôde
@@ -695,5 +731,7 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
   externos, internet, modelos de linguagem ou redes neurais. A pixel art é gerada por código em
   `SpriteData`/`TileTextures`, e o ícone foi desenhado em pixel art 32×32.
 - Fontes: fontes lógicas do Java (Serif/Monospaced), do sistema. Nenhuma fonte é distribuída.
-- Nenhum asset de terceiros. Dependência de teste: JUnit 5 (Eclipse Public License 2.0).
+- Nenhum asset de terceiros. Dependência de execução (1.4): **JNA 5.14.0** (Apache License 2.0), só para ler
+  controles XInput no Windows; vai dentro do JAR e está listada em `packaging/LICENCAS-TERCEIROS.txt`. Dependência de
+  teste: JUnit 5 (Eclipse Public License 2.0). Áudio: ver `docs/AUDIO-LICENCAS.md`.
 - Autor: Kaique Matos Costa — [github.com/KaMat0s](https://github.com/KaMat0s).

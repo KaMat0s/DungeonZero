@@ -37,6 +37,51 @@ public final class GameOptions {
     /** Zona morta do controle (fração do curso do analógico). */
     public static final double[] DEADZONES = {0.10, 0.15, 0.20, 0.25, 0.30, 0.35};
     public static final int DEFAULT_DEADZONE = 2;
+    /**
+     * Sensibilidade do analógico (1.4.1): quanto é preciso inclinar para andar (fração do curso depois da zona
+     * morta). Baixa pede mais curso; alta anda com um toque leve.
+     */
+    public static final double[] PAD_SENSITIVITY_AXIS = {0.60, 0.45, 0.30};
+    public static final String[] PAD_SENSITIVITY_NAMES = {"Baixa", "Média", "Alta"};
+    public static final int DEFAULT_PAD_SENSITIVITY = 1;
+
+    // ---------- 1.4: acessibilidade e mixagem ----------
+    public static final int DEFAULT_AMBIENCE = 70;
+    /** Tamanho do texto da interface (×). */
+    public static final double[] TEXT_SIZES = {1.0, 1.15, 1.3};
+    public static final String[] TEXT_SIZE_NAMES = {"Normal", "Grande", "Maior"};
+    private int ambienceVolume = DEFAULT_AMBIENCE;
+    private int textSize;
+    private boolean soundCaptions;
+
+    public int getAmbienceVolume() {
+        return ambienceVolume;
+    }
+
+    public void setAmbienceVolume(int value) {
+        ambienceVolume = clamp(value);
+    }
+
+    public int effectiveAmbience() {
+        return Math.round(ambienceVolume * masterVolume / 100f);
+    }
+
+    public int getTextSize() {
+        return textSize;
+    }
+
+    public void setTextSize(int index) {
+        textSize = Math.max(0, Math.min(TEXT_SIZES.length - 1, index));
+    }
+
+    /** Legendas dos sons importantes (avisos, fases de chefe, quebra de postura) na tela. */
+    public boolean isSoundCaptions() {
+        return soundCaptions;
+    }
+
+    public void setSoundCaptions(boolean on) {
+        soundCaptions = on;
+    }
 
     private int masterVolume = DEFAULT_MASTER;
     private int brightness = DEFAULT_BRIGHTNESS;
@@ -97,6 +142,34 @@ public final class GameOptions {
 
     public double deadzoneValue() {
         return DEADZONES[deadzone];
+    }
+
+    private int padSensitivity = DEFAULT_PAD_SENSITIVITY;
+    /** Botões escolhidos (nome do botão por ação; a validação fica no pacote do controle, {@code PadBindings}). */
+    private java.util.Map<GameAction, String> padOverrides = new java.util.EnumMap<>(GameAction.class);
+
+    public int getPadSensitivity() {
+        return padSensitivity;
+    }
+
+    public void setPadSensitivity(int index) {
+        padSensitivity = Math.max(0, Math.min(PAD_SENSITIVITY_AXIS.length - 1, index));
+    }
+
+    /** Inclinação do analógico (após a zona morta) que passa a contar como direção. */
+    public double padAxisThreshold() {
+        return PAD_SENSITIVITY_AXIS[padSensitivity];
+    }
+
+    public java.util.Map<GameAction, String> getPadOverrides() {
+        return java.util.Collections.unmodifiableMap(padOverrides);
+    }
+
+    public void setPadOverrides(java.util.Map<GameAction, String> overrides) {
+        padOverrides = new java.util.EnumMap<>(GameAction.class);
+        if (overrides != null) {
+            padOverrides.putAll(overrides);
+        }
     }
 
     public java.util.Map<GameAction, Integer> getKeyOverrides() {
@@ -204,7 +277,12 @@ public final class GameOptions {
         particles = other.particles;
         windowSize = other.windowSize;
         deadzone = other.deadzone;
+        ambienceVolume = other.ambienceVolume;
+        textSize = other.textSize;
+        soundCaptions = other.soundCaptions;
         setKeyOverrides(other.keyOverrides);
+        padSensitivity = other.padSensitivity;
+        setPadOverrides(other.padOverrides);
     }
 
     /** Volume arredondado ao passo e limitado a 0–100. */

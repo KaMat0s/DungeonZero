@@ -38,6 +38,11 @@ public class CombatSystem {
     /** Habilidades de arma e virotes da besta (1.3). */
     private final WeaponAbilitySystem weaponAbilities = new WeaponAbilitySystem(this);
     private final WeaponEffectRules rules = new WeaponEffectRules();
+
+    /** Efeitos das armas (testes e HUD). */
+    WeaponEffectRules getEffectRules() {
+        return rules;
+    }
     /** Janelas de contra-ataque abertas por inimigo (1.3) e se o último golpe recebido foi perfeito. */
     private final java.util.Map<Enemy, Double> counterWindows = new java.util.IdentityHashMap<>();
     private boolean lastIncomingPerfect;
@@ -136,6 +141,12 @@ public class CombatSystem {
      * @return verdadeiro se o golpe começou
      */
     public boolean tryPlayerAttack(Player player) {
+        boolean ranged = player.getWeaponCategory().isRanged();
+        boolean bash = ranged && weaponAbilities.isBashReady()
+                && (player.getBolts() <= 0 || weaponAbilities.enemyInBashRange(player, lastRoom));
+        if (ranged && !bash && player.getBolts() <= 0) {
+            return false; // besta vazia com a coronhada recarregando: nada a fazer
+        }
         if (!player.beginAttack(false)) {
             return false;
         }
@@ -143,7 +154,13 @@ public class CombatSystem {
             activeAttack = null; // a besta dispara um virote no lugar do golpe de perto
             pendingLunge = 0;
             criticalSwing = false;
-            weaponAbilities.fireBolt(player, lastRoom);
+            // 1.4 — coronhada: inimigo colado na frente, ou besta vazia, vira um golpe curto com a coronha
+            if (bash) {
+                pendingBash = true;
+                weaponAbilities.startBashCooldown();
+            } else {
+                weaponAbilities.fireBolt(player, lastRoom);
+            }
             return true;
         }
         activeAttack = Attack.forPlayer(player);
@@ -164,8 +181,38 @@ public class CombatSystem {
         return criticalSwing && activeAttack != null;
     }
 
+    /**
+     * Adagas (1.4): golpe que chega por fora do cone frontal do inimigo (flanco ou costas) causa +25%. A adaga não
+     * ganhou dano bruto: ganhou um motivo para andar em volta do inimigo — e a esquiva mais curta para chegar lá.
+     */
+    public static final double DAGGER_FLANK = 1.25;
+    /** Fator de dano recebido a partir do qual o golpe conta como "resistido" (aviso visual, 1.4). */
+    public static final double RESIST_CUE = 0.8;
+    /** Cosseno do cone frontal do inimigo para o flanco (~70° para cada lado da frente). */
+    public static final double FLANK_COS = 0.35;
+    private int flankHits;
+
+    /** O ponto (de onde vem o golpe) está fora do cone frontal do inimigo. */
+    public static boolean isFlank(Enemy enemy, double fromX, double fromY) {
+        double dx = fromX - enemy.getCenterX();
+        double dy = fromY - enemy.getCenterY();
+        double len = Math.hypot(dx, dy);
+        double flen = Math.hypot(enemy.getFacingX(), enemy.getFacingY());
+        if (len < 1e-6 || flen < 1e-6) {
+            return false;
+        }
+        return (dx * enemy.getFacingX() + dy * enemy.getFacingY()) / (len * flen) < FLANK_COS;
+    }
+
+    public int getFlankHits() {
+        return flankHits;
+    }
+
     /** Fração do dano de golpe comum que atravessa a guarda frontal de um inimigo. */
     public static final double ENEMY_GUARD_PASS = 0.4;
+
+    /** Coronhada da besta pedida neste quadro (aplicada no update, com o ouvinte). */
+    private boolean pendingBash;
 
     /** Sala da última atualização (efeitos do circuito da Fundição sobre o dano). */
     private Room lastRoom;
@@ -181,6 +228,10 @@ public class CombatSystem {
             pendingLunge = 0;
         }
         resolvePlayerAttack(player, room, listener);
+        if (pendingBash) {
+            pendingBash = false;
+            weaponAbilities.bash(player, room, listener);
+        }
         weaponAbilities.update(deltaSeconds, player, room, listener);
         rules.update(deltaSeconds, player, listener);
         openingTimer = Math.max(0, openingTimer - deltaSeconds);
@@ -357,6 +408,11 @@ public class CombatSystem {
             raw = (int) Math.round(raw * player.momentumMultiplier()); // ímpeto de esquiva
             raw = Math.max(1, (int) Math.round(raw * mods.damage()));
             raw = Math.max(1, (int) Math.round(raw * rules.damageFactor(player, enemy, hit.size(), fromX, fromY)));
+            boolean flank = category == WeaponCategory.DAGGER && isFlank(enemy, fromX, fromY);
+            if (flank) {
+                raw = Math.max(1, (int) Math.round(raw * DAGGER_FLANK)); // 1.4: a adaga vive de posição
+            }
+            rules.setFlankStrike(flank);
             boolean counter = !enemy.isPostureBroken() && counterWindows.remove(enemy) != null;
             if (counter) {
                 raw = Math.max(1, (int) Math.round(raw * COUNTER_DAMAGE * tuning.counterDamage()));
@@ -372,7 +428,8 @@ public class CombatSystem {
                     && (enemy.isPostureBroken() || enemy.isStunned())) {
                 raw = (int) Math.round(raw * dungeonzero.items.WeaponEffect.SHATTER_MULTIPLIER);
             }
-            raw = Math.max(1, (int) Math.round(raw * enemy.incomingDamageFactor(fromX, fromY)));
+            double incoming = enemy.incomingDamageFactor(fromX, fromY);
+            raw = Math.max(1, (int) Math.round(raw * incoming));
             raw = Math.max(1, (int) Math.round(raw * FoundrySystem.weaknessFor(lastRoom, enemy)));
             if (weaponEffect(player) == dungeonzero.items.WeaponEffect.CONDUCTOR && enemy.isMetallic()) {
                 raw = (int) Math.round(raw * dungeonzero.items.WeaponEffect.CONDUCTOR_MULTIPLIER);
@@ -394,6 +451,8 @@ public class CombatSystem {
             lastDamage = damage;
             if (guarded) {
                 listener.onEnemyGuarded(enemy, damage);
+            } else if (incoming <= RESIST_CUE) {
+                listener.onStrikeResisted(enemy, incoming); // 1.4: o jogador vê que bateu na parte blindada
             }
             if (enemy.isAlive()) {
                 boolean wasBroken = enemy.isPostureBroken();
@@ -416,6 +475,10 @@ public class CombatSystem {
                 }
             }
             rules.afterHit(player, enemy, windingUp, listener);
+            if (flank) {
+                flankHits++;
+                listener.onFlankStrike(enemy, damage);
+            }
             if (counter) {
                 counters++;
                 listener.onCounterAttack(enemy);

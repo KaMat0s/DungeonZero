@@ -17,6 +17,8 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        // 1.4: relatório de erros na pasta do salvamento (%APPDATA%\\DungeonZero no Windows)
+        dungeonzero.core.ErrorReport.install(dungeonzero.systems.OptionsStore.forCurrentUser().getFile().getParent());
         double smokeSeconds = parseSmokeSeconds(args);
         Game game = new Game();
         for (String arg : args) {

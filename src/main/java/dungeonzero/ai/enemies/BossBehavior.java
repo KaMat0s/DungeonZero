@@ -71,8 +71,25 @@ public abstract class BossBehavior extends BaseBehavior {
         return true;
     }
 
+    /** Dano do contato da investida em curso (fração do ataque; 1,3 nas investidas normais). */
+    private double chargeDamage = 1.3;
+
+    /**
+     * Investida com dano próprio (1.4.1): respostas curtas (punição, emenda do recuo) ferem menos que a investida
+     * cheia, para a leitura do erro não virar golpe desproporcional.
+     */
+    protected boolean startCharge(AIController ctl, AIWorld w, double windup, double speed, double seconds,
+                                  double damageFactor) {
+        boolean started = startCharge(ctl, w, windup, speed, seconds);
+        if (started) {
+            chargeDamage = damageFactor;
+        }
+        return started;
+    }
+
     /** Começa uma investida anunciada, mirando a posição atual do jogador (direção travada). */
     protected boolean startCharge(AIController ctl, AIWorld w, double windup, double speed, double seconds) {
+        chargeDamage = 1.3;
         CavernBoss boss = (CavernBoss) ctl.getEnemy();
         Player p = w.player();
         double dx = p.getCenterX() - boss.getCenterX();
@@ -162,7 +179,7 @@ public abstract class BossBehavior extends BaseBehavior {
                     return true;
                 }
                 dashTimer = dashSeconds;
-                boss.startContactAttack(1.3);
+                boss.startContactAttack(chargeDamage);
             }
             boss.setPose(CavernBoss.Pose.CHARGING, 1);
             dashTimer -= dt;
@@ -187,6 +204,19 @@ public abstract class BossBehavior extends BaseBehavior {
 
     public boolean isCasting() {
         return casting != null;
+    }
+
+    /** Interrompe a conjuração em andamento, sem efeito (1.4.1: sequências que não podem se sobrepor). */
+    protected void cancelCast(AIController ctl) {
+        if (casting != null) {
+            casting = null;
+            ((CavernBoss) ctl.getEnemy()).setPose(CavernBoss.Pose.NONE, 0);
+        }
+    }
+
+    /** Conjuração em andamento (ou {@code null}). */
+    protected Strategy castingStrategy() {
+        return casting;
     }
 
     public boolean isTelegraphingCharge() {

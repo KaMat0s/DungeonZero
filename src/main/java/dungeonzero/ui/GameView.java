@@ -101,6 +101,21 @@ public interface GameView {
     int getXpToNext();
 
     /** Segundos restantes do aviso "Jogo salvo" (0 = sem aviso). */
+    /** O último dispositivo usado foi o controle (dicas com os botões do controle; 1.4). */
+    default boolean isPadActive() {
+        return false;
+    }
+
+    /** Legendas dos sons importantes (1.4; vazio com a opção desligada). */
+    default java.util.List<dungeonzero.systems.SoundCaptions.Caption> getSoundCaptions() {
+        return java.util.List.of();
+    }
+
+    /** Uma gravação falhou e está sendo tentada de novo (1.4: aviso permanente até gravar). */
+    default boolean isSavePending() {
+        return false;
+    }
+
     default double getSaveIndicator() {
         return 0;
     }

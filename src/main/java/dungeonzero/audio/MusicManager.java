@@ -15,11 +15,12 @@ import javax.sound.sampled.SourceDataLine;
  */
 public final class MusicManager {
 
-    public static final float SAMPLE_RATE = 22_050f;
+    /** 1.4: 44,1 kHz estéreo (a síntese roda nessa taxa; não é reamostragem da trilha de 22 kHz). */
+    public static final float SAMPLE_RATE = 44_100f;
     private static final int BLOCK = 1024;
 
     /** Região/chefe que define a trilha. */
-    public enum Theme { MENU, CRYPTS, CAVERNS, FOUNDRY, SANCTUARY, CRYPT_BOSS, CAVERN_BOSS, VARKOS, AXIOMA }
+    public enum Theme { MENU, CRYPTS, CAVERNS, FOUNDRY, SANCTUARY, CRYPT_BOSS, KNIGHT, FUNGAL, CAVERN_BOSS, VARKOS, AXIOMA }
 
     private final AudioMixer mixer = new AudioMixer(SAMPLE_RATE);
     private final boolean outputWanted;
@@ -68,6 +69,8 @@ public final class MusicManager {
                 case FOUNDRY -> BiomeMusicProfile.FOUNDRY;
                 case SANCTUARY -> BiomeMusicProfile.SANCTUARY;
                 case CRYPT_BOSS -> BiomeMusicProfile.CRYPT_BOSS;
+                case KNIGHT -> BiomeMusicProfile.KNIGHT;
+                case FUNGAL -> BiomeMusicProfile.FUNGAL;
                 case CAVERN_BOSS -> BiomeMusicProfile.CAVERN_BOSS;
                 case VARKOS -> BiomeMusicProfile.VARKOS;
                 case AXIOMA -> BiomeMusicProfile.AXIOMA;
@@ -97,6 +100,12 @@ public final class MusicManager {
         }
         if (effective != state) {
             mixer.setLayers(layersFor(effective));
+            // 1.4.1: da exploração para o combate na mesma trilha, um rufo curto marca a entrada
+            if (state == MusicState.EXPLORATION && (effective == MusicState.COMBAT || effective == MusicState.INTENSE)
+                    && mixer.getLatestTrack() != null) {
+                mixer.getLatestTrack().requestStinger();
+                stingers++;
+            }
         }
         state = effective;
         theme = nextTheme;
@@ -104,6 +113,11 @@ public final class MusicManager {
 
     public void setVolume(int volume) {
         mixer.setVolume(volume);
+    }
+
+    /** Volume do ambiente (0–100), separado da música (1.4). */
+    public void setAmbienceVolume(int volume) {
+        mixer.setAmbienceVolume(volume);
     }
 
     public MusicState getState() {
@@ -116,6 +130,13 @@ public final class MusicManager {
 
     public BiomeMusicProfile getProfile() {
         return currentProfile;
+    }
+
+    private int stingers;
+
+    /** Entradas em combate marcadas com rufo (testes). */
+    public int getStingers() {
+        return stingers;
     }
 
     /** Trocas de trilha (testes). */
@@ -137,9 +158,9 @@ public final class MusicManager {
             return;
         }
         try {
-            AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
+            AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 2, true, false);
             line = AudioSystem.getSourceDataLine(format);
-            line.open(format, BLOCK * 2 * 8);
+            line.open(format, BLOCK * 4 * 8);
             line.start();
         } catch (LineUnavailableException | IllegalArgumentException | SecurityException e) {
             line = null;
@@ -153,15 +174,19 @@ public final class MusicManager {
     }
 
     private void loop() {
-        float[] block = new float[BLOCK];
-        byte[] pcm = new byte[BLOCK * 2];
+        float[] left = new float[BLOCK];
+        float[] right = new float[BLOCK];
+        byte[] pcm = new byte[BLOCK * 4];
         try {
             while (running) {
-                mixer.render(block, BLOCK);
+                mixer.render(left, right, BLOCK);
                 for (int i = 0; i < BLOCK; i++) {
-                    int s = Math.round(block[i] * 32000);
-                    pcm[i * 2] = (byte) s;
-                    pcm[i * 2 + 1] = (byte) (s >> 8);
+                    int l = Math.round(left[i] * 32000);
+                    int r = Math.round(right[i] * 32000);
+                    pcm[i * 4] = (byte) l;
+                    pcm[i * 4 + 1] = (byte) (l >> 8);
+                    pcm[i * 4 + 2] = (byte) r;
+                    pcm[i * 4 + 3] = (byte) (r >> 8);
                 }
                 line.write(pcm, 0, pcm.length); // bloqueia só esta linha, no ritmo da saída
             }

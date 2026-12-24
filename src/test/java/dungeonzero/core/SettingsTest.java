@@ -76,11 +76,11 @@ class SettingsTest {
     }
 
     @Test
-    @DisplayName("ST01 — 15 linhas cabem no painel, sem sobrepor, e o mouse acerta cada uma")
+    @DisplayName("ST01 — 18 linhas (1.4) cabem no painel, sem sobrepor, e o mouse acerta cada uma")
     void layoutFits() {
         click(TitleLayout.row(2));
         int rows = menu().getItems().size();
-        assertEquals(15, rows);
+        assertEquals(18, rows); // 1.4: + ambiente, tamanho do texto e legendas de sons
         Rectangle panel = MenuLayout.OPTIONS_PANEL;
         for (int i = 0; i < rows; i++) {
             Rectangle r = MenuLayout.optionRow(i);
@@ -91,7 +91,7 @@ class SettingsTest {
             }
             assertTrue(r.contains(MenuLayout.decrease(i)) && r.contains(MenuLayout.increase(i)), "setas na linha");
         }
-        click(MenuLayout.optionRow(13));
+        click(MenuLayout.optionRow(16));
         assertEquals(MenuView.Screen.HOW_TO_PLAY, menu().getScreen(), "clique em \"Como jogar\"");
     }
 

@@ -13,7 +13,7 @@ import java.util.List;
  * o mesmo em que o combate resolve o golpe. Assim o quadro 0 do ataque ({@link AnimationEvent#IMPACT}) é sempre o
  * quadro do dano.</p>
  *
- * <p>Prioridades: morte &gt; desequilíbrio &gt; preparação &gt; ataque e recuperação em andamento &gt; dano &gt;
+ * <p>Prioridades: morte &gt; desequilíbrio (quebra de postura e depois atordoamento) &gt; preparação &gt; ataque e recuperação em andamento &gt; dano &gt;
  * guarda &gt; corrida &gt; caminhada &gt; repouso. O dano não interrompe preparação nem ataque (o golpe anunciado
  * continua legível); nesses casos o renderizador usa o clarão de dano por cima.</p>
  */
@@ -54,7 +54,16 @@ public final class AnimationController {
         if (!in.alive()) {
             advanceOrEnter(AnimationState.DEATH, "", dt);
         } else if (in.staggered()) {
-            advanceOrEnter(AnimationState.STAGGER, "", dt);
+            // 1.4.1: quebra de postura (tranco, uma vez) e depois o atordoamento em laço
+            if (state == AnimationState.POSTURE && !clip.finished(time + dt)) {
+                advance(dt);
+            } else if (state == AnimationState.POSTURE || state == AnimationState.STAGGER) {
+                advanceOrEnter(AnimationState.STAGGER, "", dt);
+            } else if (in.postureBroken() && set.has(AnimationState.POSTURE.clipName())) {
+                enter(AnimationState.POSTURE, "");
+            } else {
+                enter(AnimationState.STAGGER, "");
+            }
         } else if (in.windingUp()) {
             if (state != AnimationState.WINDUP) {
                 enter(AnimationState.WINDUP, directionOf(in));

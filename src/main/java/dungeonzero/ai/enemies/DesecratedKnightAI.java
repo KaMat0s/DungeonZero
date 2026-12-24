@@ -33,6 +33,15 @@ import java.util.Random;
  *   <li>Fase 3 (abaixo de 35%): anel de cristais em volta de si, três linhas de corrupção em leque e o combo
  *       investida + golpe pesado. Depois do anel e do combo a postura fica exposta (janela de quebra).</li>
  * </ul>
+ * 1.4.1 — duelista:
+ * <ul>
+ *   <li>Mudança de ritmo: na Vanguarda, a cada {@link #DELAYED_EVERY} golpes rápidos um sai retardado
+ *       ({@link #DELAYED_WINDUP} s) — quem esquiva no tempo do golpe rápido erra a esquiva;</li>
+ *   <li>Exploração de erros: golpe do jogador no vazio a menos de {@link #PUNISH_RANGE} px vira uma estocada curta
+ *       anunciada ({@link #PUNISH_WINDUP} s). Reage ao golpe já executado, nunca ao comando antes dele;</li>
+ *   <li>Resposta defensiva/ofensiva (fase 2+): três golpes sofridos em {@link #DISENGAGE_WINDOW} s na Vanguarda
+ *       fazem o cavaleiro recuar e emendar uma investida anunciada.</li>
+ * </ul>
  */
 public final class DesecratedKnightAI extends BossBehavior {
 
@@ -47,6 +56,20 @@ public final class DesecratedKnightAI extends BossBehavior {
     public static final double MIN_STANCE_SECONDS = 3.5;
     public static final double COUNTER_WINDUP = 0.35;
     public static final double COUNTER_COOLDOWN = 1.6;
+    public static final int DELAYED_EVERY = 3;
+    public static final double DELAYED_WINDUP = 0.8;
+    public static final double PUNISH_RANGE = 140;
+    public static final double PUNISH_WINDUP = 0.45;
+    public static final double PUNISH_COOLDOWN = 4.5;
+    public static final int DISENGAGE_HITS = 3;
+    public static final double DISENGAGE_WINDOW = 2.0;
+    public static final double DISENGAGE_SECONDS = 0.3;
+    public static final double DISENGAGE_SPEED = 230;
+    public static final double DISENGAGE_COOLDOWN = 9.0;
+    public static final double DISENGAGE_LUNGE_WINDUP = 0.55;
+    /** Dano das respostas (fração do ataque): a punição fere menos que a investida cheia (1,3). */
+    public static final double PUNISH_DAMAGE = 0.8;
+    public static final double LUNGE_DAMAGE = 1.0;
 
     private boolean heavyWinding;
     private int spikeLines;
@@ -55,6 +78,21 @@ public final class DesecratedKnightAI extends BossBehavior {
     private int counters;
     private boolean wasShifting;
     private DesecratedKnight.Stance currentStance = DesecratedKnight.Stance.VANGUARD;
+    private int normalStrikes;
+    private int delayedStrikes;
+    private boolean prevWinding;
+    private boolean wasPlayerSwinging;
+    private int swingStartHp;
+    private boolean swingNear;
+    private double punishCooldown;
+    private int punishes;
+    private final double[] hitTimes = {-99, -99, -99};
+    private int hitIndex;
+    private int lastHp = -1;
+    private double clock;
+    private double disengageCooldown;
+    private int disengages;
+    private boolean lungePending;
 
     @Override
     public Strategy[] strategies() {
@@ -108,10 +146,15 @@ public final class DesecratedKnightAI extends BossBehavior {
     public double windupSeconds(Strategy s, AIController ctl) {
         DesecratedKnight.Stance stance = ((DesecratedKnight) ctl.getEnemy()).getStance();
         return switch (stance) {
-            case VANGUARD -> s == Strategy.HEAVY_ATTACK ? 0.7 : 0.4;
+            case VANGUARD -> s == Strategy.HEAVY_ATTACK ? 0.7 : nextNormalDelayed() ? DELAYED_WINDUP : 0.4;
             case BULWARK -> s == Strategy.HEAVY_ATTACK ? 0.85 : 0.55;
             case RUIN -> s == Strategy.HEAVY_ATTACK ? 0.8 : 0.5;
         };
+    }
+
+    /** O próximo golpe rápido da Vanguarda sai retardado (ritmo fixo e aprendível, não sorteado). */
+    private boolean nextNormalDelayed() {
+        return normalStrikes % DELAYED_EVERY == DELAYED_EVERY - 1;
     }
 
     /** Postura vista na última atualização (o contexto da decisão não carrega a entidade). */
@@ -158,6 +201,10 @@ public final class DesecratedKnightAI extends BossBehavior {
         Enemy boss = ctl.getEnemy();
         int damage = (int) Math.round(boss.getAttack() * 0.8);
         Player p = w.player();
+        if (s == Strategy.RETREAT) {
+            lungePending = true; // recuo terminado: a investida vem em seguida, com o aviso dela
+            return;
+        }
         if (s == Strategy.VOID_ZONE) {
             double base = Math.atan2(p.getCenterY() - boss.getCenterY(), p.getCenterX() - boss.getCenterX());
             double[] angles = phaseOf(ctl) >= 3 ? new double[]{base - 0.45, base, base + 0.45} : new double[]{base};
@@ -207,6 +254,7 @@ public final class DesecratedKnightAI extends BossBehavior {
     @Override
     protected void tick(AIController ctl, AIWorld w, double dt) {
         updateStance(ctl, w, dt);
+        duel(ctl, w, dt);
         Enemy boss = ctl.getEnemy();
         if (boss.isWindingUp() && boss.getWindupKind() == Enemy.StrikeKind.HEAVY) {
             heavyWinding = true;
@@ -222,6 +270,100 @@ public final class DesecratedKnightAI extends BossBehavior {
                 }
             }
         }
+    }
+
+    /** Livre para começar uma resposta: nada em andamento. */
+    private boolean free(DesecratedKnight knight, AIController ctl) {
+        return knight.isAlive() && !knight.isStunned() && !knight.isShiftingStance() && !knight.isWindingUp()
+                && !isCasting() && !isCharging() && !isTelegraphingCharge() && ctl.getState() != AIState.WINDUP;
+    }
+
+    /** Ritmo, exploração de erros e recuo do duelista (1.4.1). */
+    private void duel(AIController ctl, AIWorld w, double dt) {
+        DesecratedKnight knight = (DesecratedKnight) ctl.getEnemy();
+        Player p = w.player();
+        clock += dt;
+        punishCooldown = Math.max(0, punishCooldown - dt);
+        disengageCooldown = Math.max(0, disengageCooldown - dt);
+        // Ritmo: conta os golpes rápidos da Vanguarda quando a preparação começa.
+        boolean winding = knight.isWindingUp();
+        if (winding && !prevWinding && knight.getWindupKind() == Enemy.StrikeKind.NORMAL
+                && knight.getStance() == DesecratedKnight.Stance.VANGUARD && ctl.getStrikeStrategy() == Strategy.ATTACK) {
+            if (nextNormalDelayed()) {
+                delayedStrikes++;
+                if (delayedStrikes == 1) {
+                    w.events().onBossMechanic(ctl, "golpe retardado: espere a lâmina descer");
+                }
+            }
+            normalStrikes++;
+        }
+        prevWinding = winding;
+        if (!knight.isAlive() || knight.isStunned()) {
+            lungePending = false;
+            wasPlayerSwinging = p.isSwinging();
+            return;
+        }
+        // Recuo em andamento: afasta-se do jogador durante a conjuração.
+        if (castingStrategy() == Strategy.RETREAT) {
+            double dx = knight.getCenterX() - p.getCenterX();
+            double dy = knight.getCenterY() - p.getCenterY();
+            double len = Math.max(1, Math.hypot(dx, dy));
+            w.collision().move(knight, dx / len * DISENGAGE_SPEED * dt, dy / len * DISENGAGE_SPEED * dt, w.room());
+        }
+        if (lungePending && !isCasting() && !isCharging() && !knight.isWindingUp()) {
+            lungePending = false;
+            startCharge(ctl, w, DISENGAGE_LUNGE_WINDUP, 340, 0.55, LUNGE_DAMAGE);
+        }
+        // Golpe sofrido: guarda os instantes para o recuo.
+        if (lastHp >= 0 && knight.getHp() < lastHp) {
+            hitTimes[hitIndex] = clock;
+            hitIndex = (hitIndex + 1) % hitTimes.length;
+        }
+        lastHp = knight.getHp();
+        // Golpe do jogador no vazio, perto: estocada curta anunciada.
+        double distance = Math.hypot(p.getCenterX() - knight.getCenterX(), p.getCenterY() - knight.getCenterY());
+        boolean swinging = p.isSwinging();
+        if (swinging && !wasPlayerSwinging) {
+            swingStartHp = knight.getHp();
+            swingNear = distance < PUNISH_RANGE;
+        } else if (!swinging && wasPlayerSwinging && swingNear && knight.getHp() == swingStartHp
+                && punishCooldown <= 0 && free(knight, ctl)) {
+            punishCooldown = PUNISH_COOLDOWN;
+            punishes++;
+            if (startCharge(ctl, w, PUNISH_WINDUP, 300, 0.32, PUNISH_DAMAGE) && punishes == 1) {
+                w.events().onBossMechanic(ctl, "pune o golpe no vazio");
+            }
+        }
+        wasPlayerSwinging = swinging;
+        // Pressionado de perto na Vanguarda (fase 2+): recua e prepara a investida.
+        double oldest = Double.MAX_VALUE;
+        for (double t : hitTimes) {
+            oldest = Math.min(oldest, t);
+        }
+        if (phaseOf(ctl) >= 2 && knight.getStance() == DesecratedKnight.Stance.VANGUARD && disengageCooldown <= 0
+                && clock - oldest <= DISENGAGE_WINDOW && distance < 110 && free(knight, ctl)) {
+            disengageCooldown = DISENGAGE_COOLDOWN;
+            disengages++;
+            java.util.Arrays.fill(hitTimes, -99);
+            startCast(Strategy.RETREAT, ctl, w, DISENGAGE_SECONDS);
+            w.events().onBossMechanic(ctl, "recua e prepara a investida");
+        }
+    }
+
+    public int getDelayedStrikes() {
+        return delayedStrikes;
+    }
+
+    public int getNormalStrikes() {
+        return normalStrikes;
+    }
+
+    public int getPunishes() {
+        return punishes;
+    }
+
+    public int getDisengages() {
+        return disengages;
     }
 
     /**

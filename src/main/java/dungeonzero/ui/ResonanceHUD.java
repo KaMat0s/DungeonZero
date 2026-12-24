@@ -60,6 +60,7 @@ public class ResonanceHUD {
         // Recolhe quando esconderia um aviso de ataque, ou na HUD compacta enquanto não há frequência ativa.
         if (HudFrame.hidesTelegraph(x, y, PANEL_WIDTH, PANEL_HEIGHT) || (HudFrame.isCompact() && idle)) {
             drawBanner(g, view.getMessages());
+            drawToast(g, view.getMessages(), x, y + PANEL_HEIGHT - 4);
             return;
         }
         java.awt.Composite old = HudFrame.fade(g, x, y, PANEL_WIDTH, PANEL_HEIGHT);
@@ -83,6 +84,68 @@ public class ResonanceHUD {
         }
         g.setComposite(old);
         drawBanner(g, view.getMessages());
+        drawToast(g, view.getMessages(), x, y);
+    }
+
+    private static final Font TOAST = new Font(Font.SERIF, Font.BOLD, 15);
+
+    /**
+     * Aviso de Ressonância (1.4): logo acima do painel, alinhado à direita, com os símbolos das frequências. Fora do
+     * centro da tela e fora da arena; some sozinho em {@link MessageSystem#TOAST_SECONDS} s.
+     */
+    private void drawToast(Graphics2D g, MessageSystem messages, int panelX, int panelY) {
+        String title = messages.getToast();
+        if (title == null) {
+            return;
+        }
+        int a = (int) Math.round(255 * messages.getToastAlpha());
+        Color color = toneColor(messages.getToastTone());
+        String[] icons = messages.getToastIcons();
+        g.setFont(VisualComfort.font(TOAST));
+        FontMetrics fm = g.getFontMetrics();
+        String sub = messages.getToastSubtitle();
+        g.setFont(VisualComfort.font(LABEL));
+        int subW = sub == null ? 0 : g.getFontMetrics().stringWidth(sub);
+        int iconsW = icons.length * 18;
+        int w = Math.max(fm.stringWidth(title), subW) + iconsW + 20;
+        int h = sub == null ? 24 : 36;
+        int x = panelX + PANEL_WIDTH - w;
+        int y = panelY - h - 6;
+        if (HudFrame.hidesTelegraph(x, y, w, h)) {
+            return; // nunca cobre um aviso de ataque
+        }
+        Composite old = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a / 255f));
+        HUD.drawPanel(g, x, y, w, h);
+        g.setColor(color);
+        g.fillRect(x + 2, y + 2, 3, h - 4);
+        int ix = x + 10;
+        for (String key : icons) {
+            BufferedImage img = assets.get(key);
+            if (img != null) {
+                g.drawImage(img, ix, y + 4, 16, 16, null);
+            }
+            ix += 18;
+        }
+        g.setFont(VisualComfort.font(TOAST));
+        HUD.shadowText(g, title, ix + 2, y + 17, color);
+        if (sub != null) {
+            g.setFont(VisualComfort.font(LABEL));
+            HUD.shadowText(g, sub, ix + 2, y + 30, Palette.UI_TEXT);
+        }
+        g.setComposite(old);
+    }
+
+    private static Color toneColor(MessageSystem.Tone tone) {
+        return switch (tone) {
+            case RED -> Palette.RES_RED;
+            case BLUE -> Palette.RES_BLUE;
+            case GRAY -> Palette.RES_GRAY;
+            case COMBO -> Palette.RES_COMBO;
+            case NEUTRAL -> Palette.UI_TEXT_MUTED;
+            case AI -> Palette.AI_VIOLET;
+            case SANCTUARY -> Palette.UI_TEXT_GOLD;
+        };
     }
 
     private void drawSlot(Graphics2D g, int x, int y, ResonanceType type, ResonanceState state,
@@ -100,7 +163,7 @@ public class ResonanceHUD {
             g.setColor(HUDColors.withAlpha(color, 160));
             g.drawRect(x - 2, y - 2, symbol.getWidth() + 3, symbol.getHeight() + 3);
         }
-        g.setFont(LABEL);
+        g.setFont(VisualComfort.font(LABEL));
         HUD.shadowText(g, type.getDisplayName().toUpperCase(), x + 28, y + 9, active ? color : DIM);
 
         int barX = x + 28;
@@ -152,7 +215,37 @@ public class ResonanceHUD {
         g.setColor(Palette.UI_BORDER_DARK);
         g.drawLine(x - 2, y - 8, x + PANEL_WIDTH - 18, y - 8);
         if (prepared == null) {
-            g.setFont(LABEL);
+            g.setFont(VisualComfort.font(LABEL));
+            ResonanceType only = null;
+            int activeCount = 0;
+            for (ResonanceType t : ResonanceType.values()) {
+                if (state.isActive(t)) {
+                    only = t;
+                    activeCount++;
+                }
+            }
+            if (activeCount == 1) {
+                // 1.4: frequência obtida ≠ combinação pronta — mostra o que falta para cada combinação
+                int cx = x;
+                for (ResonanceType other : ResonanceType.values()) {
+                    if (other == only) {
+                        continue;
+                    }
+                    ResonanceCombination c = ResonanceCombination.of(only, other);
+                    if (c == null) {
+                        continue;
+                    }
+                    HUD.shadowText(g, "+", cx, y + 8, HUDColors.of(other));
+                    g.drawImage(assets.get(other.getSymbolKey()), cx + 8, y - 2, 12, 12, null);
+                    String label = c.getDisplayName();
+                    HUD.shadowText(g, label, cx + 23, y + 8, HUDColors.of(other));
+                    cx += 23 + g.getFontMetrics().stringWidth(label) + 12;
+                    if (cx > x + PANEL_WIDTH - 40) {
+                        break;
+                    }
+                }
+                return;
+            }
             HUD.shadowText(g, "Combine 2 frequências diferentes", x, y + 8, DIM);
             if (loadout != null && !loadoutSummary(loadout).isEmpty()) {
                 HUD.shadowText(g, loadoutSummary(loadout), x, y + 22, Palette.AI_VIOLET);
@@ -163,11 +256,11 @@ public class ResonanceHUD {
         BufferedImage b = assets.get(prepared.getSecond().getSymbolKey());
         g.drawImage(a, x, y - 4, 16, 16, null);
         g.drawImage(b, x + 12, y - 4, 16, 16, null);
-        g.setFont(ABILITY);
+        g.setFont(VisualComfort.font(ABILITY));
         dungeonzero.combat.ResonanceModifier mod = state.getPreparedModifier();
         HUD.shadowText(g, mod == null ? prepared.getDisplayName() : mod.getDisplayName(), x + 34, y + 9,
                 Palette.RES_COMBO);
-        g.setFont(LABEL);
+        g.setFont(VisualComfort.font(LABEL));
         String key = "[" + prepared.getTrigger().getKeyLabel() + "]";
         FontMetrics fm = g.getFontMetrics();
         HUD.shadowText(g, key, x + PANEL_WIDTH - 26 - fm.stringWidth(key), y + 8, Palette.UI_TEXT);
@@ -208,7 +301,7 @@ public class ResonanceHUD {
             case SANCTUARY -> Palette.UI_TEXT_GOLD;
         };
         int a = (int) Math.round(255 * alpha);
-        g.setFont(BANNER);
+        g.setFont(VisualComfort.font(BANNER));
         FontMetrics fm = g.getFontMetrics();
         // Abaixo da área das dicas do tutorial (que ficam no topo).
         int y = 214 - (int) Math.round((1 - enter) * 10);
@@ -225,7 +318,7 @@ public class ResonanceHUD {
         g.drawString(title, x, y);
         String subtitle = messages.getBannerSubtitle();
         if (subtitle != null) {
-            g.setFont(BANNER_SUB);
+            g.setFont(VisualComfort.font(BANNER_SUB));
             FontMetrics sm = g.getFontMetrics();
             g.setColor(HUDColors.withAlpha(Palette.UI_TEXT, a));
             g.drawString(subtitle, (HudFrame.width() - sm.stringWidth(subtitle)) / 2, y + 14);

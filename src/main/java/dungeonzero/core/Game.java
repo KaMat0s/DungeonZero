@@ -161,6 +161,8 @@ public final class Game {
 
         // Tamanho da janela (modo janela) escolhido nas opções (1.3).
         manager.setWindowSizeHandler(size -> SwingUtilities.invokeLater(() -> applyWindowSize(size)));
+        // Controle (1.4): XInput no Windows; sem biblioteca, só teclado
+        manager.setGamepad(dungeonzero.systems.gamepad.Gamepads.detect());
 
         // Último recurso: se o Windows encerrar o jogo (desligar, sair da conta) sem passar pelo botão de fechar,
         // a partida ainda é gravada antes de a JVM terminar.

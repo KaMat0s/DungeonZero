@@ -21,7 +21,7 @@ public enum WeaponCategory {
     SWORD("Espada", HitboxShape.FRONT, 40, 0.15, 12, 3, false, 0.00, 8, 1, 0.0),
     SABER("Sabre", HitboxShape.FRONT, 34, 0.12, 10, 2, false, 0.00, 7, 1, 0.0),
     AXE("Machado", HitboxShape.ARC, 150, 0.24, 16, Integer.MAX_VALUE, false, 0.10, 16, 2, 0.25),
-    SPEAR("Lança", HitboxShape.LINE, 14, 0.20, 10, 2, false, 0.04, 9, 1, 0.15),
+    SPEAR("Lança", HitboxShape.LINE, 18, 0.20, 10, 2, false, 0.04, 9, 1, 0.15), // 1.4: largura 14 → 18
     HAMMER("Martelo", HitboxShape.FRONT, 44, 0.28, 36, 3, false, 0.18, 28, 3, 0.50),
     SCYTHE("Foice", HitboxShape.ARC, 170, 0.24, 14, Integer.MAX_VALUE, false, 0.08, 12, 1, 0.0),
     DUAL_BLADES("Lâminas duplas", HitboxShape.FRONT, 24, 0.09, 6, 1, true, 0.00, 3, 0, 0.0),

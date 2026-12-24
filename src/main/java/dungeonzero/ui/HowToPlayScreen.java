@@ -60,7 +60,7 @@ public class HowToPlayScreen {
             HUD.shadowText(g, c[0], lx + 16, y, Palette.UI_TEXT);
             g.setFont(BODY);
             HUD.shadowText(g, c[1], lx + 170, y, Palette.UI_TEXT_MUTED);
-            y += 20;
+            y += 18;
         }
         y += 14;
         g.setFont(HEADER);
@@ -72,6 +72,7 @@ public class HowToPlayScreen {
                 "Bloqueio: reduz " + (int) (GameConfig.BLOCK_DAMAGE_REDUCTION * 100) + "% do dano,",
                 "  só protege a frente (" + (int) GameConfig.BLOCK_ARC_DEGREES + "°),",
                 "  anda mais devagar e não ataca.",
+                "Besta: segure ESPAÇO e recue atirando.",
         };
         y += 24;
         g.setFont(BODY);
@@ -84,7 +85,7 @@ public class HowToPlayScreen {
         HUD.shadowText(g, "OBJETIVO", lx + 16, y, Palette.UI_TEXT_GOLD);
         String[] goal = {
                 "Limpe as salas, desça " + GameConfig.FINAL_FLOOR + " andares",
-                "  e derrote Malakar, o chefe final.",
+                "  e derrote Axioma, o chefe final.",
                 "Santuário: lojas seguras (E).",
         };
         y += 22;
@@ -137,7 +138,7 @@ public class HowToPlayScreen {
             y += 42;
         }
         HUD.shadowText(g, "A habilidade dura " + format(cfg.abilityDuration())
-                + " s. Enquanto ela existir, não há novas frequências.", rx + 16, y + 4, Palette.UI_TEXT_MUTED);
+                + " s. Enquanto durar, não surgem frequências novas.", rx + 16, y + 4, Palette.UI_TEXT_MUTED);
 
         g.setFont(HEADER);
         double pulse = 0.6 + 0.4 * Math.sin(System.nanoTime() / 2.5e8);

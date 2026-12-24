@@ -289,28 +289,28 @@ class ArsenalTest {
     void crossbow() {
         equip(ItemCatalog.VOID_CROSSBOW);
         Dummy near = dummy(80);
-        assertEquals(3, player.getBolts());
+        assertEquals(Player.CROSSBOW_MAGAZINE, player.getBolts()); // 1.4: carga 4 (era 3)
         assertTrue(combat.tryPlayerAttack(player), "disparo");
-        assertEquals(2, player.getBolts());
+        assertEquals(Player.CROSSBOW_MAGAZINE - 1, player.getBolts());
         assertEquals(1, combat.getWeaponAbilities().getBolts().size());
         step(0.4);
         assertTrue(near.getHp() < 5000, "o virote acertou");
         int nearDamage = 5000 - near.getHp();
         step(0.3);
         assertTrue(combat.getWeaponAbilities().getBolts().isEmpty(), "o virote some no fim do alcance");
-        recover();
-        combat.tryPlayerAttack(player);
-        recover();
-        combat.tryPlayerAttack(player);
+        while (player.getBolts() > 0) {
+            recover();
+            combat.tryPlayerAttack(player);
+        }
         assertEquals(0, player.getBolts());
         assertTrue(player.isReloading(), "vazia: recarregando");
-        assertFalse(player.canAttack(), "sem virotes: recarregando");
+        // 1.4: vazia, o golpe vira coronhada (Refinement14Test RF14-07); o virote só volta com a recarga
         step(Player.CROSSBOW_RELOAD + 0.05);
-        assertEquals(3, player.getBolts());
+        assertEquals(Player.CROSSBOW_MAGAZINE, player.getBolts());
 
         setUp();
         equip(ItemCatalog.VOID_CROSSBOW);
-        Dummy far = dummy(200);
+        Dummy far = dummy(225); // 1.4: a queda de dano começa a 200 px (era 170)
         combat.tryPlayerAttack(player);
         step(0.6);
         int farDamage = 5000 - far.getHp();

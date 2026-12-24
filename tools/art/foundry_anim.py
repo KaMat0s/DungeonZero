@@ -12,6 +12,7 @@ import os
 
 from PIL import Image
 
+import anim_fx
 import cavern_anim as ca
 from cavern_anim import R
 
@@ -242,7 +243,8 @@ def _build_one(name, spec, extras=()):
             f'source={rig.w}x{rig.h}', f'clips={",".join(c[0] for c in clips)}']
     for row, (state, poses, secs, loop, events) in enumerate(clips):
         for col, pose in enumerate(poses):
-            sheet.alpha_composite(Image.fromarray(rig.frame(pose), 'RGBA'), (col * rig.cell_w, row * rig.cell_h))
+            arr = anim_fx.decorate(name, state, col, len(poses), rig.frame(pose), pose)
+            sheet.alpha_composite(Image.fromarray(arr, 'RGBA'), (col * rig.cell_w, row * rig.cell_h))
         ev = ','.join(f'{k}:{v}' for k, v in sorted(events.items()))
         meta.append(f'clip.{state}={row};{len(poses)};{secs};{"loop" if loop else "once"};{ev}')
     sheet.save(f'{OUT}/fdy_{name}.png')

@@ -92,6 +92,31 @@ public final class AIController {
     private AIDecision lastDecision;
     private CombatRole role = CombatRole.NONE;
     private int flankSide = 1;
+    /** Lados das últimas esquivas vistas (1.4: hábito de esquivar sempre para o mesmo lado). */
+    private final int[] dodgeSides = new int[DODGE_MEMORY];
+    private int dodgeSideIndex;
+    private int dodgeSamples;
+    public static final int DODGE_MEMORY = 6;
+    /** Esquivas do mesmo lado (das últimas {@link #DODGE_MEMORY}) para o hábito contar. */
+    public static final int DODGE_HABIT = 4;
+
+    /**
+     * Lado para o qual o herói costuma esquivar (+1/-1), ou 0 sem hábito: pelo menos {@link #DODGE_HABIT} das
+     * últimas {@link #DODGE_MEMORY} esquivas vistas para o mesmo lado. Só usa esquivas já presenciadas (entregues
+     * depois do tempo de reação); a resposta é de posição (o flanco fecha aquele lado), nunca um golpe instantâneo.
+     */
+    public int dodgeLean() {
+        if (dodgeSamples < DODGE_HABIT) {
+            return 0;
+        }
+        int sum = 0;
+        int n = Math.min(dodgeSamples, DODGE_MEMORY);
+        for (int i = 0; i < n; i++) {
+            sum += dodgeSides[i];
+        }
+        int same = (n + Math.abs(sum)) / 2;
+        return same >= DODGE_HABIT ? Integer.signum(sum) : 0;
+    }
     /** Aliado frágil protegido (papel PROTECTOR), ou null. */
     private Enemy ward;
     private double feintStart = -1;
@@ -402,6 +427,8 @@ public final class AIController {
         ward = assignment.ward();
         if (assignment.flankSide() != 0) {
             flankSide = assignment.flankSide();
+        } else if (dodgeLean() != 0 && w.adaptationCap() > 0.2) {
+            flankSide = dodgeLean(); // 1.4: o herói sempre esquiva para o mesmo lado — o flanco fecha esse lado
         }
         boolean permission = enemy.isRanged() || w.reservations().canReserve(enemy);
         boolean canGuard = enemy.canGuardAbility() && enemy.getGuardCooldown() <= 0 && !enemy.isGuarding();
@@ -996,6 +1023,10 @@ public final class AIController {
             }
         } else if (event.type() == BehaviorEvent.Type.DODGE) {
             lastWitnessDodge = event.time();
+            if (event.value() != 0) {
+                dodgeSides[dodgeSideIndex++ % dodgeSides.length] = (int) event.value();
+                dodgeSamples++;
+            }
             if (feintStart >= 0 && event.time() - feintStart <= 0.6) {
                 feintProvokedDodge = true;
             }

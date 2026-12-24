@@ -31,7 +31,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** WA01–WA07: inimigos reconhecem a arma do jogador (1.3) sem ler comandos e sem reagir no mesmo instante. */
+/**
+ * WA01–WA07: inimigos reconhecem a arma do jogador (1.3) sem ler comandos e sem reagir no mesmo instante.
+ * WA10–WA11 (1.4): hábito de esquivar sempre para o mesmo lado.
+ */
 class WeaponAdaptationTest {
 
     private static final PlayerBehaviorProfile NEUTRAL = new PlayerBehaviorProfile(0.3, 0.3, 0.3, 0.3, 0, 1);
@@ -261,5 +264,50 @@ class WeaponAdaptationTest {
             assertTrue(overlapFrames <= frames * 0.05, "amontoados em " + overlapFrames + "/" + frames);
             assertTrue(maxOctants >= 3, "espalhados em volta (seed " + seed + "): " + maxOctants);
         }
+    }
+
+    @Test
+    @DisplayName("WA10 — Hábito de esquiva: 4 das últimas 6 esquivas vistas para o mesmo lado; antes disso, nada")
+    void dodgeHabit() {
+        Player player = new Player(px(10), py(5));
+        Arena arena = new Arena(3, AITestSupport.OPEN, player).floor(8);
+        Skeleton s = arena.add(new Skeleton(px(14), py(5), Difficulty.NORMAL));
+        arena.alert(s);
+        AIController ctl = arena.ctl(s);
+        for (int i = 0; i < 3; i++) {
+            ctl.witness(BehaviorEvent.directional(BehaviorEvent.Type.DODGE, 10 + i, 1 + i, 0, -1, -1));
+        }
+        assertEquals(0, ctl.dodgeLean(), "três esquivas ainda não fazem hábito");
+        ctl.witness(BehaviorEvent.directional(BehaviorEvent.Type.DODGE, 20, 5, 0, -1, -1));
+        assertEquals(-1, ctl.dodgeLean());
+        for (int i = 0; i < 3; i++) {
+            ctl.witness(BehaviorEvent.directional(BehaviorEvent.Type.DODGE, 30 + i, 6 + i, 0, 1, 1));
+        }
+        assertEquals(0, ctl.dodgeLean(), "o jogador variou: o hábito some (3 x 3 nas últimas 6)");
+        ctl.witness(BehaviorEvent.directional(BehaviorEvent.Type.DODGE, 40, 9, 0, 1, 0));
+        assertEquals(0, ctl.dodgeLean(), "esquiva para frente/trás não conta lado");
+    }
+
+    @Test
+    @DisplayName("WA11 — No jogo: a esquiva chega com o lado em relação à frente do herói (+1/-1)")
+    void dodgeSideEvent() {
+        Player player = new Player(px(10), py(5));
+        Arena arena = new Arena(4, AITestSupport.OPEN, player).floor(8);
+        Skeleton s = arena.add(new Skeleton(px(14), py(5), Difficulty.NORMAL));
+        arena.alert(s);
+        AIController ctl = arena.ctl(s);
+        arena.run(0.3);
+        int dodges = 0;
+        for (int k = 0; k < 4; k++) {
+            player.setMoveInput(1, 0); // olhando para a direita
+            player.setMoveInput(0, 0);
+            if (new dungeonzero.combat.DodgeSystem(new dungeonzero.systems.CollisionSystem())
+                    .tryStart(player, 0, -1, false)) {
+                dodges++;
+            }
+            arena.run(1.4);
+        }
+        assertEquals(4, dodges);
+        assertEquals(-1, ctl.dodgeLean(), "quatro esquivas para cima com o herói olhando para a direita");
     }
 }

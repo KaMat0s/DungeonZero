@@ -18,6 +18,10 @@ import sanctuary_ref  # noqa: E402
 import merchants_ref  # noqa: E402
 import icons  # noqa: E402
 import arsenal_items  # noqa: E402
+import arsenal_14  # noqa: E402
+import hero_modelo_d  # noqa: E402  (herói Modelo D: quadros da referência + armas na mão)
+import decor_14  # noqa: E402
+import crypt_anim  # noqa: E402
 import title_ref  # noqa: E402
 import cavern_items  # noqa: E402
 import cavern_enemies  # noqa: E402
@@ -28,7 +32,7 @@ import foundry_ref  # noqa: E402
 import foundry_anim  # noqa: E402  (depois de foundry_ref: anima os recortes gerados por ele)
 
 # sanctuary_ref precisa vir antes de merchants_ref (calcula as máscaras da imagem oficial usadas pelos dois).
-MODULES = [items, sanctuary_ref, merchants_ref, icons, title_ref, cavern_items, cavern_enemies, cavern_decor, cavern_bosses, foundry_items, foundry_ref, foundry_anim, arsenal_items]
+MODULES = [items, sanctuary_ref, merchants_ref, icons, title_ref, cavern_items, cavern_enemies, cavern_decor, cavern_bosses, foundry_items, foundry_ref, foundry_anim, arsenal_items, arsenal_14, hero_modelo_d, decor_14, crypt_anim]
 
 
 def main():

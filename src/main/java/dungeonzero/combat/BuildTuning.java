@@ -38,6 +38,8 @@ public record BuildTuning(double strikeDamage, double strikePosture, double bloc
 
     /** Arma rápida para a sinergia com armadura leve (intervalo de golpe até este valor). */
     public static final double FAST_WEAPON = 0.35;
+    /** Recarga da esquiva com adaga (1.4). */
+    public static final double DAGGER_DODGE = 0.85;
 
     /** Monta os ajustes do encantamento e das sinergias do equipamento atual. */
     public static BuildTuning from(ResonanceEnchantment enchantment, Player player) {
@@ -103,6 +105,9 @@ public record BuildTuning(double strikeDamage, double strikePosture, double bloc
             }
             if (w != null) {
                 abilityCd = w.getUpgradeLevel() >= 5 ? 0.75 : w.getUpgradeLevel() >= 3 ? 0.85 : 1;
+                if (w.getWeaponCategory() == dungeonzero.items.WeaponCategory.DAGGER) {
+                    dodgeRecovery *= DAGGER_DODGE; // 1.4: a adaga chega ao flanco mais vezes
+                }
             }
         }
         return new BuildTuning(strikeDamage, strikePosture, blockLeak, dodgeBonus, dodgeRecovery, blockBonus,

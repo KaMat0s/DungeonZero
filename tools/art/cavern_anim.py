@@ -16,6 +16,8 @@ import os
 import numpy as np
 from PIL import Image
 
+import anim_fx
+
 SRC = '../../src/main/resources/assets/enemies/caverns'
 OUT = '../../src/main/resources/assets/enemies/caverns/anim'
 PAD = 10          # margem em volta do sprite para os movimentos
@@ -370,6 +372,27 @@ def clips_for(name, rig, directions=None):
         stag.append(p)
     C.append(('stagger', stag, 0.1, True, {}))
 
+    # ---- quebra de postura (1.4.1): o tranco do golpe que quebrou a guarda, antes do atordoamento
+    post = []
+    for k, (dx, ang, dy, sy, wang, wdy, fl) in enumerate([(-3.5, -10, 0, 1.0, -70, -3, 0.35),
+                                                          (-2.5, -7, 0.5, 0.98, -35, 0, 0.15),
+                                                          (-1, 2, 2, 0.94, 30, 3, 0), (-0.5, 5, 2.5, 0.92, 45, 4, 0),
+                                                          (0, 4, 2, 0.94, 35, 3, 0)]):
+        p = {'g': {'dx': dx, 'ang': ang, 'dy': dy, 'sy': sy, 'flash': fl}}
+        if name == 'slime':
+            p = {'g': {'sx': 1 + 0.25 * (1 - k / 4), 'sy': 0.75 + 0.05 * k, 'flash': fl}}
+        if weapon:
+            p[weapon] = {'ang': wang, 'dy': wdy}
+        if 'shield' in rig.parts:
+            p['shield'] = {'dx': -2, 'ang': -12 if k < 2 else 8, 'dy': 2 if k > 1 else 0}
+        if 'head' in rig.parts:
+            p['head'] = {'dy': 1 if k > 1 else -1, 'ang': -10 if k < 2 else 6}
+        for n2, part in rig.parts.items():
+            if part.get('glow'):
+                p[n2] = {'glow': 0.4 if k == 0 else 0.0}
+        post.append(p)
+    C.append(('posture', post, 0.07, False, {4: 'END'}))
+
     # ---- morte: cada espécie se desfaz do seu jeito
     death = []
     for i in range(10):
@@ -456,7 +479,8 @@ def build(writer=None):
                 f'source={rig.w}x{rig.h}', f'clips={",".join(c[0] for c in clips)}']
         for row, (state, poses, secs, loop, events) in enumerate(clips):
             for col, pose in enumerate(poses):
-                fr = Image.fromarray(rig.frame(pose), 'RGBA')
+                arr = anim_fx.decorate(name, state, col, len(poses), rig.frame(pose), pose)
+                fr = Image.fromarray(arr, 'RGBA')
                 sheet.alpha_composite(fr, (col * rig.cell_w, row * rig.cell_h))
             ev = ','.join(f'{k}:{v}' for k, v in sorted(events.items()))
             meta.append(f'clip.{state}={row};{len(poses)};{secs};{"loop" if loop else "once"};{ev}')

@@ -13,10 +13,12 @@ import java.util.Random;
  *       livre), mais calor na arena e falhas temporárias na armadura. O relé defensivo da arena desliga as prensas.</li>
  * </ul>
  * A armadura frontal absorve parte do dano fora das janelas (recuperação, falha na armadura, quebra de postura).
+ * <p>1.4.1 — pressão industrial: um manômetro ({@link #getPressure()}) sobe com o tempo e com cada onda e padrão de
+ * prensas. Cheio, Varkos faz a descarga de vapor (ver {@code VarkosAI}) e depois fica com a armadura aberta.</p>
  */
 public class Varkos extends CavernBoss {
 
-    public static final int BASE_HP = 2300;
+    public static final int BASE_HP = 3300; // 1.4: era 2300 (arena: luta mediana de 23 s)
     public static final int BASE_ATTACK = 38;
     public static final int DEFENSE = 9;
     public static final double ARMOR_DAMAGE = 0.7;
@@ -25,6 +27,7 @@ public class Varkos extends CavernBoss {
 
     private double armorGap;
     private int gaps;
+    private double pressure;
 
     public Varkos(double x, double y) {
         super(x, y, 36, 24, BASE_HP, BASE_ATTACK, 70, 1.3, 0.6, 32, 0.50);
@@ -44,6 +47,19 @@ public class Varkos extends CavernBoss {
             playClipAnimation("exposed");
         }
         armorGap = Math.max(armorGap, seconds);
+    }
+
+    /** Pressão do manômetro, de 0 a 1 (1.4.1). */
+    public double getPressure() {
+        return pressure;
+    }
+
+    public void addPressure(double amount) {
+        pressure = Math.max(0, Math.min(1, pressure + amount));
+    }
+
+    public void releasePressure() {
+        pressure = 0;
     }
 
     public boolean isArmorOpen() {
@@ -80,7 +96,10 @@ public class Varkos extends CavernBoss {
 
     @Override
     public String getStatusLabel() {
-        return armorGap > 0 ? "ARMADURA ABERTA" : null;
+        if (armorGap > 0) {
+            return "ARMADURA ABERTA";
+        }
+        return "pressão " + (int) Math.round(pressure * 100) + "%";
     }
 
     @Override

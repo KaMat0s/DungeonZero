@@ -36,6 +36,9 @@ public class Malakar extends CavernBoss {
     public void update(double deltaSeconds) {
         super.update(deltaSeconds);
         coreExposed = Math.max(0, coreExposed - deltaSeconds);
+        if (coreExposed <= 0) {
+            disruptedThisExposure = false; // nova exposição, nova chance de desestabilizar
+        }
     }
 
     public void setEmpoweringCrystals(int count) {
@@ -67,8 +70,29 @@ public class Malakar extends CavernBoss {
         return f;
     }
 
+    /** Exposição extra quando uma Ressonância atinge o núcleo instável no Colapso (1.4.1). */
+    public static final double RESONANCE_EXTENSION = 1.5;
+    private boolean disruptedThisExposure;
+    private boolean disruptionPending;
+
+    /** Consome o aviso de desestabilização (a IA mostra a mensagem). */
+    public boolean consumeResonanceDisruption() {
+        boolean d = disruptionPending;
+        disruptionPending = false;
+        return d;
+    }
+
+    /**
+     * Fator de dano das habilidades de Ressonância. Chamado só quando uma habilidade vai ferir Malakar; no Colapso,
+     * com o núcleo exposto, a primeira habilidade de cada exposição a prolonga.
+     */
     @Override
     public double abilityDamageFactor() {
+        if (coreExposed > 0 && getPhase() >= 3 && !disruptedThisExposure) {
+            disruptedThisExposure = true;
+            disruptionPending = true;
+            coreExposed += RESONANCE_EXTENSION;
+        }
         double f = super.abilityDamageFactor();
         if (coreExposed > 0) {
             f *= EXPOSED_CORE_DAMAGE * EXPOSED_CORE_RESONANCE; // o núcleo instável ressoa com as frequências

@@ -1,3 +1,326 @@
+# Balanceamento
+
+## 1.4.1 — Identidade e Acabamento (controlado: nenhum valor de arma ou armadura mudou; chefes com padrões novos e a mesma vida)
+
+**Simulação, não partidas humanas.** Mesmo bot e mesmo método da 1.4 (`BalanceBot`, Expedição Clássica, andares 1–30),
+**20 seeds (1001–1020)** por categoria e por perfil. A 1.4 usou 60 seeds nos perfis; para comparar de igual para
+igual, as colunas "1.4.0 (seeds 1001–1020)" usam só as mesmas 20 seeds dos dados da 1.4. Com 20 partidas, **uma
+diferença de até ~15 pontos é ruído** (uma partida = 5 pontos; mudar só a estratégia do bot, com as mesmas seeds, já
+mexeu ±15 pontos em categorias que nada tinham a ver com a mudança — Lâminas duplas 90 → 75%).
+
+Dados: `docs/balanceamento-1.4.1-categorias.csv` e `docs/balanceamento-1.4.1-classica.csv` (uma linha por andar e
+partida, com a sala e o layout onde cada derrota aconteceu).
+
+### O que mudou no jogo e no bot (nenhum número de arma, armadura ou vida)
+
+1. **Defeito do jogo corrigido — esquiva contra golpes do chão.** Investigando a besta (pedido do item 9), o dano no
+   Malakar foi separado por mecanismo (diagnóstico fora do repositório, 6 seeds): a besta levava **2 948 de dano da
+   onda de choque (79 acertos) contra 760 (20) da espada**. Causa: os perigos de golpe único do chão (onda de choque,
+   cristais, explosões, prensas, ecos) só olhavam a proteção depois de apanhar; **a invulnerabilidade da esquiva não
+   valia contra eles**, embora o jogo prometa que "esquivar no momento certo atravessa a onda". Corrigido
+   (`CorruptionSystem`; teste HD01–HD03). Isso vale para todas as armas e para o jogador humano.
+2. **Estratégia do bot revista (ferramenta, não jogo).** Depois da correção a besta ainda levava ~4× mais ondas: com
+   a mira travada o bot atirava sem parar e estava **no meio de um disparo em 55% dos quadros em que precisava
+   esquivar** (golpe em andamento impede a esquiva — regra de todas as armas), e esquivava para fora, acompanhando
+   o anel. Agora o bot não começa golpe novo com um anel a menos de 110 px e esquiva para dentro do anel — o que um
+   jogador faz ao ver a onda chegando. Diagnóstico (20 seeds até o andar 20): mortes da besta no Malakar 6 → 3.
+3. Salas: 8 layouts novos (as derrotas por layout estão nos CSVs; nenhum layout concentrou derrotas — ver lança).
+
+### Experimento por categoria (bot equilibrado com a categoria travada desde o andar 1; 20 seeds)
+
+| Categoria | 1.4.0 | 1.4.1 antes das correções | **1.4.1 final** | Andar médio | Mortes no Malakar (1.4.0 → antes → final) |
+|---|---|---|---|---|---|
+| Espadão | 95% | 90% | **95%** | 29,4 | 0 → 0 → 0 |
+| Espada | 85% | 90% | **95%** | 29,1 | 0 → 1 → 0 |
+| Martelo | 100% | 95% | **90%** | 28,8 | 0 → 0 → 0 |
+| Foice | 100% | 90% | **90%** | 28,6 | 0 → 0 → 0 |
+| Machado | 70% | 70% | **80%** | 28,1 | 0 → 0 → 0 |
+| Alabarda | 70% | 75% | **80%** | 27,2 | 0 → 0 → 0 |
+| Adaga | 75% | 75% | **80%** | 28,7 | 0 → 1 → 0 |
+| Besta | 60% | 50% | **75%** | 27,6 | **7 → 9 → 3** |
+| Lâminas duplas | 95% | 90% | **75%** | 28,5 | 0 → 0 → 0 |
+| Sabre | 60% | 65% | **75%** | 29,3 | 0 → 0 → 0 |
+| Lança | 85% | 60% | **70%** | 25,9 | 0 → 0 → 0 |
+| Mangual | 70% | 70% | **65%** | 26,4 | 2 → 2 → 1 |
+| Manoplas | 75% | 55% | **65%** | 26,1 | 0 → 0 → 0 |
+| Rapier | 65% | 50% | **60%** | 25,6 | 2 → 1 → 1 |
+
+("Antes das correções" = código da 1.4.1 com os chefes e as salas novos, antes da correção da esquiva e do bot.
+Só a correção da esquiva, com o bot antigo, deu besta 65% e 6 mortes no Malakar.)
+
+### Perfis (Expedição Clássica, 20 seeds)
+
+| Perfil | 1.4.0 (60 seeds) | 1.4.0 (seeds 1001–1020) | 1.4.1 antes das correções | **1.4.1 final** | Andar médio |
+|---|---|---|---|---|---|
+| Evolução equilibrada | 78% | 85% | 90% | **95%** | 28,9 |
+| Build ofensiva | 48% | 55% | 70% | **75%** | 26,4 |
+| Build defensiva | 75% | 85% | 70% | **70%** | 27,4 |
+| Build de mobilidade | 62% | 70% | 55% | **60%** | 23,9 |
+| Ressonâncias intencionais | 57% | 60% | 60% | **55%** | 25,1 |
+| Recompensas desfavoráveis | 0% | 0% | 0% | **0%** | 19,8 |
+| Raridade elevada | 98% | 100% | 100% | **95%** | 29,6 |
+| Espada inicial com forja | 2% | 0% | 0% | **5%** | 20,6 |
+| Espada inicial sem forja | 0% | 0% | 0% | **0%** | 12,2 |
+
+Duração dos chefes (mediana, evolução equilibrada): Guardião 26 s, Cavaleiro 40 s, Mantenedor 46 s, Malakar 55 s,
+Varkos 37 s, Axioma 69 s — mais longos que na 1.4 nos que ganharam fases novas (Cavaleiro, Mantenedor, Axioma),
+**sem nenhum aumento de vida** (vidas iguais às da 1.4, conferidas no teste BD10).
+
+### Os pontos que o pedido mandou acompanhar
+
+- **Martelo e foice (100% na 1.4):** 90% e 90%; as derrotas (2 cada) ficaram espalhadas (Cavernas e Fundição). Sem
+  mudança: continuam entre as mais fortes, sem domínio isolado (espadão e espada também em 95%).
+- **Manoplas (índice alto na arena da 1.4):** 75% → 55% → 65% no experimento por categoria; 5 das 7 derrotas nas
+  Cavernas. A arena de armas não foi rodada de novo nesta versão (nenhum valor de arma mudou); pelo experimento, as
+  manoplas não estão acima da faixa. Sem mudança.
+- **Besta (maior taxa de mortes):** a concentração no Malakar (7 de 8 derrotas na 1.4, 9 de 10 antes das correções)
+  tinha **causa no jogo** (esquiva sem efeito contra a onda) e na estratégia do bot. Depois: 75%, 3 mortes no
+  Malakar. Ainda é a categoria que mais apanha da onda (o disparo trava a esquiva por cerca de 0,37 s); **não mexemos em
+  valores**: o próximo passo honesto é ver pessoas jogando o Malakar com a besta.
+- **Rapier e sabre:** rapier 60% (5 de 8 derrotas nas Cavernas), sabre 75% (todas as 5 derrotas na Fundição, nenhuma
+  em chefe). Dentro do ruído das últimas versões (rapier 50–65%, sabre 60–75%); sem mudança.
+- **Lança:** 85% (1.4) → 60–70%. Só com os layouts da 1.4 a lança fez 75% (diagnóstico antes da correção); as
+  derrotas caíram em salas antigas e novas na proporção em que aparecem. Mudança dentro do ruído; acompanhar.
+- **Raridade elevada (98%):** é o cenário artificial de receber sempre o melhor raro/épico/lendário — mas a diferença
+  para quem joga com o que acha é pequena: no andar 29, ATK 75 / DEF 33 / vida 214 (raridade) contra 77 / 27 / 203
+  (evolução equilibrada, que forja o que encontra), e a evolução equilibrada também vence 85–95%. **O número alto
+  vem do bot em geral, não da raridade** — por isso nenhum item raro foi enfraquecido (o pedido proíbe enfraquecer
+  "indiscriminadamente", e os dados não apontam um alvo).
+- **Recompensas desfavoráveis:** 0% (andar médio 19,8; derrotas nos andares 18–22 e no Malakar), com DEF 6 contra 19
+  da evolução equilibrada no andar 20. A campanha continua **exigindo evolução**: só comuns, sem trocar de
+  equipamento, não basta — como pedido.
+
+### Limites
+
+- Bot: reação de 70% aos ataques anunciados, compras diretas no fim do andar, colocado na entrada de cada sala; não
+  substitui pessoas. **Nenhum teste com pessoas** nesta versão.
+- 20 seeds por linha: diferenças pequenas não são conclusivas; as tabelas servem para achar concentrações (como a
+  besta no Malakar), não para afinar porcentagens.
+
+---
+
+# Balanceamento 1.4.0 — arena de armas, laboratório e bot (30 andares)
+
+**Simulação, não partidas humanas.** Nenhum teste humano foi feito neste ambiente. Os números comparam armas, perfis
+e versões entre si; a estratégia do bot pesa nos resultados — por isso a 1.4 mediu cada arma também numa **arena**
+(mesmo ponto de partida, só a arma muda) e num **laboratório** estático (sem bot), e investigou o bot antes de mudar
+o jogo.
+
+Dados: `docs/balanceamento-1.4.0-arena-antes.csv`, `docs/balanceamento-1.4.0-arena-depois.csv`,
+`docs/balanceamento-1.4.0-laboratorio.csv`, `docs/balanceamento-1.4.0-classica.csv`,
+`docs/balanceamento-1.4.0-checkpoints.csv` e `docs/balanceamento-1.4.0-categorias.csv`.
+
+## Método
+
+- **Arena de armas** (`src/test/java/dungeonzero/core/WeaponArena.java`): para cada seed (16) e andar (4, 5, 9, 10,
+  14, 15, 19, 20, 24, 25, 28, 30), o bot equilibrado joga desde o andar 1 até o começo do andar (nível, armadura,
+  acessórios, poções e ouro de uma partida real), grava o ponto e, para **cada arma liberada no andar** (até duas
+  raridades abaixo do teto), recarrega o mesmo ponto, troca só a arma (mesmo nível de forja que o bot tinha) e joga o
+  andar inteiro, incluindo o chefe. A arma fica travada (o bot não troca pelo que achar). Medidas por andar e arma:
+  mortes, dano recebido (fração da vida), tempo de combate, tempo e dano do chefe, virotes disparados/acertados,
+  golpes pelo flanco. **Índice da categoria:** 100 = mediana do andar; 60% dano recebido + 40% tempo de combate,
+  zerado nas mortes; média dos andares em que a categoria aparece.
+- **Laboratório** (`WeaponLab`): sem bot e sem IA, tempo para derrubar um alvo resistente, um grupo de 4, um alvo
+  blindado e a primeira quebra de postura, com o herói andando até o alvo na velocidade dele.
+- **BalanceBot**: os mesmos 9 perfis e as **mesmas seeds da 1.3** (1001–1060), Clássica e com checkpoints; e o
+  experimento por categoria (perfil equilibrado forçado a uma categoria, 20 seeds).
+- **Investigação do bot antes de mudar o jogo:** a besta foi depurada virote a virote (`-Dbot.debug`), e o que era
+  defeito do jogo (direção do golpe, mira) foi corrigido no jogo; o que era do bot (usar a coronhada quando colado)
+  foi ensinado ao bot. Os "tempos esgotados" da 1.3 foram rastreados até a causa (nenhuma sala travada).
+
+## Arena de armas — antes e depois (índice por categoria)
+
+| Categoria | Índice antes | Índice depois | Mortes antes | Mortes depois | Dano recebido (× mediana) antes → depois |
+|---|---:|---:|---:|---:|---|
+| Manoplas | 182 | 127 | 0,4% | 1,8% | 0,55 → 0,83 |
+| Lâminas duplas | 116 | 115 | 1,7% | 0,3% | 0,95 → 1,00 |
+| Sabre | 160 | 115 | 0,0% | 1,0% | 0,64 → 0,84 |
+| Rapier | 116 | 114 | 2,6% | 1,0% | 0,89 → 0,90 |
+| Adaga | 123 | 114 | 0,5% | 1,7% | 0,87 → 0,96 |
+| Alabarda | 113 | 105 | 1,3% | 1,3% | 0,93 → 0,98 |
+| Besta | 32 | 104 | 31,5% | 6,8% | 2,61 → 1,07 |
+| Espadão | 108 | 101 | 0,5% | 1,0% | 0,94 → 0,99 |
+| Foice | 96 | 96 | 0,7% | 1,0% | 1,06 → 1,05 |
+| Martelo | 103 | 95 | 1,8% | 1,6% | 0,97 → 1,06 |
+| Espada | 99 | 95 | 1,3% | 1,1% | 1,02 → 1,13 |
+| Machado | 80 | 91 | 3,4% | 2,2% | 1,29 → 1,13 |
+| Lança | 87 | 91 | 3,4% | 2,1% | 1,26 → 1,26 |
+| Mangual | 85 | 86 | 0,9% | 2,2% | 1,22 → 1,19 |
+
+Antes = código da 1.4 antes do ajuste numérico (já com as armas novas e o flanco das adagas); depois = **versão
+final** (todos os ajustes, inclusive chefes e a mira travada da besta). A dispersão caiu de **32–182** para
+**86–127**. Fora da faixa 85–115 fica só **manoplas (127)**, fortes contra os chefes dos andares 10 e 20 — mas no
+experimento por categoria (abaixo) elas ficam no meio (75%); as duas medidas discordam e a decisão fica para o
+playtest humano. A **besta** chega a 104 na arena (acerto dos virotes 51–61% → 69–71% com a mira travada), mas tem
+a maior taxa de mortes (6,8%): é a arma mais exigente.
+
+Entre a penúltima rodada e a final, os índices das outras categorias mudaram 3–7 pontos sem nenhuma mudança nelas:
+o índice é relativo à mediana do andar, e a besta subir e os chefes ficarem mais longos mexem nessa mediana.
+
+## Chefes na arena (todas as armas liberadas no andar)
+
+| Andar | Chefe | Luta (mediana) antes | depois | Faixa depois | Dano do chefe (× vida) antes → depois | Mortes no andar antes → depois |
+|---:|---|---:|---:|---|---|---|
+| 5 | Dungeon Keeper | 11,3 s | 23,2 s | 12–77 s | 0,55 → 1,00 | 0,0% → 0,0% |
+| 10 | Cavaleiro Profanado | 36,4 s | 35,7 s | 17–82 s | 0,93 → 0,71 | 4,2% → 0,5% |
+| 15 | Mantenedor Fúngico | 33,8 s | 47,3 s | 11–132 s | 0,32 → 0,35 | 0,7% → 0,0% |
+| 20 | Malakar | 47,8 s | 47,8 s | 23–124 s | 0,97 → 0,98 | 8,3% → 4,9% |
+| 25 | Varkos | 22,8 s | 32,9 s | 15–69 s | 0,82 → 1,07 | 2,7% → 1,1% |
+| 30 | Axioma | 52,6 s | 61,8 s | 27–125 s | 0,93 → 1,02 | 7,5% → 3,2% |
+
+"Depois" já inclui os ajustes do Mantenedor (1000 → 1500), de Varkos (2300 → 3300) e de Axioma (4600 → 5400).
+Axioma é a luta mais longa (62 s de mediana, até 125 s); o Keeper dobrou (11 → 23 s).
+
+## O que mudou e por quê (cada número veio da arena)
+
+| Categoria | Mudança | Motivo medido |
+|---|---|---|
+| Besta | golpe na direção segurada; mira no ponto de encontro; coronhada; mira travada (segurar o golpe: anda sem virar e dispara sozinho); carga 4; recarga 1,1 s; virote ×1,7; queda a 200 px; virote 640 px/s; Besta de Caça (incomum, 3+) | 70% dos virotes do bot saíam sem alvo e o acerto era ~30%; sem defesa de perto; nenhuma besta antes do andar 9; sem como recuar atirando (experimento por categoria: 1/20) |
+| Adaga | flanco +25%; esquiva −15%; golpe final 1,35 → 1,25; Adaga de Cristal Partido (rara, 6+) e Estilete de Cobre (épico, 21+) | sem nenhuma adaga acima de incomum (o experimento da 1.3 ficava com a incomum até o fim) |
+| Manoplas | 17/0,22 → 11/0,31 (rara), 32/0,22 → 23/0,31 (épica); golpes do meio sem desconto de recuperação; golpe final 1,5 → 1,35 e postura 2,0 → 1,7 | índice 182, dano recebido 0,55× da mediana |
+| Sabre | 10/0,35 → 9/0,42 e 19/0,34 → 16/0,41; golpe final 1,35 → 1,25; habilidade 1,4 → 1,2 | índice 160 |
+| Machado | intervalos 0,85/0,86/0,82 → 0,74/0,75/0,72, +1/+2 de ataque; recuperação do golpe final 1,5 → 1,35 | índice 80, mortes 3,4% |
+| Mangual | 1,05 → 0,86 | índice 85 |
+| Lança | intervalos −0,05; golpe 14 → 18 px de largura | índice 87 |
+| Foice | 0,80 → 0,74 | índice 96 (abaixo da média em alvo único) |
+| Rapier, alabarda | intervalos +0,03/+0,04; ataque −1/−2 | índices 116–119 |
+| Espadas lendárias | Lâmina do Abismo 24/0,60 → 28/0,52; Espada da Ressonância 16/0,50 → 22/0,48 | abaixo das raras no laboratório e na arena |
+| Forja | passo por raridade: comum ≥ 5, incomum ≥ 4, rara 14%, épica 12%, lendária 10% | Recompensas desfavoráveis sem caminho (andar médio 17,7) |
+
+## BalanceBot — Expedição Clássica (60 seeds por perfil, 1001–1060, as mesmas da 1.3)
+
+As rodadas Clássica e com checkpoints foram feitas antes da **mira travada da besta** (última mudança da 1.4). Ela só
+muda partidas em que o bot está com uma besta, o que aconteceu em 10 de 12.772 salas (Clássica) e 10 de 14.906
+(checkpoints); as outras categorias dão resultados idênticos byte a byte (verificado com a espada, 20 seeds).
+
+| Perfil | Vitórias 1.3.0 | Vitórias 1.4.0 | Andar médio 1.3 → 1.4 |
+|---|---|---|---|
+| Espada inicial sem forja | 0% | 0% | 13,1 → 12,6 |
+| Espada inicial com forja | 2% | 2% | 18,0 → 21,8 |
+| Evolução equilibrada | 72% | 78% | 27,3 → 28,0 |
+| Build ofensiva | 52% | 48% | 23,5 → 22,3 |
+| Build defensiva | 75% | 75% | 27,8 → 28,2 |
+| Build de mobilidade | 53% | 62% | 23,7 → 25,5 |
+| Ressonâncias intencionais | 53% | 57% | 25,4 → 24,3 |
+| Recompensas desfavoráveis | 0% | 0% | 18,8 → 20,4 |
+| Raridade elevada | 98% | 98% | 30,0 → 29,9 |
+
+## Resultados por perfil
+
+| Perfil | Vitórias | Andar médio | Keeper (5) vencido | Cavaleiro (10) vencido | Malakar (20) vencido | Varkos (25) vencido | s/inimigo comum | Dano/andar | Poções/partida | Quebras de postura/partida | Habilidades/partida |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Espada inicial sem forja | 0/60 (0%) | 12.6 | 97% | 68% | 2% | 0% | 5.5 | 174 | 31.2 | 57.0 | 29.2 |
+| Espada inicial com forja | 1/60 (2%) | 21.8 | 97% | 95% | 60% | 30% | 4.1 | 185 | 54.8 | 30.6 | 41.2 |
+| Evolução equilibrada | 47/60 (78%) | 28.0 | 98% | 97% | 88% | 85% | 3.8 | 146 | 49.7 | 71.8 | 41.1 |
+| Build ofensiva | 29/60 (48%) | 22.3 | 92% | 85% | 58% | 48% | 3.4 | 120 | 33.9 | 42.7 | 27.9 |
+| Build defensiva | 45/60 (75%) | 28.2 | 98% | 97% | 92% | 83% | 4.1 | 152 | 52.5 | 78.7 | 51.6 |
+| Build de mobilidade | 37/60 (62%) | 25.5 | 100% | 98% | 73% | 70% | 3.5 | 132 | 42.7 | 73.6 | 34.8 |
+| Ressonâncias intencionais | 34/60 (57%) | 24.3 | 93% | 87% | 70% | 67% | 3.8 | 153 | 49.3 | 65.2 | 43.4 |
+| Recompensas desfavoráveis | 0/60 (0%) | 20.4 | 100% | 97% | 50% | 15% | 4.0 | 178 | 49.0 | 29.8 | 38.3 |
+| Raridade elevada | 59/60 (98%) | 29.9 | 100% | 100% | 100% | 98% | 4.3 | 121 | 38.2 | 182.6 | 30.8 |
+
+## Chefes: duração e dano recebido (mediana das lutas vencidas e perdidas)
+
+| Perfil | Keeper (5) s | Keeper dano | Cavaleiro (10) s | Cavaleiro dano | Mantenedor (15) s | Mantenedor dano | Malakar (20) s | Malakar dano | Varkos (25) s | Varkos dano | Axioma (30) s | Axioma dano |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Espada inicial sem forja | 45 | 235 | 78 | 149 | 154 | 140 | 96 | 266 | - | - | - | - |
+| Espada inicial com forja | 27 | 142 | 40 | 100 | 70 | 66 | 55 | 167 | 43 | 247 | 75 | 158 |
+| Evolução equilibrada | 27 | 142 | 37 | 97 | 41 | 39 | 45 | 122 | 36 | 222 | 68 | 192 |
+| Build ofensiva | 24 | 138 | 34 | 100 | 30 | 45 | 42 | 114 | 31 | 194 | 56 | 183 |
+| Build defensiva | 31 | 128 | 39 | 90 | 45 | 37 | 52 | 132 | 42 | 264 | 82 | 243 |
+| Build de mobilidade | 28 | 144 | 39 | 122 | 36 | 36 | 46 | 113 | 36 | 253 | 69 | 128 |
+| Ressonâncias intencionais | 26 | 144 | 35 | 147 | 37 | 51 | 48 | 145 | 41 | 278 | 71 | 251 |
+| Recompensas desfavoráveis | 28 | 138 | 40 | 100 | 60 | 68 | 55 | 162 | 43 | 280 | - | - |
+| Raridade elevada | 14 | 60 | 30 | 57 | 65 | 60 | 63 | 173 | 51 | 335 | 93 | 321 |
+
+**Keeper:** na 1.3 o bot vencia o Keeper em 100% das partidas de todos os perfis; agora ele é vencido em 92–100%
+(o bot perde para ele em até 8% das partidas, conforme o perfil) e a luta dura 24–31 s nos perfis com equipamento
+normal (mediana; na 1.3, cerca de 15 s).
+
+## Causa das derrotas
+
+| Perfil | Causas (partidas) |
+|---|---|
+| Espada inicial sem forja | sala comum (11–15) (28); sala comum (6–10) (9); Cavaleiro Profanado (8); tempo esgotado (6); sala comum (16–20) (4); Dungeon Keeper (2); Mantenedor Fúngico (2); sala comum (21–25) (1) |
+| Espada inicial com forja | sala comum (26–30) (16); sala comum (16–20) (15); sala comum (21–25) (14); Varkos (4); Malakar (3); Dungeon Keeper (2); Axioma (1); Mantenedor Fúngico (1); sala comum (11–15) (1); sala comum (6–10) (1); tempo esgotado (1) |
+| Evolução equilibrada | sala comum (16–20) (4); sala comum (26–30) (3); Axioma (1); Dungeon Keeper (1); Malakar (1); Varkos (1); sala comum (21–25) (1); sala comum (6–10) (1) |
+| Build ofensiva | sala comum (16–20) (9); Dungeon Keeper (5); sala comum (11–15) (5); sala comum (21–25) (4); sala comum (6–10) (3); Malakar (2); Varkos (2); Cavaleiro Profanado (1) |
+| Build defensiva | Axioma (4); Varkos (4); Malakar (2); Cavaleiro Profanado (1); Dungeon Keeper (1); sala comum (16–20) (1); sala comum (21–25) (1); sala comum (26–30) (1) |
+| Build de mobilidade | sala comum (11–15) (9); sala comum (16–20) (5); sala comum (26–30) (5); Malakar (1); Varkos (1); sala comum (21–25) (1); sala comum (6–10) (1) |
+| Ressonâncias intencionais | sala comum (16–20) (7); Dungeon Keeper (4); sala comum (6–10) (4); Axioma (3); sala comum (26–30) (3); sala comum (11–15) (2); Mantenedor Fúngico (1); Varkos (1); sala comum (21–25) (1) |
+| Recompensas desfavoráveis | sala comum (16–20) (20); sala comum (21–25) (18); sala comum (26–30) (9); sala comum (11–15) (6); Varkos (3); Malakar (2); sala comum (6–10) (2) |
+| Raridade elevada | Varkos (1) |
+
+## BalanceBot — Expedição com checkpoints (60 seeds, até 6 retomadas, as mesmas da 1.3)
+
+**Vitórias limpas e conclusões depois de retomadas ficam em colunas separadas e não são somadas.**
+
+| Perfil | Limpas 1.3 | Limpas 1.4 | Após retomada 1.3 | Após retomada 1.4 | Sem conclusão 1.3 → 1.4 | Retomadas nas vitórias (1.4) | Andar médio 1.3 → 1.4 |
+|---|---:|---:|---:|---:|---|---:|---|
+| Espada inicial sem forja | 0% | 0% | 0% | 0% | 60 → 60 | — | 16,8 → 15,9 |
+| Espada inicial com forja | 2% | 2% | 3% | 42% | 57 → 34 | 3,6 | 23,6 → 27,5 |
+| Evolução equilibrada | 77% | 78% | 17% | 17% | 4 → 3 | 0,2 | 29,4 → 29,8 |
+| Build ofensiva | 52% | 47% | 40% | 43% | 5 → 6 | 0,9 | 29,1 → 28,9 |
+| Build defensiva | 73% | 77% | 18% | 22% | 5 → 1 | 0,3 | 29,1 → 30,0 |
+| Build de mobilidade | 50% | 65% | 38% | 27% | 7 → 5 | 0,5 | 28,7 → 29,4 |
+| Ressonâncias intencionais | 55% | 57% | 30% | 35% | 9 → 5 | 0,9 | 28,5 → 29,3 |
+| Recompensas desfavoráveis | 0% | 0% | 5% | 37% | 57 → 38 | 3,9 | 24,1 → 27,7 |
+| Raridade elevada | 98% | 98% | 2% | 2% | 0 → 0 | 0,0 | 30,0 → 30,0 |
+
+O que mudou: **ajuda de recuperação** (depois de 2 derrotas no mesmo andar, uma vez por andar, só com checkpoints:
+crédito de forja de um nível) e passo de forja maior nas raridades baixas. Os perfis fracos agora **concluem
+depois de várias retomadas** (3,6–3,9 por vitória), mas **não vencem limpo** (0–2%) e a espada inicial sem forja
+continua sem concluir — o checkpoint reduz a frustração sem virar vitória gratuita. A causa das derrotas desses perfis
+continua nas salas comuns dos andares 26–30 (20 e 23 partidas), não nos chefes.
+
+## Experimento por categoria (perfil equilibrado travado numa categoria, 20 seeds, 1001–1020)
+
+O bot equilibrado só pode trocar de arma **dentro** da categoria (compra e achados), do andar 1 ao 30, Clássica.
+Com 20 partidas o intervalo de confiança é largo (coluna "Intervalo 95%", Wilson): diferenças de 10–15 pontos não
+são significativas.
+
+| Categoria | Vitórias 1.3 | Vitórias 1.4 | Intervalo 95% (1.4) | Andar médio 1.3 → 1.4 | Axioma (mediana) |
+|---|---:|---:|---|---|---:|
+| Martelo | 95% | 100% | 84–100% | 29,7 → 30,0 | 70 s |
+| Foice | 95% | 100% | 84–100% | 30,0 → 30,0 | 82 s |
+| Espadão | 90% | 95% | 76–99% | 29,4 → 29,4 | 70 s |
+| Lâminas duplas | 95% | 95% | 76–99% | 29,4 → 29,9 | 37 s |
+| Espada | 95% | 85% | 64–95% | 29,4 → 28,4 | 54 s |
+| Lança | 45% | 85% | 64–95% | 23,0 → 28,2 | 40 s |
+| Adaga | 10% | 75% | 53–89% | 22,8 → 28,2 | 51 s |
+| Manoplas | 100% | 75% | 53–89% | 30,0 → 28,1 | 55 s |
+| Machado | 45% | 70% | 48–85% | 25,6 → 26,4 | 69 s |
+| Alabarda | 75% | 70% | 48–85% | 27,4 → 27,1 | 41 s |
+| Mangual | 55% | 70% | 48–85% | 24,4 → 27,3 | 68 s |
+| Rapier | 55% | 65% | 43–82% | 24,6 → 25,9 | 47 s |
+| Sabre | 95% | 60% | 39–78% | 29,8 → 28,9 | 82 s |
+| Besta | 0% | 60% | 39–78% | 10,4 → 25,4 | 57 s |
+
+Na 1.3 a faixa era **0–100%** (besta 0%, adaga 10%, manoplas 100%); na 1.4 é **60–100%**. A besta usa a mira
+travada (segurar o golpe e recuar atirando), que o bot aprendeu nesta versão; sem ela, o mesmo experimento dava 5%
+(1/20). O CSV publicado é o da versão final.
+Martelo e foice venceram 20/20: no índice da arena ficam na mediana (100 e 101), ou seja, são armas seguras para o
+estilo do bot (golpe largo, recua entre golpes), não as mais rápidas; ficaram como estão e são pontos de atenção do
+playtest humano.
+
+## Critérios — o que os números mostram
+
+- **Espada inicial sem forja não trivializa** (0%, andar médio 12,6). **Com forja** e **comuns** chegam bem mais
+  fundo (Malakar vencido em 60% e 50% das partidas, contra 15% e 28% na 1.3; Varkos em 30% e 15%, contra 2% e 5%),
+  sem vitória fácil.
+- **Raridade elevada continua quase sempre vitoriosa (98%)** — é sorte perfeita (o melhor item de cada raridade em
+  todo andar). A 1.4 aproximou as comuns pela forja e cortou a forja das épicas e lendárias em vez de enfraquecer os
+  achados raros. Fica registrado como limitação e para o playtest.
+- **Categorias entre 86 e 127 na arena** (eram 32–182) e **entre 60% e 100% no experimento por categoria** (eram
+  0–100%). A besta é viável (índice 104, 60% no experimento, mortes 31,5% → 6,8%) e a adaga tem progressão (10% →
+  75%). Manoplas seguem acima da faixa na arena (127), não no experimento (75%).
+- **Checkpoints**: os perfis fracos passaram a concluir depois de várias retomadas (37–42%), sem vitória limpa
+  (0–2%); a espada inicial sem forja continua sem concluir.
+- **Chefes**: Axioma é a luta mais longa; o Keeper deixou de cair em 11 s.
+- Estes números são do bot. As pessoas decidem (roteiro em `docs/PLAYTEST-1.4.md`).
+
+---
+
 # Balanceamento 1.3.0 — simulação com bot, 30 andares
 
 **Simulação, não partidas humanas.** Nenhum teste humano foi feito neste ambiente (sem tela real). Os números

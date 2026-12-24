@@ -23,13 +23,13 @@ class ForgeTest {
     }
 
     @Test
-    @DisplayName("L08 — Espada inicial evolui na forja: +3 por nível (1.2: era +2), limite 2 nas Criptas, preço crescente")
+    @DisplayName("L08 — Espada inicial evolui na forja: +5 por nível (comum, 1.4; era +3), limite 2 nas Criptas, preço crescente")
     void starterSword() {
         Weapon rusty = (Weapon) ItemCatalog.equipment(ItemCatalog.RUSTY_SWORD);
         Wallet w = wallet(1000);
         int first = ForgeSystem.priceFor(rusty);
         assertEquals(ForgeSystem.Result.UPGRADED, ForgeSystem.upgrade(rusty, 1, w));
-        assertEquals(3, rusty.getAttackBonus());
+        assertEquals(5, rusty.getAttackBonus()); // 1.4: comum ganha no mínimo 5 por nível
         assertTrue(ForgeSystem.priceFor(rusty) > first);
         assertEquals(ForgeSystem.Result.UPGRADED, ForgeSystem.upgrade(rusty, 1, w));
         assertEquals(ForgeSystem.Result.FLOOR_LIMIT, ForgeSystem.upgrade(rusty, 5, w));
@@ -37,7 +37,7 @@ class ForgeTest {
         for (int floor : new int[]{6, 11, 16}) {
             assertEquals(ForgeSystem.Result.UPGRADED, ForgeSystem.upgrade(rusty, floor, w));
         }
-        assertEquals(15, rusty.getAttackBonus());
+        assertEquals(25, rusty.getAttackBonus());
         assertEquals(ForgeSystem.Result.MAX_LEVEL, ForgeSystem.upgrade(rusty, 20, w));
         assertEquals(0, rusty.getBaseAttackBonus());
     }
@@ -54,7 +54,7 @@ class ForgeTest {
     }
 
     @Test
-    @DisplayName("L10 — Arma aprimorada aumenta o ataque real do jogador; armas fortes ganham 15% do bônus por nível")
+    @DisplayName("L10 — Arma aprimorada aumenta o ataque real; lendária ganha 10% do bônus por nível (1.4), comum ao menos 5")
     void playerAttack() {
         Player p = new Player(0, 0);
         Weapon hammer = (Weapon) ItemCatalog.equipment(ItemCatalog.CORE_HAMMER);
@@ -62,7 +62,12 @@ class ForgeTest {
         int before = p.getAttack();
         ForgeSystem.upgrade(hammer, 20, wallet(5000));
         p.onEquipmentChanged();
-        assertEquals(before + Math.round(40 * 0.15), p.getAttack());
+        assertEquals(before + Math.round(40 * 0.10), p.getAttack()); // Martelo do Núcleo é lendário
+        Weapon iron = (Weapon) ItemCatalog.equipment(ItemCatalog.IRON_SWORD);
+        assertEquals(5, iron.getUpgradeStep(), "comum: no mínimo 5");
+        assertEquals(4, ((Weapon) ItemCatalog.equipment(ItemCatalog.CRIMSON_SABER)).getUpgradeStep(), "incomum: 4");
+        assertEquals(Math.round(32 * 0.12), ((Weapon) ItemCatalog.equipment(ItemCatalog.DESECRATED_GREATSWORD))
+                .getUpgradeStep(), "épica: 12%");
     }
 
     @Test

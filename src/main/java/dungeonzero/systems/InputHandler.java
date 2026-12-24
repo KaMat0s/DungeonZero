@@ -126,6 +126,7 @@ public class InputHandler {
 
     /** Registra pressão de tecla. Repetições automáticas do SO não geram novo evento de "pressionado". */
     public void keyPressed(int keyCode) {
+        padActive = false; // 1.4: dicas voltam para as teclas
         if (capturing && keyCode != KeyEvent.VK_ESCAPE && keyCode != KeyEvent.VK_ENTER) {
             capturedKey = keyCode; // tela de teclas: a tecla vira a nova escolha, sem disparar ação
             heldKeys.add(keyCode);
@@ -245,5 +246,17 @@ public class InputHandler {
             padHeld.addAll(held);
         }
         pressEvents.addAll(pressed);
+        if (!pressed.isEmpty() || !held.isEmpty()) {
+            padActive = true; // 1.4: dicas na tela passam a mostrar os botões do controle
+        }
     }
+
+    private volatile boolean padActive;
+
+    /** O último dispositivo usado foi o controle (dicas com os botões do controle). */
+    public boolean isPadActive() {
+        return padActive;
+    }
+
+
 }

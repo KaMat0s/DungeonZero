@@ -1,3 +1,210 @@
+# Relatório de alterações — 1.4.0 → 1.4.1 "Identidade e Acabamento"
+
+Resumo por marco. Testes em `docs/TESTES.md`; balanceamento em `docs/BALANCEAMENTO.md`; desempenho em
+`docs/DESEMPENHO.md`; relatório de aceite em `docs/RELATORIO-1.4.1.md`. Sem história, sem NPC novo, sem andar além
+do 30, sem bioma, chefe ou categoria de arma novos; nenhum aumento de vida de chefe.
+
+## Marco 1 — Guia de arte e protagonista
+
+- **Protagonista "Modelo D — Assimétrico"** reconstruído a partir das duas referências aprovadas
+  (`tools/art/reference/heroi-modelo-d.png`, `heroi-animacoes-d.png`): quadros pixelizados das próprias referências
+  (média por área, paleta de 48 cores tirada delas, contorno de 1 px), ~64 px de altura, 47 quadros em
+  `assets/hero/hero_frames.png` e 496 clipes em `hero_clips.properties`.
+- **Correção do tronco (24/12):** o peitoral do Modelo D é quase preto na referência — mais escuro que o fundo — e a
+  máscara de recorte o descartava; a parte cinza do peito, solta do resto, saía como "resto pequeno". Resultado: nos
+  quadros de andar, golpe, esquiva, bloqueio e dano o herói aparecia sem tronco (cachecol encostado no cinto), e as
+  vistas de costas/lado do parado perdiam braços e ombreiras. `tools/art/hero_ref.py` agora fecha a silhueta
+  (fechamento + preenchimento de buracos), aceita só o interior de verdade (corpo em 3 das 4 direções e sempre com
+  corpo embaixo), mantém fora a espada desenhada (guarda, cabo, ponta) e não passa da sola de antes. Paleta,
+  enquadramento, âncora dos pés, mãos e ângulos das armas ficaram idênticos (`hero_clips.properties` sem mudança;
+  HM01–HM08 8/8). Os 47 quadros foram revistos um a um; comparação em `docs/heroi-referencia-x-jogo-1.4.1.png`
+  (antes x agora) e GIFs regenerados no renderizador real.
+- **Arma na mão** em cada quadro (`HeroAtlas` + `HeroAnimator`): 45 armas desenhadas a partir do ícone de cada uma
+  (`tools/art/held_weapons.py`, RotSprite em 32 ângulos), na mão e no ângulo de cada quadro; 14 categorias
+  distintas por vista (teste HM08).
+- Animações: repouso com respiração, caminhada e corrida nas 4 direções, esquiva, bloqueio, aparo, contra-ataque,
+  dano, poção, ressonância, morte, ataques (preparação, pesado, golpe A/B, recuperação) e especiais das 14 categorias.
+  Preparação, impacto e caixa de acerto seguem o tempo real do golpe (HM05).
+- `docs/GUIA-DE-ARTE.md` reescrito como guia definitivo (escala, resoluções, proporções, paletas, luz, sombra,
+  contorno, contraste, partículas, ressonâncias, interface, tipografia, ícones, animação, pipeline).
+- Removidos: `HeroFrames.java`, `hero_anim.py`, `hero32.py`, `hero_anims.py` e os 39 PNGs antigos do herói.
+
+## Marco 2 — Inimigos das Cavernas e da Fundição
+
+- **Camada de efeitos por quadro** (`tools/art/anim_fx.py`) nas 18 criaturas: brilho que corre nos cristais, calor
+  pulsando, runas, onda de mercúrio, engrenagens girando, correntes, vapor, gotas de escória, ondas do sino, esporos,
+  brasas, fiapos, poeira; mortes pela anatomia (respingo, estilhaço, desmoronar, faíscas, partículas).
+- **Quebra de postura** (clipe novo `posture`, toca uma vez com estilhaços dourados) seguida do **atordoamento**
+  (laço com estrelas). Atordoamento comum vai direto ao laço. Criptas ganharam as estrelas e os estilhaços também.
+- A arte base continua a das imagens oficiais movida por partes (não redesenhada) — ver o relatório.
+
+## Marco 3 — Os seis chefes (sem aumento de vida)
+
+- **Apresentação:** cartão de entrada em faixas de cinema (nome, epíteto, dica do que se vê); versão ampliada nos
+  andares 10, 20 e 30. Substitui a faixa antiga (sem texto duplicado). A barra do chefe mostra "GUARDA ABERTA" em
+  toda janela de vulnerabilidade.
+- **Dungeon Keeper:** réplica com aviso de 0,5 s na fase 1 (0,35 s na fase 2); a sequência da fase 1 termina numa
+  brecha de 0,9 s.
+- **Cavaleiro Profanado (duelista):** ritmo fixo (um golpe retardado de 0,8 s a cada três rápidos na Vanguarda);
+  punição do golpe no vazio já executado (investida curta anunciada, 0,45 s, 80% do dano da investida); na fase 2,
+  três golpes sofridos em 2 s fazem o cavaleiro recuar e emendar uma investida anunciada.
+- **Mantenedor Fúngico:** micélio cresce de cada esporângio em direção ao jogador (poças temporárias); quebrar o
+  esporângio seca o rastro; esgotado 1,8 s depois da Infestação.
+- **Malakar:** pulsos dos cristais em rodízio (anel de lascas anunciado + poça); no Colapso os cristais restantes
+  implodem (explosões anunciadas, desenho de cristal) e quatro rachaduras partem do núcleo; uma Ressonância no núcleo
+  exposto o prolonga 1,5 s (uma vez por exposição).
+- **Varkos:** manômetro de pressão (sobe com o tempo, ondas e prensas); cheio → descarga de vapor anunciada em cruz
+  (reta e diagonal alternadas) e armadura aberta 3 s; com o relé defensivo, alívio sem jatos.
+- **Axioma:** Recalibração na entrada das fases 2 e 3 (parede de varredura com faixa livre, do lado longe do jogador,
+  sem frestas; núcleo exposto depois); **Síntese** na fase 3 (um padrão de cada chefe da campanha, em ordem, com aviso;
+  núcleo superaquecido depois); habilidade de Ressonância nos anéis fechados os faz ressoar e abrir 2,5 s; engrenagens,
+  runas e ondas na folha; som exclusivo da varredura e da Síntese.
+- Todos os perigos novos nascem com aviso ≥ 0,30 s (conferido nos testes).
+
+## Marco 4 — Salas e mercadores
+
+- **8 layouts novos** (assimétricos): Criptas — ossuário, galeria de nichos; Cavernas — fenda, câmara de cristais,
+  túneis, rochedo; Fundição — linha de montagem, galpão em L. Cada bioma sorteia entre os seus
+  (`RoomLayouts.createCombatRoom(random, Biome)`). Sala sem 'P' surge no piso mais perto do centro.
+- **Mercadores:** respiração em quatro tempos; gestos de trabalho — Luke ergue e gira um frasco, Chloe afia uma adaga
+  sobre o balcão (brilho e faíscas), Chrys gira as três frequências nas cores das Ressonâncias; dragão-de-komodo com
+  respiração em quatro tempos, cauda em quatro, língua em três. Arte aprovada preservada (teste MR01/MR02).
+
+## Marco 5 — Áudio e controle
+
+- **Música:** contracanto (palheta) em cânone nas seções de retorno e clímax; padrão de percussão diferente por seção;
+  clímax sobe um tom; rufo de entrada ao passar da exploração ao combate; temas próprios do **Cavaleiro** (duelo) e do
+  **Mantenedor** (infestação); mixagem medida (chefes de +3,8–6,6 dB para +2,6–3,6 dB acima do combate da região).
+- **Efeitos:** 19 novos (impacto pesado, perfuração, vozes de cinco tipos de criatura, passo, rolamento, Fúria,
+  Reflexo, Fortaleza, liberação, prensa, vapor, cristal, varredura e Síntese do Axioma) e 3 revistos (lâmina leve,
+  bloqueio, quebra de postura). A voz da criatura toca quando ela começa a preparar o golpe. Legendas novas.
+- **Controle:** troca dos botões das 8 ações (Start e direcional fixos), sensibilidade do analógico (baixa/média/alta),
+  tela do controle com captura do botão, ícones gráficos dos botões nas dicas, dispositivo em uso, aviso ao
+  conectar, desconexão pausa o jogo e solta tudo. **Não testado com um controle físico.**
+
+## Marco 6 — Estabilidade, desempenho, testes e pacote
+
+- **Memória:** quadros das folhas de animação recortados no conteúdo ao carregar (a folha inteira não fica mais na
+  memória): 111 MB de folhas → 39 MB de quadros; espelhados e clarões menores. Ver `docs/DESEMPENHO.md`.
+- **Pico do andar 30 corrigido:** na Fundição os perigos acendem luz; a onda de choque acendia um disco de luz de até
+  ~300 px de raio (11–19 ms por quadro só no recorte da máscara) e a varredura do Axioma somava ~190 luzes. A onda e
+  a varredura não acendem mais luz, a luz de um perigo tem raio máximo de 96 px e no máximo 24 por quadro, e a
+  varredura é desenhada em trechos por coluna. Medido: 16 quadros acima de 33 ms no andar 30 (máx. 77,6) → 0.
+- **Heap inicial `-Xms768m` → `-Xms256m`** na versão empacotada (com as folhas recortadas a memória viva é ~175 MB;
+  medido: custo por quadro equivalente, pausas "Young" mais curtas, até ~250–360 MB a menos reservados).
+- **Defeito corrigido — esquiva contra os golpes do chão:** a onda de choque, os cristais, as explosões, as prensas e os
+  ecos só respeitavam a proteção depois de apanhar; a invulnerabilidade da esquiva não valia contra eles, embora o
+  jogo diga que "esquivar no momento certo atravessa a onda". Achado ao investigar as mortes da besta no Malakar
+  (a besta levava ~4× mais dano da onda que a espada). Corrigido em `CorruptionSystem`; teste HD01–HD03.
+- Versão 1.4.1 no `pom.xml`, scripts de empacotamento, instalador e manifesto.
+
+---
+
+# Relatório de alterações — 1.3.0 → 1.4.0 "Refinamento do Abismo"
+
+Resumo por marco. Testes em `docs/TESTES.md`; números do bot e da arena de armas em `docs/BALANCEAMENTO.md`;
+desempenho em `docs/DESEMPENHO.md`; relatório de aceite em `docs/RELATORIO-1.4.0.md`. Sem história nova, sem
+andares além do 30, sem bioma novo e sem categoria de arma nova.
+
+## Marco 1 — Estabilidade e salvamentos
+
+- **Gravação durável:** `RunSave.write` grava o temporário com `FileChannel.force(true)` antes de trocar o arquivo
+  (antes, uma queda de energia logo depois da troca podia deixar o arquivo vazio).
+- **Reserva protegida:** a cópia de reserva só é atualizada se o arquivo principal atual for um salvamento válido;
+  um principal danificado não apaga mais a última reserva boa.
+- **Quarentena com nome certo:** um `checkpoint.properties` danificado vira `checkpoint.falhou-<data>.properties`
+  (antes recebia o nome do salvamento da partida).
+- **Nova tentativa:** gravação que falhou (disco cheio, pasta bloqueada) fica guardada e é tentada de novo a cada
+  5 s; o HUD mostra "Salvamento pendente" até dar certo (`SaveWriter.retryFailed`, `CheckpointManager.retryFailed`).
+- **Checkpoint síncrono na troca de andar:** o checkpoint do andar novo vai para o disco antes de qualquer
+  salvamento do andar (fechar o jogo na transição não deixa o salvo à frente do checkpoint).
+- **Salvamento depois de qualquer mudança consolidada:** compra, forja (inclusive paga com crédito), fusão,
+  equipar/desequipar, beber poção, descartar, subir de nível e trocar técnica pedem gravação na hora (resumo barato
+  do estado por quadro, `consolidatedFingerprint`).
+- **Golpe derradeiro:** chefe e herói caindo no mesmo quadro → o herói fica com 1 de vida ("Por um fio!"); antes, o
+  último chefe dava vitória com o herói morto e os outros davam a recompensa e a derrota juntas.
+- **Auxílio da forja:** a partir da 2ª derrota no mesmo andar, uma vez por andar e por expedição (não na Clássica),
+  a Chloe manda crédito da forja do tamanho de um aprimoramento da arma; gravado no checkpoint (morrer de novo não
+  repete nem perde) e limitado ao teto do crédito.
+- **Contagem de sons:** os sons tocados só contam depois de a saída de áudio abrir.
+- **Relatório de erros:** exceções não tratadas vão para `erros.log` na pasta do salvamento (versão, sistema,
+  Java, pilha; limite de 256 KB com rotação).
+- Auditoria do bot: os "tempos esgotados" da 1.3 eram (a) o chefe do andar 15 com a espada inicial sem forja
+  (dano baixo demais para 180 s) e (b) o bot fugindo sem poções com metade da vida — nenhuma sala travada.
+
+## Marco 2 — Combate
+
+- **Arena de armas** (`WeaponArena`, teste): o bot equilibrado joga até o começo do andar, grava, e cada arma
+  recomeça do mesmo ponto (mesma seed, mesmo nível, mesma forja). 16 seeds × 12 andares × todas as armas liberadas.
+  E o **laboratório de armas** (`WeaponLab`): tempo para derrubar alvos parados, grupo, blindado e postura.
+- **Besta** (índice 32 → 104; mortes 31,5% → 6,8%; experimento por categoria 0% → 60%): a causa era do jogo, não só do bot — 70% dos virotes saíam
+  sem alvo porque o golpe usava a direção do quadro anterior; a mira não previa o movimento; e não havia defesa de
+  perto. Correções: o golpe sai para a direção segurada (`Player.aimFromInput`, vale para todas as armas); mira no
+  ponto de encontro (posição + velocidade × tempo de voo); **coronhada** quando há inimigo colado ou a besta está
+  vazia (60% do dano, muito empurrão e postura, recarga própria de 1,1 s); carga 3 → 4, recarga 1,5 → 1,1 s,
+  virote 1,35 → 1,7 do ataque, queda de dano a partir de 200 px (era 170), virote mais rápido. Besta de Caça
+  (incomum, andar 3+) para a categoria existir antes do andar 9. **Mira travada:** segurar o golpe com a besta
+  mantém o herói virado para onde estava mirando enquanto ele anda (de costas ou de lado) e dispara sozinho sempre
+  que a besta fica pronta; soltar libera a mira (`PlayerController`, `Player.setAimLock`). Sem isso não havia como
+  recuar atirando — no experimento por categoria a besta ia de 5% para 60% de vitórias.
+- **Adagas** (sem aumento de dano bruto): **flanco** (+25% fora do cone frontal do inimigo, com marca "FLANCO"),
+  esquiva 15% mais rápida com adaga, Adaga de Cristal Partido (rara, corte pelo flanco) e Estilete de Cobre (épico,
+  crítico garantido logo depois da esquiva). Golpe final da sequência 1,35 → 1,25.
+- **Raridades e categorias** (índices da arena, antes → versão final): manoplas (182 → 127) mais lentas e com
+  golpe final menor; sabres (160 → 115) mais lentos e com habilidade mais fraca; machados (80 → 91), manguais
+  (85 → 86), lanças (87 → 91, golpe mais largo) e foices mais rápidos; espadas lendárias deixaram de ficar abaixo das raras (Lâmina do Abismo 24/0,60 →
+  28/0,52; Espada da Ressonância 16/0,50 → 22/0,48).
+- **Chefes:** Dungeon Keeper com 860 de vida (era 520), brecha só depois de golpe pesado/onda (0,9 s, ×1,15) e
+  estacas já na fase 1 (3; a fúria continua com 5) — luta mediana de 11 s → 23 s; Mantenedor Fúngico 1000 → 1500;
+  Varkos 2300 → 3300; Axioma 4600 → 5400 (a luta mais longa).
+- **IA:** hábito de esquiva (4 das últimas 6 esquivas vistas para o mesmo lado) faz o flanco fechar esse lado —
+  só com esquivas já presenciadas, depois do tempo de reação, e só como posição.
+- **Ressonância:** avisos de frequência, combinação e liberação saíram do centro da tela: aparecem junto do painel
+  de Ressonância, com os símbolos das frequências (forma, além da cor); com uma frequência ativa, o painel mostra o
+  que falta para cada combinação ("+ Azul = Véu Glacial").
+- **Game feel:** hitstop por peso da arma (0,02 s nas rápidas, 0,05 s nas pesadas); aviso "resistido" com faíscas
+  prateadas quando o golpe bate numa defesa (fator ≤ 0,8).
+
+## Marco 3 — Visual
+
+- **Herói quadro a quadro** (`tools/art/hero_anim.py`, `HeroFrames`): preparação, impacto, recuperação, preparo
+  pesado, esquiva (2), bloqueio, dano, poção, ressonância e morte (3) nas três direções desenhadas (a esquerda é
+  espelhada). O quadro do impacto é exatamente o intervalo em que o golpe acerta.
+- **Folha das 14 categorias** (`docs/poses-armas-1.4.png`, `docs/animacoes-armas-1.4.gif`), com o estado de cada
+  quadro.
+- **Criptas animadas** (`tools/art/crypt_anim.py`): Slime, Esqueleto, Goblin arqueiro e Dungeon Keeper ganharam
+  folhas por estado (repouso, caminhada, corrida, preparo e ataque em 3 direções, recuperação, dano,
+  atordoamento, morte, habilidade), como as Cavernas e a Fundição.
+- **Cenário** (`tools/art/decor_14.py`, `BiomeDecor`): obstáculos com a arte do bioma (coluna, coluna partida,
+  estátua e sarcófago; cristal, rocha e raiz; máquina, prensa e canos), decoração plana de chão e de parede por
+  bioma, anel do bioma nas arenas e mais decoração nas salas de tesouro. Nada que parece sólido sem ser; nada nas
+  portas, nos surgimentos de inimigos ou sobre perigos; gerador próprio por sala (a seed gera o mesmo andar).
+
+## Marco 4 — Áudio, controle e acessibilidade
+
+- **Música e efeitos em 44,1 kHz estéreo** (síntese na taxa nova, PolyBLEP, panorama por voz, reverberação
+  estéreo, textura por canal), **motivo do Dungeon Zero** em todas as trilhas, **volume do ambiente** separado,
+  **mixer de efeitos** único com prioridade para avisos e limitador, variação dos golpes. Detalhes em
+  `docs/AUDIO-LICENCAS.md`.
+- **Controle XInput** (Xbox e compatíveis) no Windows pela JNA 5.14.0 (Apache 2.0, dentro do JAR): conexão a quente
+  (troca sozinho de controle; ao desligar nada fica segurado), dicas na tela com os botões do controle enquanto ele é
+  o último dispositivo usado. **Não testado com um controle físico** (ver relatório).
+- **Acessibilidade:** tamanho do texto (Normal/Grande/Maior), legendas dos sons importantes, volume do ambiente
+  (somam-se a brilho, clarões, tremor, escala da interface, troca de teclas, tela cheia/janela da 1.3).
+
+## Marco 5 — Validação e distribuição
+
+- 684 testes (647 da 1.3 + 37 novos), arena de armas, BalanceBot com as mesmas seeds da 1.3, medição de desempenho,
+  roteiro e planilha de playtest (`docs/PLAYTEST-1.4.md`, `docs/playtest-1.4-avaliacao.csv`).
+- **Desempenho:** a imagem da sala é reaproveitada a cada porta (era um objeto de 2,3 MB que disparava coletas de
+  ~25 ms na troca de sala) e a versão empacotada usa `-Xms768m` além de `-XX:MaxGCPauseMillis=8`; o pico de 51,8 ms
+  do Axioma da 1.3 foi investigado (`docs/DESEMPENHO.md`).
+- **Textos:** "Como jogar" apontava Malakar como chefe final (é Axioma) e ganhou a linha da mira travada da besta.
+- `pom.xml` 1.4.0 com a JNA e `maven-shade-plugin` (JAR único); runtime do jpackage com `java.logging` (exigido
+  pela JNA); `LICENCAS-TERCEIROS.txt` na versão portátil e no instalador.
+
+---
+
 # Relatório de alterações — 1.2.0 → 1.3.0 "Domínio das Ressonâncias"
 
 Resumo por marco. Testes em `docs/TESTES.md`; números do bot em `docs/BALANCEAMENTO.md`; desempenho em

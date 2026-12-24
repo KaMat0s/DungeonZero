@@ -38,12 +38,17 @@ public class HUD {
 
     private final AssetManager assets;
     private final Minimap minimap = new Minimap();
+    private final BossIntro bossIntro = new BossIntro();
 
     public HUD(AssetManager assets) {
         this.assets = assets;
     }
 
+    /** Dicas com os botões do controle (1.4). */
+    private boolean pad;
+
     public void render(Graphics2D g, GameView view) {
+        pad = view.isPadActive();
         // Regiões reservadas nos cantos. Cada grupo fica quase transparente quando o personagem passa por baixo e
         // deixa de ser desenhado se esconder um aviso de ataque (preparação, área anunciada, chefe).
         int leftH = PANEL_HEIGHT;
@@ -103,8 +108,37 @@ public class HUD {
         drawEventStatus(g, view.getEventStatus(), 62);
         drawEventStatus(g, view.getCircuitStatus(), view.getEventStatus() == null ? 62 : 86);
         drawSaveIndicator(g, view.getSaveIndicator());
+        if (view.isSavePending()) {
+            // 1.4: falha de gravação fica visível até a nova tentativa dar certo (a partida segue)
+            g.setFont(VisualComfort.font(FONT_SMALL));
+            shadowText(g, "\u26A0 Salvamento pendente — tentando de novo", MARGIN + 4,
+                    HudFrame.height() - MARGIN - 80, Palette.UI_TEXT_DANGER);
+        }
         drawInteractionHint(g, view.getPlayer(), view.getInteractionHint());
+        drawCaptions(g, view.getSoundCaptions());
         drawMessage(g, view.getMessages());
+    }
+
+    /** Cartão de apresentação do chefe (1.4.1): desenhado por último, acima dos outros painéis do HUD. */
+    public void renderBossIntro(Graphics2D g, GameView view) {
+        Enemy boss = roomBoss(view.getCurrentRoom());
+        double intro = bossIntro.update(boss, view.getPlayTimeSeconds());
+        if (intro >= 0) {
+            bossIntro.render(g, boss, view.getFloorNumber(), intro);
+        }
+    }
+
+    /** Chefe vivo na sala atual (ou {@code null}): o cartão aparece na entrada da arena. */
+    private static Enemy roomBoss(Room room) {
+        if (room == null) {
+            return null;
+        }
+        for (Enemy e : room.getEnemies()) {
+            if (e.isBoss() && e.isAlive()) {
+                return e;
+            }
+        }
+        return null;
     }
 
     private void drawStatusPanel(Graphics2D g, Player player) {
@@ -124,7 +158,7 @@ public class HUD {
             g.setPaint(new GradientPaint(0, barY, Palette.HP_FILL_TOP, 0, barY + BAR_HEIGHT, Palette.HP_FILL_BOTTOM));
             g.fillRect(barX, barY, fill, BAR_HEIGHT);
         }
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         shadowText(g, player.getHp() + "/" + player.getMaxHp(), barX + BAR_WIDTH + 8, barY + 10, Palette.UI_TEXT);
 
         int statsY = y + 26;
@@ -145,7 +179,7 @@ public class HUD {
         g.setColor(Palette.XP_FILL);
         g.fillRect(x, y, (int) Math.round(w * fraction), 3);
         // Selo do nível colado à direita do painel de vida.
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         String level = "Nv " + player.getProgress().getLevel();
         FontMetrics fm = g.getFontMetrics();
         int bx = MARGIN + LEFT_PANEL_WIDTH + 4;
@@ -163,7 +197,7 @@ public class HUD {
         if (floor < 6 && c.getValue() <= 0 && !c.isCorrupted()) {
             return;
         }
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         FontMetrics fm = g.getFontMetrics();
         int bx = MARGIN + LEFT_PANEL_WIDTH + 4 + fm.stringWidth("Nv " + player.getProgress().getLevel()) + 14 + 4;
         int y = MARGIN - 2;
@@ -218,7 +252,7 @@ public class HUD {
         int x = (HudFrame.width() - w) / 2;
         int y = BOSS_BAR_Y;
         drawPanel(g, x - 10, y - 20, w + 20, 46);
-        g.setFont(FONT_BOSS);
+        g.setFont(VisualComfort.font(FONT_BOSS));
         String title = boss.getName();
         if (boss instanceof CavernBoss cb) {
             title += " — " + cb.getPhaseName(cb.getPhase());
@@ -258,9 +292,11 @@ public class HUD {
             }
         } else if (boss.isPostureBroken()) {
             status = "POSTURA QUEBRADA";
+        } else if (boss.isPostureExposed()) {
+            status = "GUARDA ABERTA"; // 1.4.1: toda janela de vulnerabilidade fica sinalizada na barra
         }
         if (status != null) {
-            g.setFont(FONT_SMALL);
+            g.setFont(VisualComfort.font(FONT_SMALL));
             FontMetrics fm = g.getFontMetrics();
             shadowText(g, status, x + w - fm.stringWidth(status), y - 4, Palette.CORRUPTION_TEXT);
         }
@@ -276,9 +312,9 @@ public class HUD {
         drawPanel(g, x, y, w, h);
         dungeonzero.items.WeaponAbility ability = dungeonzero.items.WeaponAbility.of(player.getWeaponCategory());
         double cd = player.getAbilityCooldown();
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         boolean ready = cd <= 0 && !player.isUsingAbility();
-        shadowText(g, "[F] " + ability.getDisplayName(), x + 8, y + 17, ready ? Palette.UI_TEXT_GOLD
+        PromptText.draw(g, ControlPrompts.tokens("[F] ", pad) + ability.getDisplayName(), x + 8, y + 17, ready ? Palette.UI_TEXT_GOLD
                 : Palette.UI_TEXT_MUTED);
         FontMetrics fm = g.getFontMetrics();
         String right;
@@ -303,12 +339,11 @@ public class HUD {
         drawPanel(g, x, y, w, h);
         int potions = player.getInventory().countPotions();
         g.drawImage(assets.get("potion_small"), x + 4, y - 3, 24, 24, null);
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         shadowText(g, "x" + potions, x + 30, y + 17, potions > 0 ? Palette.UI_TEXT : Palette.UI_TEXT_MUTED);
-        shadowText(g, "[R] beber", x + 58, y + 17, Palette.UI_TEXT_MUTED);
-        String bag = "[I] itens " + player.getInventory().usedSlots() + "/12";
-        FontMetrics fm = g.getFontMetrics();
-        shadowText(g, bag, x + w - 10 - fm.stringWidth(bag), y + 17,
+        PromptText.draw(g, ControlPrompts.tokens("[R] beber", pad), x + 58, y + 17, Palette.UI_TEXT_MUTED);
+        String bag = ControlPrompts.tokens("[I]", pad) + " itens " + player.getInventory().usedSlots() + "/12";
+        PromptText.draw(g, bag, x + w - 10 - PromptText.width(g, bag), y + 17,
                 player.getInventory().freeSlots() == 0 ? Palette.DAMAGE_TO_PLAYER : Palette.UI_TEXT_MUTED);
     }
 
@@ -321,7 +356,7 @@ public class HUD {
         int w = BUFF_PANEL_WIDTH;
         int h = 30;
         int y = MARGIN + PANEL_HEIGHT + 4;
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         FontMetrics fm = g.getFontMetrics();
         for (dungeonzero.entities.PlayerBuffs.Active buff : player.getBuffs().getActive().values()) {
             dungeonzero.items.BuffType type = buff.getType();
@@ -363,7 +398,7 @@ public class HUD {
         if (status == null) {
             return;
         }
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         int w = g.getFontMetrics().stringWidth(status) + 16;
         int y = HudFrame.height() - MARGIN - fromBottom;
         if (HudFrame.hidesTelegraph(MARGIN, y, w, 20)) {
@@ -382,9 +417,32 @@ public class HUD {
         float alpha = (float) Math.min(1.0, seconds / 0.6);
         Composite old = g.getComposite();
         g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         shadowText(g, "\u2713 Jogo salvo", MARGIN + 4, HudFrame.height() - MARGIN - 64, Palette.HEAL_TEXT); // acima do painel da habilidade
         g.setComposite(old);
+    }
+
+    /** Legendas de sons (1.4): canto inferior esquerdo, acima do painel da habilidade; nunca no centro. */
+    private void drawCaptions(Graphics2D g, java.util.List<dungeonzero.systems.SoundCaptions.Caption> list) {
+        if (list.isEmpty()) {
+            return;
+        }
+        g.setFont(VisualComfort.font(FONT_SMALL));
+        int y = HudFrame.height() - MARGIN - 100;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            dungeonzero.systems.SoundCaptions.Caption c = list.get(i);
+            String text = "\u266A " + c.text();
+            int w = g.getFontMetrics().stringWidth(text) + 14;
+            if (!HudFrame.hidesTelegraph(MARGIN, y - 15, w, 20)) {
+                float a = (float) Math.min(1, c.remaining() / 0.4);
+                Composite old = g.getComposite();
+                g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, a));
+                drawPanel(g, MARGIN, y - 15, w, 20);
+                shadowText(g, text, MARGIN + 7, y - 1, Palette.UI_TEXT);
+                g.setComposite(old);
+            }
+            y -= 24;
+        }
     }
 
     /** Dica curta acima do jogador quando há algo para interagir ao alcance. */
@@ -392,9 +450,9 @@ public class HUD {
         if (hint == null) {
             return;
         }
-        g.setFont(FONT_SMALL);
-        FontMetrics fm = g.getFontMetrics();
-        int w = fm.stringWidth(hint) + 14;
+        g.setFont(VisualComfort.font(FONT_SMALL));
+        String text = ControlPrompts.tokens(hint, pad); // 1.4.1: com o controle, ícone do botão
+        int w = PromptText.width(g, text) + 14;
         int x = (int) Math.round(HudFrame.toHudX(player.getCenterX()) - w / 2.0);
         x = Math.max(4, Math.min(HudFrame.width() - w - 4, x));
         int y = (int) Math.round(HudFrame.toHudY(player.getY())) - 46;
@@ -402,7 +460,7 @@ public class HUD {
         g.fillRect(x, y, w, 18);
         g.setColor(Palette.UI_BORDER_GOLD);
         g.drawRect(x, y, w - 1, 17);
-        shadowText(g, hint, x + 7, y + 13, Palette.UI_TEXT_GOLD);
+        PromptText.draw(g, text, x + 7, y + 13, Palette.UI_TEXT_GOLD);
     }
 
     private void drawFloorPanel(Graphics2D g, Floor floor, double playTimeSeconds, int gold) {
@@ -410,20 +468,20 @@ public class HUD {
         int y = MARGIN - 2;
         drawPanel(g, x, y, RIGHT_PANEL_WIDTH, PANEL_HEIGHT);
 
-        g.setFont(FONT);
+        g.setFont(VisualComfort.font(FONT));
         String floorLabel = "ANDAR " + floor.getNumber() + "/" + GameConfig.FINAL_FLOOR;
         shadowText(g, floorLabel, x + 12, y + 19, Palette.UI_TEXT_GOLD);
         // Ouro: no painel do andar (canto superior direito), entre o andar e o tempo.
         int gx = x + 22 + g.getFontMetrics(FONT).stringWidth(floorLabel);
         g.drawImage(assets.get("coin_0"), gx, y + 6, 14, 14, null);
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         shadowText(g, String.valueOf(gold), gx + 17, y + 17, Palette.UI_TEXT_GOLD);
-        g.setFont(FONT);
+        g.setFont(VisualComfort.font(FONT));
         String time = formatTime(playTimeSeconds);
         FontMetrics fm = g.getFontMetrics(FONT);
         shadowText(g, time, x + RIGHT_PANEL_WIDTH - 12 - fm.stringWidth(time), y + 19, Palette.UI_TEXT);
 
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         String rooms = "SALAS " + floor.getClearedCombatRoomCount() + "/" + floor.getCombatRoomCount();
         FontMetrics small = g.getFontMetrics(FONT_SMALL);
         // Nomes longos (ex.: "Galerias de Engrenagens") encolhem para não encostar em "SALAS x/y".
@@ -435,7 +493,7 @@ public class HUD {
         }
         g.setFont(nameFont);
         shadowText(g, name, x + 12, y + 36, Palette.UI_TEXT_MUTED);
-        g.setFont(FONT_SMALL);
+        g.setFont(VisualComfort.font(FONT_SMALL));
         Color roomsColor = floor.isCleared() ? Palette.UI_TEXT_GOLD : Palette.UI_TEXT_MUTED;
         shadowText(g, rooms, x + RIGHT_PANEL_WIDTH - 12 - small.stringWidth(rooms), y + 36, roomsColor);
     }
@@ -446,7 +504,7 @@ public class HUD {
             return;
         }
         int alpha = (int) Math.round(255 * messages.getAlpha());
-        g.setFont(FONT_MESSAGE);
+        g.setFont(VisualComfort.font(FONT_MESSAGE));
         FontMetrics fm = g.getFontMetrics();
         int w = fm.stringWidth(text) + 40;
         int h = 34;

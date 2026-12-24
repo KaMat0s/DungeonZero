@@ -150,7 +150,7 @@ public class DungeonGenerator {
             } else if (cell.equals(specialCell)) {
                 room = foundry ? RoomLayouts.createFoundryEventRoom() : RoomLayouts.createSpecialRoom();
             } else {
-                room = foundry ? RoomLayouts.createFoundryCombatRoom(random) : RoomLayouts.createCombatRoom(random);
+                room = RoomLayouts.createCombatRoom(random, Biome.of(floorNumber));
             }
             room.setGridPosition(cell.x, cell.y);
             if (foundry && !room.getMarkers('x').isEmpty()) {
@@ -186,6 +186,9 @@ public class DungeonGenerator {
                 room.addEnemy(BossSchedule.create(floorNumber, tile.x * T + T / 2.0 - 14, tile.y * T + T / 2.0 - 10)
                         .orElseThrow());
             }
+        }
+        for (Room room : roomList) {
+            BiomeDecor.decorate(room, floorNumber); // 1.4: cenário do bioma (gerador próprio de cada sala)
         }
         Room sanctuary = SafeZoneGenerator.attach(cells, rooms, exitCell, random);
         if (sanctuary == null) {

@@ -1,3 +1,35 @@
+# Trilha sonora — o que mudou na 1.4.1
+
+**Ninguém ouviu as trilhas neste ambiente** (não há saída de som). As mudanças abaixo foram verificadas por medição
+(testes AU01–AU06 e `MusicLoudness`), não de ouvido.
+
+| Pedido | O que foi feito |
+|---|---|
+| Variedade instrumental | voz nova de **contracanto** (palheta: triângulo + seno, ataque lento, vibrato que cresce) e **caixa** (ruído com corpo curto) |
+| Variações rítmicas | o padrão de percussão muda por seção (síncope nos tempos 4 e 12; meio-tempo com caixa no 3), por cima do estilo da região |
+| Desenvolvimento | seções A'', Clímax, Ataque', Retorno, Lembrança, Eco e Duelo têm o **contracanto em cânone** (o motivo invertido, uma oitava abaixo, meia frase depois); o **Clímax sobe um tom** (Martelos e Fúria nos chefes) |
+| Exploração ↔ combate | a trilha não reinicia (como antes) e agora um **rufo curto de tambores** marca a entrada em combate |
+| Biomas | mantidos os estilos (Criptas/Cavernas/Fundição) e o motivo comum; ganhos equilibrados entre as três regiões |
+| Chefes | **Cavaleiro Profanado — o Duelo** (120 bpm, menor harmônica, caixa marcial, forma "guarda/estocada") e **Mantenedor Fúngico — a Infestação** (96 bpm, dórico, tambores abafados e gotas, forma de crescimento); Malakar fica com "Coração das Cavernas" |
+| Mixagem | `MusicLoudness` mede cada trilha inteira com as camadas do estado em que ela toca; ganhos por trilha (`BiomeMusicProfile.mixGain`) |
+
+Intensidade (RMS da trilha inteira, dBFS; regiões com as camadas de combate, chefes com as de chefe):
+
+| Trilha | 1.4 (sem ganho) | 1.4.1 |
+|---|---:|---:|
+| Criptas / Cavernas / Fundição (combate) | −19,5 / −19,5 / −18,4 | −19,2 / −19,2 / −19,1 |
+| Guardião das Criptas | −13,1 | −16,3 |
+| Cavaleiro (novo) | — (usava −12,9 do Coração) | −15,9 |
+| Mantenedor (novo) | — (usava −12,9 do Coração) | −16,6 |
+| Coração das Cavernas (Malakar) | −12,9 | −15,6 |
+| Varkos | −15,0 | −16,4 |
+| Axioma | −14,5 | −15,9 |
+
+Os chefes continuam mais intensos que a exploração (+2,6 a +3,6 dB sobre o combate da região, +5 a +6 dB sobre a
+exploração), sem o salto de até 6,6 dB da 1.4.
+
+---
+
 # Trilha sonora e música adaptativa (1.2.0)
 
 ## Origem e licença

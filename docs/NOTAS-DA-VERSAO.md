@@ -1,3 +1,53 @@
+## Dungeon Zero 1.4.1 — Identidade e Acabamento
+
+**Downloads** (gerados pelo GitHub Actions no Windows, depois do envio autorizado)
+- `DungeonZero-Setup.exe` — instalador para Windows (sem administrador).
+- `DungeonZero-Windows-x64-Portable.zip` — versão portátil: extraia e abra `DungeonZero.exe` (já traz o Java).
+- `DungeonZero.jar` — para quem tem Java 17 ou mais novo: `java -jar DungeonZero.jar`.
+
+**Novidades**
+- **Novo visual do herói:** o "Modelo D — Assimétrico" (armadura assimétrica, capa vermelha), com ~64 px de altura, desenhado a partir das referências aprovadas; a arma equipada aparece na mão em todas as 14 categorias.
+- **Inimigos das Cavernas e da Fundição:** cristais que brilham, engrenagens girando, vapor, correntes e runas em movimento; quebra de postura e atordoamento próprios; mortes de acordo com o corpo de cada criatura.
+- **Chefes mais profundos, sem mais vida:** réplica justa do Guardião; o Cavaleiro Profanado vira um duelista com ritmo e punição de golpes no vazio; o micélio do Mantenedor; os pulsos e o Colapso do Malakar; o manômetro de pressão do Varkos; a Recalibração e a Síntese do Axioma. Apresentação de cada chefe em faixas de cinema.
+- **8 salas novas** (duas nas Criptas, quatro nas Cavernas, duas na Fundição).
+- **Mercadores vivos:** Luke mexe nas poções, Chloe afia uma adaga, Chrys gira as frequências; o dragão-de-komodo respira, mexe a cauda e mostra a língua.
+- **Som:** contracanto e variações de ritmo nas trilhas, rufo na entrada do combate, temas próprios do Cavaleiro e do Mantenedor, chefes menos estourados na mixagem; 19 efeitos novos (impactos pesados, perfuração, vozes de criaturas, passos, máquinas, cristais, ressonâncias).
+- **Controle:** troca de botões, sensibilidade do analógico, ícones dos botões nas dicas, aviso de controle conectado, pausa automática se o controle desconectar.
+- **Correção — esquiva:** esquivar no momento certo agora atravessa de verdade a onda de choque, os cristais, as explosões, as prensas e os ecos (antes só os golpes diretos respeitavam a esquiva).
+- **Menos memória e menos travadinhas:** quadros de animação guardados só com o que é desenhado (111 MB → 39 MB), luz dos perigos mais barata (fim dos picos na luta contra o Axioma) e a versão empacotada reserva menos memória ao abrir (256 MB em vez de 768 MB).
+
+**Conhecido:** o controle não foi testado com um controle físico; som e animações não foram vistos nem ouvidos numa tela real; o desempenho foi medido só no Linux sem tela. Nenhuma sessão de playtest com pessoas foi feita.
+
+**Testes:** 731 testes automatizados aprovados no Linux (sem tela). A execução no Windows é a do GitHub Actions desta versão.
+Detalhes em `docs/ALTERACOES.md`, `docs/TESTES.md`, `docs/BALANCEAMENTO.md`, `docs/DESEMPENHO.md` e `docs/RELATORIO-1.4.1.md`.
+
+---
+
+## Dungeon Zero 1.4.0 — Refinamento do Abismo
+
+**Downloads** (gerados pelo GitHub Actions no Windows)
+- `DungeonZero-Setup.exe` — instalador para Windows (sem administrador).
+- `DungeonZero-Windows-x64-Portable.zip` — versão portátil: extraia e abra `DungeonZero.exe` (já traz o Java).
+- `DungeonZero.jar` — para quem tem Java 17 ou mais novo: `java -jar DungeonZero.jar`.
+
+**Novidades**
+- **Salvamentos mais seguros:** gravação durável, reserva que não é apagada por um arquivo danificado, nova tentativa quando o disco falha (com aviso no HUD), checkpoint gravado antes do andar começar, gravação na hora depois de compras, forja, equipamento e poções.
+- **Auxílio da forja:** travou num andar? A partir da 2ª derrota no mesmo andar, a Chloe manda crédito da forja (uma vez por andar).
+- **Armas rebalanceadas com uma arena de testes:** a besta ganhou coronhada, mira que acompanha o alvo, **mira travada** (segure ESPAÇO para recuar atirando), carga 4 e recarga mais curta; as adagas ganharam bônus pelo flanco e duas armas novas (rara e épica); manoplas e sabres ficaram menos dominantes; machados, manguais e lanças, mais rápidos.
+- **Chefes:** Dungeon Keeper mais resistente, com brechas só depois de golpes pesados e estacas desde a primeira fase; Mantenedor Fúngico, Varkos e Axioma mais longos.
+- **Animação:** herói com quadros de preparação, impacto (no momento exato do dano), recuperação, esquiva, bloqueio, dano, poção, ressonância e morte; inimigos das Criptas e o Keeper animados por estado; cenário novo nos três biomas.
+- **Som:** música e efeitos em 44,1 kHz estéreo, motivo do Dungeon Zero em todas as trilhas, volume do ambiente separado, avisos com prioridade na mixagem.
+- **Controle Xbox (XInput)** no Windows, com conexão a quente e dicas com os botões do controle.
+- **Acessibilidade:** tamanho do texto, legendas dos sons importantes; avisos de Ressonância fora do centro da tela.
+- **Menos travadinhas na troca de sala:** a imagem da sala é reaproveitada e a versão empacotada reserva mais memória de início (menos pausas do coletor de lixo).
+
+**Conhecido:** o controle não foi testado com um controle físico antes do lançamento; som e animações não foram vistos nem ouvidos numa tela real; o desempenho foi medido só no Linux sem tela. Nenhuma sessão de playtest com pessoas foi feita ainda (roteiro em `docs/PLAYTEST-1.4.md`).
+
+**Testes:** 684 testes automatizados aprovados no Linux (sem tela). A execução no Windows é a do GitHub Actions desta versão.
+Detalhes em `docs/ALTERACOES.md`, `docs/TESTES.md`, `docs/BALANCEAMENTO.md`, `docs/DESEMPENHO.md` e `docs/RELATORIO-1.4.0.md`.
+
+---
+
 ## Dungeon Zero 1.3.0 — Domínio das Ressonâncias
 
 **Downloads** (gerados pelo GitHub Actions no Windows)

@@ -96,6 +96,10 @@ public class MenuScreen {
                 overlay(g);
                 renderKeys(g, menu);
             }
+            case PAD -> {
+                overlay(g);
+                renderPad(g, menu);
+            }
             case CONFIRM_NEW_GAME -> {
                 overlay(g);
                 g.setFont(HEADER);
@@ -246,6 +250,9 @@ public class MenuScreen {
                             Palette.UI_TEXT_MUTED);
                 }
                 case 12 -> value(g, i, menu.getDeadzoneLabel(), selected);
+                case 13 -> volume(g, i, menu.getAmbienceVolume(), selected);
+                case 14 -> value(g, i, menu.getTextSizeLabel(), selected);
+                case 15 -> toggle(g, i, menu.isSoundCaptions(), selected);
                 default -> {
                     // "Como jogar" e "Voltar": só o rótulo.
                 }
@@ -284,6 +291,44 @@ public class MenuScreen {
         g.setFont(SMALL);
         String feedback = menu.getFeedback();
         centered(g, feedback.isEmpty() ? "ENTER troca a tecla · ESC cancela/volta · setas, ENTER e ESC são fixos"
+                : feedback, p.y + p.height - 12, feedback.isEmpty() ? Palette.UI_TEXT_MUTED : Palette.UI_TEXT_GOLD);
+    }
+
+    /** Tela do controle (1.4.1): dispositivo em uso, zona morta, sensibilidade e o botão de cada ação (ícone). */
+    private void renderPad(Graphics2D g, MenuView menu) {
+        Rectangle p = MenuLayout.OPTIONS_PANEL;
+        HUD.drawPanel(g, p.x, p.y, p.width, p.height);
+        g.setFont(HEADER_SMALL);
+        centered(g, "CONTROLE", p.y + 34, Palette.UI_TEXT_GOLD);
+        g.setFont(SMALL);
+        centered(g, menu.getDeviceLine(), p.y + 52, Palette.UI_TEXT_MUTED);
+        List<String> items = menu.getItems();
+        List<dungeonzero.systems.gamepad.PadState.Button> buttons = menu.getPadButtons();
+        for (int i = 0; i < items.size(); i++) {
+            Rectangle row = MenuLayout.optionRow(i);
+            boolean selected = i == menu.getSelected();
+            button(g, row, selected);
+            g.setFont(ITEM);
+            FontMetrics fm = g.getFontMetrics();
+            int baseline = row.y + (row.height + fm.getAscent()) / 2 - 3;
+            HUD.shadowText(g, items.get(i), row.x + 18, baseline, selected ? Palette.UI_TEXT_GOLD : Palette.UI_TEXT);
+            if (i == 0) {
+                value(g, i, menu.getDeadzoneLabel(), selected);
+            } else if (i == 1) {
+                value(g, i, menu.getPadSensitivityLabel(), selected);
+            } else if (i - 2 < buttons.size()) {
+                if (menu.isCapturingPad() && selected) {
+                    String wait = "aperte um botão…";
+                    HUD.shadowText(g, wait, MenuLayout.VALUE_RIGHT - fm.stringWidth(wait), baseline, Palette.UI_TEXT_GOLD);
+                } else {
+                    dungeonzero.systems.gamepad.PadState.Button b = buttons.get(i - 2);
+                    ButtonGlyphs.draw(g, b, MenuLayout.VALUE_RIGHT - ButtonGlyphs.width(b), baseline);
+                }
+            }
+        }
+        g.setFont(SMALL);
+        String feedback = menu.getFeedback();
+        centered(g, feedback.isEmpty() ? "◄ ► ajustam · ENTER/A troca · ESC/Start volta · direcional e Start fixos"
                 : feedback, p.y + p.height - 12, feedback.isEmpty() ? Palette.UI_TEXT_MUTED : Palette.UI_TEXT_GOLD);
     }
 

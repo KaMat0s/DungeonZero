@@ -24,7 +24,7 @@ public record BiomeMusicProfile(String name, double bpm, int rootMidi, int[] sca
                                 List<Section> sections, Percussion percussion, Texture texture, double padBright,
                                 double leadRatio, double leadIndex, long seed, boolean loops) {
 
-    public enum Percussion { NONE, CRYPT, CAVERN, FOUNDRY, WAR }
+    public enum Percussion { NONE, CRYPT, CAVERN, FOUNDRY, WAR, DUEL, SPORE }
 
     public enum Texture { NONE, DRONE, CRYSTAL, STEAM }
 
@@ -78,6 +78,29 @@ public record BiomeMusicProfile(String name, double bpm, int rootMidi, int[] sca
                 new Section("Retorno", 8, 1, 0.8, 0.8, 1.0, 0));
     }
 
+    /** Duelo (Cavaleiro, 1.4.1): troca de guarda — densidade sobe e cai de seção em seção (mudanças de ritmo). */
+    private static List<Section> duelForm() {
+        return List.of(
+                new Section("Saudação", 4, 0, 0.2, 0.3, 0.6, 2),
+                new Section("Guarda", 8, 0, 0.5, 0.6, 0.8, 0),
+                new Section("Estocada", 8, 1, 1.0, 1.0, 0.5, 4),
+                new Section("Guarda'", 8, 2, 0.4, 0.5, 0.9, 1),
+                new Section("Duelo", 16, 0, 0.9, 0.9, 1.0, 0),
+                new Section("Fúria", 8, 3, 1.0, 1.0, 0.7, 4),
+                new Section("Retorno", 8, 1, 0.7, 0.7, 1.0, 1));
+    }
+
+    /** Infestação (Mantenedor, 1.4.1): crescimento lento, pulsos que se espalham e poucos golpes de percussão. */
+    private static List<Section> sporeForm() {
+        return List.of(
+                new Section("Esporos", 8, 0, 0.3, 0.2, 0.0, 3),
+                new Section("Crescimento", 16, 0, 0.6, 0.5, 0.7, 2),
+                new Section("Infestação", 16, 1, 0.9, 0.8, 0.6, 4),
+                new Section("Respiro", 8, 2, 0.3, 0.2, 0.8, 1),
+                new Section("Ataque'", 16, 3, 0.9, 0.9, 1.0, 0),
+                new Section("Retorno", 8, 1, 0.6, 0.5, 0.9, 2));
+    }
+
     private static List<int[]> progressions(int[]... p) {
         return List.of(p);
     }
@@ -118,6 +141,18 @@ public record BiomeMusicProfile(String name, double bpm, int rootMidi, int[] sca
             progressions(new int[]{0, 5, 6, 4}, new int[]{0, 2, 4, 0}, new int[]{5, 3, 4, 4}, new int[]{0, 1, 5, 4}),
             bossForm(), Percussion.WAR, Texture.CRYSTAL, 0.6, 3.5, 2.6, 0xB0_56L, true);
 
+    /** Cavaleiro Profanado (1.4.1): duelo — caixa marcial, harmonia menor harmônica, tema de metais (FM grave). */
+    public static final BiomeMusicProfile KNIGHT = new BiomeMusicProfile("Cavaleiro Profanado — o Duelo", 120, 48,
+            HARMONIC,
+            progressions(new int[]{0, 4, 5, 4}, new int[]{0, 6, 4, 0}, new int[]{3, 1, 4, 4}, new int[]{0, 5, 1, 4}),
+            duelForm(), Percussion.DUEL, Texture.DRONE, 0.45, 1.0, 2.6, 0xD0E1L, true);
+
+    /** Mantenedor Fúngico (1.4.1): infestação — dórico, tambores abafados e gotas, textura de cristais. */
+    public static final BiomeMusicProfile FUNGAL = new BiomeMusicProfile("Mantenedor Fúngico — a Infestação", 96, 50,
+            DORIAN,
+            progressions(new int[]{0, 3, 0, 6}, new int[]{0, 2, 3, 4}, new int[]{5, 3, 6, 0}, new int[]{0, 4, 2, 6}),
+            sporeForm(), Percussion.SPORE, Texture.CRYSTAL, 0.3, 1.5, 1.8, 0xF0B6L, true);
+
     /** Varkos: marcha pesada de prensas — percussão metálica em compasso firme, cordas graves, metais. */
     public static final BiomeMusicProfile VARKOS = new BiomeMusicProfile("Varkos, Mestre das Prensas", 104, 40,
             PHRYGIAN,
@@ -142,7 +177,23 @@ public record BiomeMusicProfile(String name, double bpm, int rootMidi, int[] sca
 
     /** Todas as trilhas (prévias e testes). */
     public static List<BiomeMusicProfile> all() {
-        return List.of(MENU, CRYPTS, CAVERNS, FOUNDRY, SANCTUARY, CRYPT_BOSS, CAVERN_BOSS, VARKOS, AXIOMA, VICTORY,
-                DEFEAT);
+        return List.of(MENU, CRYPTS, CAVERNS, FOUNDRY, SANCTUARY, CRYPT_BOSS, KNIGHT, FUNGAL, CAVERN_BOSS, VARKOS,
+                AXIOMA, VICTORY, DEFEAT);
     }
+
+    /**
+     * Ganho de mixagem (1.4.1). Medido com {@code MusicLoudness}: chefes ficam até ~2 dB acima do combate da região
+     * (antes, até ~6 dB). Valores fora da tabela: 1.
+     */
+    public double mixGain() {
+        Double g = MIX.get(name);
+        return g == null ? 1.0 : g;
+    }
+
+    private static final java.util.Map<String, Double> MIX = java.util.Map.of(
+            // regiões em combate ≈ -19,2 dB RMS; minibosses ≈ -16,6 dB (+2,6 dB); chefes principais ≈ -16,0 dB (+3,2 dB)
+            "Criptas do Esquecimento", 1.035, "Cavernas da Corrupção", 1.035, "Fundição das Frequências", 0.912,
+            "Guardião das Criptas", 0.668, "Cavaleiro Profanado — o Duelo", 0.861,
+            "Mantenedor Fúngico — a Infestação", 1.059, "Coração das Cavernas", 0.700,
+            "Varkos, Mestre das Prensas", 0.832, "Axioma, o Motor de Mil Ecos", 0.841);
 }

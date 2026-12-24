@@ -20,18 +20,25 @@ public class TutorialOverlay {
     private static final int MAX_WIDTH = 800;
     private static final int TOP = 132; // abaixo dos efeitos ativos e da barra do chefe // abaixo dos painéis de status e de poções
 
+    private boolean pad;
+
+    /** Dicas com os botões do controle (1.4). */
+    public void setPadActive(boolean pad) {
+        this.pad = pad;
+    }
+
     public void render(Graphics2D g, TutorialSystem tutorial) {
         TutorialSystem.Tip tip = tutorial.getCurrent();
         if (tip == null) {
             return;
         }
         int alpha = (int) Math.round(255 * tutorial.getAlpha());
-        g.setFont(FONT);
+        g.setFont(VisualComfort.font(FONT));
         FontMetrics fm = g.getFontMetrics();
-        List<String> lines = wrap(tip.getText(), fm, MAX_WIDTH - 32);
+        List<String> lines = wrap(ControlPrompts.tokens(tip.getText(), pad), fm, MAX_WIDTH - 32);
         int width = 0;
         for (String line : lines) {
-            width = Math.max(width, fm.stringWidth(line));
+            width = Math.max(width, PromptText.width(g, line));
         }
         int boxW = width + 32;
         int boxH = 26 + lines.size() * 17;
@@ -40,11 +47,15 @@ public class TutorialOverlay {
         g.fillRect(x, TOP, boxW, boxH);
         g.setColor(HUDColors.withAlpha(Palette.UI_BORDER_GOLD, alpha));
         g.drawRect(x, TOP, boxW - 1, boxH - 1);
-        g.setFont(TAG);
+        g.setFont(VisualComfort.font(TAG));
         g.setColor(HUDColors.withAlpha(Palette.UI_TEXT_GOLD, alpha));
         g.drawString("DICA", x + 16, TOP + 14);
-        g.setFont(FONT);
+        g.setFont(VisualComfort.font(FONT));
         for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).indexOf(PromptText.OPEN) >= 0) {
+                PromptText.draw(g, lines.get(i), x + 16, TOP + 30 + i * 17, HUDColors.withAlpha(Palette.UI_TEXT, alpha));
+                continue;
+            }
             g.setColor(new Color(0, 0, 0, alpha));
             g.drawString(lines.get(i), x + 17, TOP + 31 + i * 17);
             g.setColor(HUDColors.withAlpha(Palette.UI_TEXT, alpha));

@@ -255,6 +255,19 @@ aberta) e três gestos por mercador:
 | Luke | piscar, inclinar a cabeça, erguer a sobrancelha |
 | Chrys | piscar, inclinar a cabeça, reflexo de luz nos óculos |
 
+## 9.1 Gestos de trabalho (1.4.1)
+
+| Mercador | Gesto (4 quadros, 1,4 s) | O que muda na arte |
+|---|---|---|
+| Luke | `potion` — ergue um frasco vermelho, olha para ele e o gira (bolha subindo) | frasco 5×6 px desenhado na mão; a mão sobe 2–3 px; cabeça inclina 1 px |
+| Chloe | `whet` — adaga sobre o balcão; o brilho corre pela lâmina e solta faíscas na ponta | adaga 11×3 px; cabeça baixa 1 px nos quadros do meio |
+| Chrys | `weave` — as três frequências (Fúria, Reflexo, Fortaleza) giram perto da mão | três pontos 2×2 nas cores `RES_*` com rastro; reflexo nos óculos no primeiro quadro |
+
+Respiração em quatro tempos (meio fôlego entre repouso e fôlego cheio). O gesto de trabalho sai com o dobro da
+frequência dos gestos curtos. O dragão-de-komodo ganhou respiração em quatro tempos, cauda em quatro (a ponta sobe
+mais) e língua em três, inclusive "sentindo o ar" no descanso. Nada foi redesenhado: o corpo é o recorte oficial
+deslocado; só os objetos pequenos são pixels novos (teste MR01: ≥ 88% da arte igual à base com tolerância de 1 px).
+
 ## 10. Limitações honestas
 
 - **Fidelidade visual:** cenário, mercadores, dragão e retratos são derivados diretamente das imagens oficiais, na

@@ -10,7 +10,7 @@ import java.util.Random;
  */
 public class FungalKeeper extends CavernBoss {
 
-    public static final int BASE_HP = 1000;
+    public static final int BASE_HP = 1500; // 1.4: era 1000 (arena: luta mediana de 29 s, dano 0,25 da vida)
     public static final int BASE_ATTACK = 28;
 
     private double hurtTimer;

@@ -21,7 +21,7 @@ import java.util.Random;
  */
 public class Axioma extends CavernBoss {
 
-    public static final int BASE_HP = 4600;
+    public static final int BASE_HP = 5400; // 1.4: era 4600 (o chefe final deve ser a luta mais longa e completa)
     public static final int BASE_ATTACK = 42;
     public static final int DEFENSE = 10;
     /** Dano recebido com os anéis fechados (intactos e danificados) e com o núcleo exposto. */
@@ -94,9 +94,36 @@ public class Axioma extends CavernBoss {
         return super.incomingDamageFactor(sourceX, sourceY) * protection();
     }
 
+    private boolean ringsResonated;
+    private int synthesisSignals;
+
+    /** A Síntese começou (1.4.1): o som exclusivo é tocado pelo leitor de sons do mundo. */
+    public void signalSynthesis() {
+        synthesisSignals++;
+    }
+
+    public int getSynthesisSignals() {
+        return synthesisSignals;
+    }
+
+    /**
+     * Fator de dano das habilidades de Ressonância (chamado só quando uma vai ferir Axioma). 1.4.1: uma frequência que
+     * atinge os anéis fechados os faz ressoar — a IA os abre por alguns segundos.
+     */
     @Override
     public double abilityDamageFactor() {
-        return super.abilityDamageFactor() * protection();
+        double f = super.abilityDamageFactor() * protection();
+        if (ringsClosed && !isCoreExposed()) {
+            ringsResonated = true;
+        }
+        return f;
+    }
+
+    /** Consome o aviso de anéis ressonando (1.4.1). */
+    public boolean consumeRingsResonated() {
+        boolean r = ringsResonated;
+        ringsResonated = false;
+        return r;
     }
 
     @Override

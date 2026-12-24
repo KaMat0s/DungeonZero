@@ -91,7 +91,30 @@ public class Player extends Entity {
         double currentSpeed = getCurrentSpeed();
         velocityX = inputX / length * currentSpeed;
         velocityY = inputY / length * currentSpeed;
-        if (!blocking) {
+        if (!blocking && !aimLock) {
+            facing = Direction.fromInput(inputX, inputY, facing);
+        }
+    }
+
+    /** Mira travada da besta (1.4): com o golpe seguro, andar não vira o herói. */
+    private boolean aimLock;
+
+    public void setAimLock(boolean lock) {
+        aimLock = lock;
+    }
+
+    public boolean isAimLocked() {
+        return aimLock;
+    }
+
+    /**
+     * Vira o herói para a direção segurada antes de golpear (1.4): quem segura uma direção e aperta o golpe no mesmo
+     * quadro golpeia para onde está apontando, não para onde olhava no quadro anterior. Não vira bloqueando nem já
+     * comprometido com um golpe, esquiva ou habilidade.
+     */
+    public void aimFromInput(double inputX, double inputY) {
+        if ((inputX != 0 || inputY != 0) && !blocking && !aimLock && !isAttacking() && !isDodging()
+                && abilityTimer <= 0) {
             facing = Direction.fromInput(inputX, inputY, facing);
         }
     }
@@ -167,6 +190,13 @@ public class Player extends Entity {
         updateCrossbow(deltaSeconds);
         invulnerabilityTimer = Math.max(0, invulnerabilityTimer - deltaSeconds);
         hurtTimer = Math.max(0, hurtTimer - deltaSeconds);
+        potionPoseTimer = Math.max(0, potionPoseTimer - deltaSeconds);
+        castPoseTimer = Math.max(0, castPoseTimer - deltaSeconds);
+        parryPoseTimer = Math.max(0, parryPoseTimer - deltaSeconds);
+        counterReadyTimer = Math.max(0, counterReadyTimer - deltaSeconds);
+        boolean swinging = attackTimer > 0;
+        sinceStrikeEnd = wasSwinging && !swinging ? 0 : sinceStrikeEnd + deltaSeconds;
+        wasSwinging = swinging;
         dodgeCooldown = Math.max(0, dodgeCooldown - deltaSeconds);
         if (dodgeRemaining > 0) {
             dodgeElapsed += deltaSeconds;
@@ -213,8 +243,8 @@ public class Player extends Entity {
 
     /** Verdadeiro se o jogador pode golpear: intervalo cumprido, sem bloquear e sem esquivar. */
     public boolean canAttack() {
-        return isAlive() && attackCooldown <= 0 && !blocking && !isDodging() && abilityTimer <= 0
-                && !(getWeaponCategory().isRanged() && bolts <= 0);
+        // 1.4: a besta vazia ainda golpeia (coronhada); só o virote depende da munição
+        return isAlive() && attackCooldown <= 0 && !blocking && !isDodging() && abilityTimer <= 0;
     }
 
     /**
@@ -240,7 +270,68 @@ public class Player extends Entity {
         leftHandStrike = !leftHandStrike;
         momentumStrike = momentumTimer > 0 && !special;
         momentumTimer = 0;
+        counterStrike = counterReadyTimer > 0 && !special;
+        counterReadyTimer = 0;
         return true;
+    }
+
+    // ---------- 1.4.1: quadros do bloqueio perfeito e do contra-ataque ----------
+
+    public static final double PARRY_POSE_SECONDS = 0.3;
+    private double parryPoseTimer;
+    private double counterReadyTimer;
+    private boolean counterStrike;
+
+    /** Bloqueio perfeito: quadro do desvio e o próximo golpe (dentro da janela) vira o contra-ataque. */
+    public void playParryPose(double counterWindow) {
+        parryPoseTimer = PARRY_POSE_SECONDS;
+        counterReadyTimer = Math.max(counterReadyTimer, counterWindow);
+    }
+
+    public boolean isParryPose() {
+        return parryPoseTimer > 0;
+    }
+
+    public double getParryPoseProgress() {
+        return 1 - parryPoseTimer / PARRY_POSE_SECONDS;
+    }
+
+    /** O golpe atual começou dentro da janela aberta pelo bloqueio perfeito (quadros do contra-ataque). */
+    public boolean isCounterStrike() {
+        return counterStrike && isSwinging();
+    }
+
+    /** Tempo de bloqueio contínuo (quadro de erguer a guarda, depois o de segurar). */
+    public double getBlockTime() {
+        return blocking ? sinceBlockStart : 0;
+    }
+
+    /** Progresso do quadro de recuperação depois do golpe (0 a 1). */
+    public double getRecoveryProgress() {
+        return Math.min(1, sinceStrikeEnd / RECOVERY_POSE_SECONDS);
+    }
+
+    public double getPotionPoseProgress() {
+        return 1 - potionPoseTimer / POTION_POSE_SECONDS;
+    }
+
+    public double getCastPoseProgress() {
+        return 1 - castPoseTimer / CAST_POSE_SECONDS;
+    }
+
+    public double getHurtPoseProgress() {
+        return 1 - hurtTimer / HURT_POSE_SECONDS;
+    }
+
+    /** Tempo de caminhada contínua (quadros da caminhada/corrida). */
+    public double getAnimationTime() {
+        return animationTime;
+    }
+
+    /** Velocidade atual sobre a velocidade base (corrida a partir de 1,15). */
+    public double getSpeedRatio() {
+        double base = attributes.base(Attribute.MOVE_SPEED);
+        return base <= 0 ? 1 : attributes.value(Attribute.MOVE_SPEED) / base;
     }
 
     // ---------- Arma equipada ----------
@@ -367,8 +458,8 @@ public class Player extends Entity {
     // ---------- Besta: virotes e recarga (1.3) ----------
 
     /** Virotes por carga e tempos de recarga (vazia; parcial depois de um tempo sem disparar). */
-    public static final int CROSSBOW_MAGAZINE = 3;
-    public static final double CROSSBOW_RELOAD = 1.5;
+    public static final int CROSSBOW_MAGAZINE = 4; // 1.4: era 3 (arena de armas)
+    public static final double CROSSBOW_RELOAD = 1.1; // 1.4: era 1,5
     public static final double CROSSBOW_IDLE_RELOAD = 1.2;
     private int bolts = CROSSBOW_MAGAZINE;
     private double reloadTimer;
@@ -683,6 +774,40 @@ public class Player extends Entity {
     public static final double HURT_POSE_SECONDS = 0.18;
     private double hurtTimer;
 
+    // ---------- poses curtas (1.4, só animação) ----------
+
+    public static final double POTION_POSE_SECONDS = 0.45;
+    public static final double CAST_POSE_SECONDS = 0.35;
+    /** Recuperação visível depois do acerto (quadro de recuperação). */
+    public static final double RECOVERY_POSE_SECONDS = 0.16;
+    private double potionPoseTimer;
+    private double castPoseTimer;
+    private double sinceStrikeEnd = 10;
+    private boolean wasSwinging;
+
+    /** Bebeu uma poção (quadro com o frasco na boca). */
+    public void playPotionPose() {
+        potionPoseTimer = POTION_POSE_SECONDS;
+    }
+
+    /** Liberou uma habilidade de Ressonância (quadro com as mãos acesas). */
+    public void playCastPose() {
+        castPoseTimer = CAST_POSE_SECONDS;
+    }
+
+    public boolean isPotionPose() {
+        return potionPoseTimer > 0;
+    }
+
+    public boolean isCastPose() {
+        return castPoseTimer > 0;
+    }
+
+    /** Logo depois do acerto do golpe comum (quadro de recuperação). */
+    public boolean isRecoveryPose() {
+        return isAlive() && !isSwinging() && sinceStrikeEnd < RECOVERY_POSE_SECONDS;
+    }
+
     public boolean isHurtPose() {
         return hurtTimer > 0;
     }
@@ -838,6 +963,17 @@ public class Player extends Entity {
      *
      * @return quanto foi recuperado
      */
+    /**
+     * Golpe derradeiro (1.4): o chefe caiu no mesmo quadro em que o herói cairia — o herói fica de pé com 1 de vida.
+     * Só vale com a vida em zero; não cura quem está vivo.
+     */
+    public void surviveLastBlow() {
+        if (hp <= 0) {
+            hp = 1;
+            killedBy = null;
+        }
+    }
+
     public int heal(int amount) {
         if (amount <= 0 || !isAlive()) {
             return 0;

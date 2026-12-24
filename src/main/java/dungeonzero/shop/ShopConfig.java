@@ -31,12 +31,12 @@ public final class ShopConfig {
                     singles(WATCH_SPEAR, SENTINEL_SWORD, OATH_RAPIER), 1),
             new FloorStock(List.of(StockRule.single(IRON_SWORD)),
                     singles(IRON_DAGGER, CRIMSON_SABER, WAR_AXE, GUARDIAN_SPEAR, SENTINEL_SWORD, OATH_RAPIER,
-                            SILENT_DAGGERS, WATCH_SPEAR), 3),
+                            SILENT_DAGGERS, WATCH_SPEAR, HUNTER_CROSSBOW), 3),
             new FloorStock(singles(SEPULCHRAL_AXE),
                     singles(CRIMSON_SABER, WAR_AXE, GUARDIAN_SPEAR, IRON_GREATSWORD, TITANIC_HAMMER, TWIN_FANGS,
-                            SPECTRAL_SCYTHE, SILENT_DAGGERS, CRYPT_FLAIL, OATH_RAPIER), 4),
+                            SPECTRAL_SCYTHE, SILENT_DAGGERS, CRYPT_FLAIL, OATH_RAPIER, HUNTER_CROSSBOW), 4),
             new FloorStock(singles(TITANIC_HAMMER, TWIN_FANGS, SPECTRAL_SCYTHE),
-                    singles(ABYSS_BLADE, CRIMSON_SABER, GUARDIAN_SPEAR, CRYPT_FLAIL, SEPULCHRAL_AXE), 2),
+                    singles(ABYSS_BLADE, CRIMSON_SABER, GUARDIAN_SPEAR, CRYPT_FLAIL, SEPULCHRAL_AXE, HUNTER_CROSSBOW), 2),
             new FloorStock(singles(RESONANCE_SWORD, ABYSS_BLADE),
                     singles(WAR_AXE, IRON_GREATSWORD, TITANIC_HAMMER, TWIN_FANGS, SPECTRAL_SCYTHE, CRYPT_FLAIL,
                             SENTINEL_SWORD, OATH_RAPIER), 3)
@@ -49,13 +49,13 @@ public final class ShopConfig {
     private static final FloorStock[] CHLOE_CAVERNS = {
             new FloorStock(singles(CRYSTAL_SABER),
                     singles(SPORE_AXE, IRON_GREATSWORD, TITANIC_HAMMER, TWIN_FANGS, SPECTRAL_SCYTHE,
-                            SHARED_CRYSTAL_BLADE), 2),
+                            SHARED_CRYSTAL_BLADE, SHARD_DAGGER, HUNTER_CROSSBOW), 2),
             new FloorStock(singles(CRYSTAL_LANCE),
                     singles(VOID_FANGS, SPORE_AXE, CRYSTAL_SABER, ABYSS_BLADE, VOID_CROSSBOW, DESECRATED_HALBERD,
-                            CORRUPTION_CLAWS, SHARED_CRYSTAL_BLADE), 3),
+                            CORRUPTION_CLAWS, SHARED_CRYSTAL_BLADE, SHARD_DAGGER), 3),
             new FloorStock(singles(DESECRATED_GREATSWORD, VOID_FANGS),
                     singles(CRYSTAL_LANCE, ABYSS_BLADE, RESONANCE_SWORD, ABYSS_CRYSTAL_SCYTHE, OBSIDIAN_HAMMER,
-                            SPORE_GREATSWORD, VOID_CROSSBOW), 2),
+                            SPORE_GREATSWORD, VOID_CROSSBOW, SHARD_DAGGER), 2),
             new FloorStock(singles(CORE_HAMMER, DESECRATED_GREATSWORD),
                     singles(VOID_FANGS, CRYSTAL_LANCE, RESONANCE_SWORD, ABYSS_CRYSTAL_SCYTHE, OBSIDIAN_HAMMER,
                             SPORE_GREATSWORD), 3)
@@ -111,10 +111,12 @@ public final class ShopConfig {
     private static final FloorStock[] CHLOE_FOUNDRY = {
             new FloorStock(singles(COPPER_LANCE),
                     singles(PRESS_MAUL, RELAY_BLADES, CORE_HAMMER, DESECRATED_GREATSWORD, VOID_FANGS, CONDUCTIVE_SWORD,
-                            PRESSURE_GAUNTLETS, SLAG_FLAIL, MERCURY_RAPIER, OVERLOAD_HALBERD, BRONZE_CROSSBOW), 4),
+                            PRESSURE_GAUNTLETS, SLAG_FLAIL, MERCURY_RAPIER, OVERLOAD_HALBERD, BRONZE_CROSSBOW,
+                            COPPER_STILETTO), 4),
             new FloorStock(singles(PRESS_MAUL, RELAY_BLADES),
                     singles(COPPER_LANCE, CORE_HAMMER, RESONANCE_SWORD, ABYSS_BLADE, VARKOS_HAMMER, CONDUCTIVE_SWORD,
-                            PRESSURE_GAUNTLETS, SLAG_FLAIL, MERCURY_RAPIER, OVERLOAD_HALBERD, BRONZE_CROSSBOW), 4)
+                            PRESSURE_GAUNTLETS, SLAG_FLAIL, MERCURY_RAPIER, OVERLOAD_HALBERD, BRONZE_CROSSBOW,
+                            COPPER_STILETTO), 4)
     };
     private static final FloorStock[] LUKE_FOUNDRY = {
             new FloorStock(List.of(new StockRule(POTION_GREATER, 4, 5), new StockRule(POTION_LARGE, 3, 5),

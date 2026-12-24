@@ -50,6 +50,26 @@ FACES = {
 MOUTH_DARK = (58, 18, 30)
 GLINT = (255, 250, 228)
 
+# ---------- 1.4.1: gestos de trabalho (objetos da loja desenhados em pixel, coordenadas locais do sprite) ----------
+OUTLINE = (18, 11, 19)
+PROP_COLORS = {
+    'k': OUTLINE, 'c': (140, 92, 52), 'g': (196, 214, 226), 'r': (198, 40, 64), 'R': (255, 118, 132),
+    'S': (196, 202, 214), 's': (132, 138, 152), 'h': (206, 162, 64), 'b': (104, 66, 40), 'G': GLINT,
+    'o': (255, 172, 62),
+}
+VIAL = ['.kck.', '.kgk.', 'kgrrk', 'krRrk', 'krrrk', '.kkk.']
+VIAL_SWIRL = ['.kck.', '.kgk.', 'kGRrk', 'krrRk', 'krrrk', '.kkk.']
+DAGGER = ['kkkkkkk.kkk', 'kSSSSSSkhbb', '.ksssssk.kk']
+RESONANCE = [(226, 52, 52), (84, 170, 255), (196, 202, 214)]  # Fúria, Reflexo, Fortaleza (Palette.RES_*)
+WORK = {
+    # Luke: frasco na mão esquerda, sobre o balcão (a mão sobe junto quando ele ergue o frasco)
+    'luke': {'gesture': 'potion', 'at': (36, 31), 'hand': (32, 24, 44, 40), 'skin': (38, 28)},
+    # Chloe: adaga sobre o balcão; o brilho corre pela lâmina e solta faíscas na ponta
+    'chloe': {'gesture': 'whet', 'at': (12, 35)},
+    # Chrys: três frequências giram perto da mão, cada uma com a cor da sua Ressonância
+    'chrys': {'gesture': 'weave', 'center': (35, 25), 'radius': (7, 3)},
+}
+
 
 class Sprite:
     """Recorte de um mercador: imagem RGBA com 1 pixel de margem e conversão de coordenadas da sala."""
@@ -129,6 +149,40 @@ class Sprite:
             self.paint(out, x, y1, skin)
         return out
 
+    # ---------- 1.4.1 ----------
+
+    @staticmethod
+    def put(img, lx, ly, rgb):
+        """Pinta um pixel (mesmo fora da silhueta), dentro da célula."""
+        if 0 <= ly < img.shape[0] and 0 <= lx < img.shape[1]:
+            img[ly, lx, :3] = rgb
+            img[ly, lx, 3] = 255
+
+    def prop(self, img, pattern, lx, ly):
+        out = img.copy()
+        for dy, row in enumerate(pattern):
+            for dx, ch in enumerate(row):
+                if ch != '.':
+                    self.put(out, lx + dx, ly + dy, PROP_COLORS[ch])
+        return out
+
+    def half_breathe(self, img, neck, waist):
+        """Meio fôlego: só o peito (entre o pescoço e o meio do tronco) e a cabeça sobem 1 pixel."""
+        out = img.copy()
+        _, w = self.p(0, (neck + waist) // 2)
+        out[0:w - 1] = img[1:w]
+        return out
+
+    def lift_region(self, img, box, dy):
+        """Ergue a região local (x0, y0, x1, y1) dy pixels; o que ficaria vazio embaixo continua com a arte."""
+        x0, y0, x1, y1 = box
+        out = img.copy()
+        for y in range(y0, min(y1, img.shape[0])):
+            for x in range(x0, min(x1, img.shape[1])):
+                if img[y, x, 3] and y - dy >= 0:
+                    out[y - dy, x] = img[y, x]
+        return out
+
     def glint(self, img, points):
         out = img.copy()
         for x, y in points:
@@ -141,9 +195,13 @@ def merchant_frames(name, sprite):
     face = FACES[name]
     base = sprite.base
     breath = sprite.breathe(base, face['waist'])
+    half = sprite.half_breathe(base, face['neck'], face['waist'])
     frames = {
+        # 1.4.1: respiração em quatro tempos (meio fôlego entre o repouso e o fôlego cheio)
         'idle_0': base,
-        'idle_1': breath,
+        'idle_1': half,
+        'idle_2': breath,
+        'idle_3': half,
         'talk_0': sprite.talk(base, face),
         'talk_1': base,
         'react_0': sprite.talk(sprite.blink(base, face), face),
@@ -166,7 +224,64 @@ def merchant_frames(name, sprite):
         elif gesture == 'glint':
             frames['glint_0'] = sprite.glint(base, face['glints'][0])
             frames['glint_1'] = sprite.glint(base, face['glints'][1])
+    frames.update(work_frames(name, sprite, face))
     return frames
+
+
+def work_frames(name, sprite, face):
+    """Gesto de trabalho de cada mercador (1.4.1), quatro quadros, sem redesenhar o personagem."""
+    work = WORK[name]
+    base = sprite.base
+    g = work['gesture']
+    out = {}
+    if g == 'potion':
+        x, y = work['at']
+        skin = base[work['skin'][1], work['skin'][0], :3]
+
+        def held(img, pattern, dy):
+            img = sprite.lift_region(img, work['hand'], dy) if dy else img
+            img = sprite.prop(img, pattern, x, y - dy)
+            sprite.put(img, x, y - dy + 4, skin)       # dedos em volta do frasco
+            sprite.put(img, x + 4, y - dy + 4, skin)
+            return img
+        out['potion_0'] = held(base, VIAL, 0)
+        out['potion_1'] = held(base, VIAL, 2)
+        lifted = held(sprite.tilt(base, face['neck']), VIAL_SWIRL, 3)   # olha para o frasco e o gira
+        sprite.put(lifted, x + 2, y - 5, PROP_COLORS['R'])             # bolha subindo
+        out['potion_2'] = lifted
+        out['potion_3'] = held(base, VIAL, 1)
+    elif g == 'whet':
+        x, y = work['at']
+        blade = [(x + 1 + i, y + 1) for i in range(6)]
+        for i in range(4):
+            img = sprite.nod(base, face['neck']) if i in (1, 2) else base   # baixa a cabeça para a lâmina
+            img = sprite.prop(img, DAGGER, x, y)
+            if i < 3:
+                gx, gy = blade[min(5, i * 2 + 1)]
+                sprite.put(img, gx, gy, GLINT)
+                sprite.put(img, gx - 1, gy, PROP_COLORS['S'])
+            if i == 2:
+                sprite.put(img, x - 1, y, PROP_COLORS['o'])                 # faíscas na ponta
+                sprite.put(img, x - 2, y - 1, PROP_COLORS['o'])
+                sprite.put(img, x, y - 2, GLINT)
+            out[f'whet_{i}'] = img
+    elif g == 'weave':
+        import math
+        cx, cy = work['center']
+        rx, ry = work['radius']
+        for i in range(4):
+            img = sprite.glint(base, face['glints'][0]) if i == 0 else base.copy()
+            for k, color in enumerate(RESONANCE):
+                a = 2 * math.pi * (i / 4 + k / 3)
+                px, py = round(cx + math.cos(a) * rx), round(cy + math.sin(a) * ry)
+                ta = a - 0.6
+                tx, ty = round(cx + math.cos(ta) * rx), round(cy + math.sin(ta) * ry)
+                dim = tuple(int(c * 0.55) for c in color)
+                sprite.put(img, tx, ty, dim)                                    # rastro
+                for ox, oy in ((0, 0), (1, 0), (0, 1), (1, 1)):                 # frequência: 2x2, legível a 1x
+                    sprite.put(img, px + ox, py + oy, color)
+            out[f'weave_{i}'] = img
+    return out
 
 
 # ---------- Dragão-de-komodo ----------
@@ -255,13 +370,31 @@ def komodo_frames(art, mask):
                 out[column[0] - 1, x] = img[column[0], x]
         return out
 
+    def half_breathe(img):
+        """Meio fôlego (1.4.1): só o meio do dorso sobe."""
+        out = img.copy()
+        a = head_end + (tail_start - head_end) // 4
+        b = tail_start - (tail_start - head_end) // 4
+        for x in range(a, b):
+            column = np.where(img[:, x, 3] > 0)[0]
+            if len(column) and column[0] > 0:
+                out[column[0] - 1, x] = img[column[0], x]
+        return out
+
     half = w // 2
+    tip = tail_start + (w - tail_start) // 2
     frames = {
+        # 1.4.1: respiração em quatro tempos, cauda em três (a ponta sobe mais) e língua em três
         'komodo_rest_0': base,
-        'komodo_rest_1': breathe(base),
+        'komodo_rest_1': half_breathe(base),
+        'komodo_rest_2': breathe(base),
+        'komodo_rest_3': half_breathe(base),
         'komodo_blink': eye_closed(base),
         'komodo_tail_0': lift(base, tail_start, w, -1),
-        'komodo_tail_1': base,
+        'komodo_tail_1': lift(lift(base, tail_start, w, -1), tip, w, -1),
+        'komodo_tail_2': lift(base, tail_start, w, -1),
+        'komodo_tail_3': base,
+        'komodo_tongue_2': base,
         'komodo_sleep_0': eye_closed(retract(base)),
         'komodo_sleep_1': breathe(eye_closed(retract(base))),
         'komodo_tongue_0': retract(base),

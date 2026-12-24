@@ -51,11 +51,20 @@ public class Weapon extends Equipment {
     }
 
     /**
-     * Ataque ganho por nível: 15% do bônus base, no mínimo 3 (1.2: era 2). O mínimo maior é o caminho de recuperação de
-     * quem só encontrou armas simples — a forja da Chloe compensa parte da falta de sorte.
+     * Ataque ganho por nível da forja. 1.2: 15% do bônus base, no mínimo 3. 1.4: depende da raridade — a forja é o
+     * caminho de quem só achou armas simples (comum: no mínimo 5 por nível; incomum: 4) e não multiplica a vantagem de
+     * quem achou as melhores (épica: 12%; lendária: 10% por nível). Uma comum +5 chega perto de uma épica +0; uma
+     * lendária +5 não passa tanto à frente.
      */
     public int getUpgradeStep() {
-        return Math.max(3, (int) Math.round(super.getAttackBonus() * 0.15));
+        int base = super.getAttackBonus();
+        return switch (getRarity()) {
+            case COMMON -> Math.max(5, (int) Math.round(base * 0.15));
+            case UNCOMMON -> Math.max(4, (int) Math.round(base * 0.15));
+            case RARE -> Math.max(3, (int) Math.round(base * 0.14));
+            case EPIC -> Math.max(3, (int) Math.round(base * 0.12));
+            case LEGENDARY -> Math.max(3, (int) Math.round(base * 0.10));
+        };
     }
 
     /** Bônus de ataque com os aprimoramentos. */

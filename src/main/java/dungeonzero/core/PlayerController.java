@@ -86,10 +86,17 @@ final class PlayerController {
         if (combatAllowed && input.wasPressed(GameAction.DODGE)) {
             tryDodge(player, room);
         }
+        // 1.4 — besta: segurar o golpe trava a mira (anda de costas atirando para a frente) e dispara quando pronta
+        boolean rangedHold = combatAllowed && player.getWeaponCategory().isRanged() && input.isHeld(GameAction.ATTACK);
+        player.setAimLock(rangedHold);
         if (combatAllowed && input.wasPressed(GameAction.ATTACK)) {
+            player.aimFromInput(input.getMoveX(), input.getMoveY());
+            tryAttack(player, room);
+        } else if (rangedHold && player.canAttack() && player.getBolts() > 0) {
             tryAttack(player, room);
         }
         if (combatAllowed && input.wasPressed(GameAction.WEAPON_SKILL)) {
+            player.aimFromInput(input.getMoveX(), input.getMoveY());
             dungeonzero.items.WeaponAbility used = combat.getWeaponAbilities().tryActivate(player);
             if (used != null) {
                 events.onWeaponAbility(player, used);

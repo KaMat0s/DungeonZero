@@ -389,8 +389,10 @@ public final class GamePanel extends JPanel {
                 hud.render(hudG, manager);
                 resonanceHUD.render(hudG, manager);
                 if (manager.getState() == GameState.PLAYING && !manager.getCurrentRoom().isSafeZone()) {
+                    tutorialOverlay.setPadActive(manager.isPadActive());
                     tutorialOverlay.render(hudG, manager.getTutorial()); // no Santuário as dicas não cobrem as placas
                 }
+                hud.renderBossIntro(hudG, manager);
                 hudG.dispose();
                 HudFrame.reset();
             }

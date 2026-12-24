@@ -36,6 +36,14 @@ public interface CombatListener {
     default void onEnemyInterrupted(Enemy enemy) {
     }
 
+    /** Golpe que bateu numa defesa do inimigo (frente blindada, carapaça...): fator de dano recebido (1.4). */
+    default void onStrikeResisted(Enemy enemy, double factor) {
+    }
+
+    /** Golpe de adaga pelo flanco ou pelas costas (1.4). */
+    default void onFlankStrike(Enemy enemy, int damage) {
+    }
+
     /** Golpe crítico do jogador (chamado depois de onEnemyDamaged). */
     default void onCriticalHit(Enemy enemy, int damage) {
     }

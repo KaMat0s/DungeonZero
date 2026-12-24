@@ -127,7 +127,18 @@ public class Room {
             }
         }
         if (spawn == null) {
+            // Sem 'P': o piso mais perto do centro (1.4.1: layouts com obstáculo no meio, como o rochedo)
             spawn = new Point(width / 2, layout.length / 2);
+            int best = Integer.MAX_VALUE;
+            for (int r = 0; r < layout.length; r++) {
+                for (int c = 0; c < width; c++) {
+                    int d = (c - width / 2) * (c - width / 2) + (r - layout.length / 2) * (r - layout.length / 2);
+                    if (!grid[r][c].isSolid() && grid[r][c] != Tile.DOOR && d < best) {
+                        best = d;
+                        spawn = new Point(c, r);
+                    }
+                }
+            }
         }
         Room room = new Room(type, grid, spawn, enemySpawns, chestTiles, fountainTile);
         room.markers = markers;

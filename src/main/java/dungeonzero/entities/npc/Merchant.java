@@ -103,16 +103,19 @@ public class Merchant extends Entity {
     public String getSpriteKey() {
         String prefix = profile.getSpritePrefix();
         return switch (pose) {
-            case IDLE -> prefix + "_idle_" + frame(BREATH_SECONDS);
-            case GESTURE -> prefix + "_" + gesture + "_" + frame(GESTURE_SECONDS / 2);
-            case TALKING -> prefix + "_talk_" + frame(0.5);
+            case IDLE -> prefix + "_idle_" + frame(BREATH_SECONDS, MerchantProfile.LONG_FRAMES);
+            case GESTURE -> MerchantProfile.WORK_GESTURES.contains(gesture)
+                    ? prefix + "_" + gesture + "_" + frame(GESTURE_SECONDS, MerchantProfile.LONG_FRAMES)
+                    : prefix + "_" + gesture + "_" + frame(GESTURE_SECONDS / 2, MerchantProfile.FRAMES);
+            case TALKING -> prefix + "_talk_" + frame(0.5, MerchantProfile.FRAMES);
             case REACTING -> prefix + "_react_0";
         };
     }
 
-    private int frame(double cycleSeconds) {
+    /** Quadro de uma animação de {@code frames} quadros que dura {@code cycleSeconds}. */
+    private int frame(double cycleSeconds, int frames) {
         double t = pose == Pose.IDLE ? clock : poseTime;
-        return (int) Math.floor(t / (cycleSeconds / MerchantProfile.FRAMES)) % MerchantProfile.FRAMES;
+        return (int) Math.floor(t / (cycleSeconds / frames)) % frames;
     }
 
     private void setPose(Pose newPose) {

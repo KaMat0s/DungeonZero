@@ -6,7 +6,7 @@
 
     <groupId>br.com.dungeonzero</groupId>
     <artifactId>dungeon-zero</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.1</version>
     <packaging>jar</packaging>
 
     <name>Dungeon Zero</name>
@@ -18,12 +18,19 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <main.class>dungeonzero.Main</main.class>
         <!-- Versão numérica usada também pelo jpackage (o Windows exige o formato X.Y.Z). -->
-        <app.version>1.3.0</app.version>
+        <app.version>1.4.1</app.version>
         <junit.version>5.10.2</junit.version>
     </properties>
 
     <dependencies>
-        <!-- Única dependência do projeto, usada apenas nos testes. -->
+        <!-- 1.4: controle XInput no Windows (JNA, Apache 2.0). Vai dentro do DungeonZero.jar (shade); sem ela o
+             jogo segue só no teclado (dungeonzero.systems.gamepad.Gamepads). -->
+        <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+            <version>5.14.0</version>
+        </dependency>
+        <!-- Usada apenas nos testes. -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -33,7 +40,7 @@
     </dependencies>
 
     <build>
-        <!-- Gera target/DungeonZero.jar (sem dependências de execução: o JAR já é executável). -->
+        <!-- Gera target/DungeonZero.jar (executável, com a JNA dentro pelo maven-shade-plugin). -->
         <finalName>DungeonZero</finalName>
         <plugins>
             <plugin>
@@ -90,6 +97,32 @@
                         </manifestEntries>
                     </archive>
                 </configuration>
+            </plugin>
+            <!-- 1.4: JAR único executável com a JNA dentro (o jpackage e o "java -jar" continuam com um arquivo só). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.3</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>net.java.dev.jna:jna</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                        <exclude>META-INF/versions/**</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

@@ -25,6 +25,16 @@ import dungeonzero.utils.GameConfig;
  *       ondas de choque duplas e, depois de cada combinação, o núcleo fica exposto (dano extra).</li>
  * </ul>
  * Todo ataque é anunciado; a dificuldade vem das combinações e do controle de espaço, não da vida.
+ * <p>1.4.1 — identidade da corrupção:</p>
+ * <ul>
+ *   <li>Pulsos dos cristais (fase 2): um cristal vivo por vez, em rodízio a cada {@link #PULSE_INTERVAL} s, ergue um
+ *       anel de lascas anunciado ({@link #PULSE_WARNING} s) e deixa uma poça de corrupção — chegar perto dos cristais
+ *       exige ler o pulso;</li>
+ *   <li>Transição para o Colapso: os cristais que sobraram implodem (explosões anunciadas, {@link #IMPLODE_WARNING} s)
+ *       e quatro rachaduras de cristal partem do núcleo em cruz;</li>
+ *   <li>Ressonância no Colapso: com o núcleo exposto, uma habilidade de Ressonância o desestabiliza — o núcleo fica
+ *       exposto mais {@link Malakar#RESONANCE_EXTENSION} s (uma vez por exposição).</li>
+ * </ul>
  */
 public final class MalakarAI extends BossBehavior {
 
@@ -37,7 +47,16 @@ public final class MalakarAI extends BossBehavior {
     /** Posições dos cristais (tiles) na arena padrão dos chefes. */
     private static final int[][] CRYSTAL_TILES = {{9, 4}, {20, 4}, {9, 15}, {20, 15}};
 
+    public static final double PULSE_INTERVAL = 5.5;
+    public static final double PULSE_WARNING = 0.8;
+    public static final double PULSE_RADIUS = 46;
+    public static final double IMPLODE_WARNING = 1.0;
     private boolean crystalsSpawned;
+    private double pulseTimer = PULSE_INTERVAL;
+    private int pulseIndex;
+    private int pulses;
+    private int implosions;
+    private int cracks;
     private boolean crystalsSeen;
     private int lastCrystals;
     private int waves;
@@ -220,6 +239,76 @@ public final class MalakarAI extends BossBehavior {
         crystalsSeen |= alive > 0;
         lastCrystals = alive;
         boss.setEmpoweringCrystals(alive);
+        // Pulsos dos cristais: um por vez, em rodízio, sempre anunciados.
+        if (alive > 0 && boss.isAlive() && boss.getPhase() == 2) {
+            pulseTimer -= dt;
+            if (pulseTimer <= 0) {
+                pulseTimer = PULSE_INTERVAL;
+                java.util.List<Enemy> living = new java.util.ArrayList<>();
+                for (Enemy e : w.room().getEnemies()) {
+                    if (e instanceof CorruptionCrystal && e.isAlive()) {
+                        living.add(e);
+                    }
+                }
+                Enemy c = living.get(pulseIndex++ % living.size());
+                int damage = Math.max(1, (int) Math.round(boss.getAttack() * 0.45));
+                for (int i = 0; i < 6; i++) {
+                    double a = Math.PI * 2 * i / 6;
+                    double x = c.getCenterX() + Math.cos(a) * PULSE_RADIUS;
+                    double y = c.getCenterY() + Math.sin(a) * PULSE_RADIUS * 0.75;
+                    if (!w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                        w.room().getHazards().add(Hazard.spike(x, y, 16, PULSE_WARNING, damage));
+                    }
+                }
+                w.room().getHazards().add(Hazard.pool(c.getCenterX(), c.getCenterY() + 6, 30, 4.0));
+                pulses++;
+            }
+        }
+        if (boss.consumeResonanceDisruption()) {
+            w.events().onBossMechanic(ctl, "a ressonância desestabiliza o núcleo");
+        }
+    }
+
+    /** Transição para o Colapso: cristais restantes implodem e o núcleo racha em cruz. */
+    private void collapse(AIController ctl, AIWorld w) {
+        Malakar boss = (Malakar) ctl.getEnemy();
+        int damage = Math.max(1, (int) Math.round(boss.getAttack() * 0.7));
+        for (Enemy e : w.room().getEnemies()) {
+            if (e instanceof CorruptionCrystal && e.isAlive()) {
+                w.room().getHazards().add(Hazard.blast(e.getCenterX(), e.getCenterY(), 54, IMPLODE_WARNING, damage)
+                        .markCrystal());
+                e.takeDamage(e.getHp()); // implode: não conta como quebra do jogador
+                implosions++;
+            }
+        }
+        crystalsSeen = false; // sem o cambalear de "todos quebrados": a implosão é dele
+        lastCrystals = 0;
+        for (int k = 0; k < 4; k++) {
+            double a = Math.PI / 4 + k * Math.PI / 2;
+            for (int i = 1; i <= 6; i++) {
+                double d = 40 + i * 32;
+                double x = boss.getCenterX() + Math.cos(a) * d;
+                double y = boss.getCenterY() + 6 + Math.sin(a) * d * 0.8;
+                if (w.room().isSolid((int) Math.floor(x / T), (int) Math.floor(y / T))) {
+                    break;
+                }
+                w.room().getHazards().add(Hazard.spike(x, y, 18, 0.9 + i * 0.1, damage));
+            }
+            cracks++;
+        }
+        w.events().onBossMechanic(ctl, "o colapso: os cristais implodem e o núcleo racha");
+    }
+
+    public int getPulses() {
+        return pulses;
+    }
+
+    public int getImplosions() {
+        return implosions;
+    }
+
+    public int getCracks() {
+        return cracks;
     }
 
     @Override
@@ -240,6 +329,7 @@ public final class MalakarAI extends BossBehavior {
                 }
             }
         } else if (phase == 3) {
+            collapse(ctl, w);
             ((Malakar) ctl.getEnemy()).exposeCore(3.0); // a instabilidade começa com o núcleo à mostra
         }
     }

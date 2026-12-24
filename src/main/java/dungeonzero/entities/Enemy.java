@@ -157,12 +157,30 @@ public abstract class Enemy extends Entity {
         return false;
     }
 
+    private double velocityX;
+    private double velocityY;
+
+    /** Velocidade medida (px/s, suavizada). */
+    public double getVelocityX() {
+        return velocityX;
+    }
+
+    public double getVelocityY() {
+        return velocityY;
+    }
+
     @Override
     public void update(double deltaSeconds) {
         animationTime += deltaSeconds;
         moving = Math.abs(getX() - lastX) + Math.abs(getY() - lastY) > 0.05;
         measuredSpeed = deltaSeconds > 0 && !Double.isNaN(lastX)
                 ? Math.hypot(getX() - lastX, getY() - lastY) / deltaSeconds : 0;
+        if (deltaSeconds > 0 && !Double.isNaN(lastX)) {
+            // velocidade medida, suavizada (1.4: mira da besta e leitura de movimento); empurrões contam
+            double k = Math.min(1, deltaSeconds * 12);
+            velocityX += ((getX() - lastX) / deltaSeconds - velocityX) * k;
+            velocityY += ((getY() - lastY) / deltaSeconds - velocityY) * k;
+        }
         lastX = getX();
         lastY = getY();
         attackCooldown = Math.max(0, attackCooldown - deltaSeconds * (empowerTimer > 0 ? EMPOWER_RATE : 1));
@@ -232,7 +250,7 @@ public abstract class Enemy extends Entity {
         double gait = nominal > 0 && moving && !isContactAttackActive() ? measuredSpeed / nominal : 1.0;
         animation.update(deltaSeconds, new AnimationInput(isAlive(), moving, running, isWindingUp(),
                 getWindupProgress(), windupKind == StrikeKind.FEINT, hurtSignal, isStunned() || isPostureBroken(),
-                isHoldingSpecialPose(), facingX, facingY, gait));
+                isHoldingSpecialPose(), facingX, facingY, gait, isPostureBroken()));
         hurtSignal = false;
     }
 

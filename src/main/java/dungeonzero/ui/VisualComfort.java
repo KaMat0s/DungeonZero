@@ -9,6 +9,31 @@ public final class VisualComfort {
     private static volatile boolean reduceFlashes;
     /** Brilho escolhido nas opções (0–100; 1.3). */
     private static volatile int brightness = dungeonzero.systems.GameOptions.DEFAULT_BRIGHTNESS;
+    /** Tamanho do texto da interface (1.4). */
+    private static volatile double textScale = 1.0;
+    private static final java.util.Map<java.awt.Font, java.awt.Font> SCALED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile double scaledFor = 1.0;
+
+    public static void setTextScale(double scale) {
+        textScale = Math.max(1.0, Math.min(1.5, scale));
+    }
+
+    public static double getTextScale() {
+        return textScale;
+    }
+
+    /** Fonte da interface no tamanho escolhido nas opções (fontes derivadas ficam em cache). */
+    public static java.awt.Font font(java.awt.Font base) {
+        double s = textScale;
+        if (s == 1.0) {
+            return base;
+        }
+        if (s != scaledFor) {
+            SCALED.clear();
+            scaledFor = s;
+        }
+        return SCALED.computeIfAbsent(base, b -> b.deriveFont((float) (b.getSize2D() * s)));
+    }
 
     private VisualComfort() {
     }

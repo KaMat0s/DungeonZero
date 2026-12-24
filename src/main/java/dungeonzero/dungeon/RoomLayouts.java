@@ -398,14 +398,222 @@ public final class RoomLayouts {
             "##############################"
     };
 
+    /** Criptas (1.4.1): ossuário assimétrico — muro em L, câmara lateral com duas entradas e área aberta embaixo. */
+    public static final String[] CRYPT_OSSUARY = {
+            "##############################",
+            "#####T####T############T######",
+            "#............................#",
+            "#............................#",
+            "#...#######..................#",
+            "#...#######.......########...#",
+            "#...##......e.....#..........#",
+            "#...##............#...e......#",
+            "#...##.....O.................#",
+            "#............................#",
+            "#.......e....................#",
+            "#.................e..........#",
+            "#.......O...........####.....#",
+            "####................####.e...#",
+            "####................####.....#",
+            "####.......e.................#",
+            "#..................e....O....#",
+            "#.....e......................#",
+            "#............................#",
+            "##############################"
+    };
+
+    /** Criptas (1.4.1): galeria de nichos à esquerda (combate de esquina) e salão de pilares à direita. */
+    public static final String[] CRYPT_GALLERY = {
+            "##############################",
+            "#######T##T###########T#######",
+            "#............................#",
+            "#............................#",
+            "#..#########..........e......#",
+            "#..#...#...#.......O.....O...#",
+            "#..#.e.#.e.#.................#",
+            "#............................#",
+            "#.................e..........#",
+            "#............................#",
+            "#............e.......##......#",
+            "#....................##......#",
+            "#..#.e.#...#.........##......#",
+            "#..#...#.e.#.................#",
+            "#..#########.......O.....O...#",
+            "#............................#",
+            "#.......................e....#",
+            "#............................#",
+            "#............................#",
+            "##############################"
+    };
+
+    /** Cavernas (1.4.1): fenda diagonal que divide a sala, com duas travessias e as pontas abertas (quatro caminhos). */
+    public static final String[] CAVE_RIFT = {
+            "##############################",
+            "#####T####T############T######",
+            "#............................#",
+            "#.......e....................#",
+            "#....#..............e........#",
+            "#....###.....................#",
+            "#.....####...............e...#",
+            "#.......###..................#",
+            "#....e....##.................#",
+            "#..........#.................#",
+            "#............................#",
+            "#................#...........#",
+            "#.........e......###.........#",
+            "#.................###........#",
+            "#...................#........#",
+            "#......................##....#",
+            "#.....e...........e....##....#",
+            "#......................e.....#",
+            "#............................#",
+            "##############################"
+    };
+
+    /** Cavernas (1.4.1): câmara aberta com aglomerados de rocha e pilares desencontrados (combate aberto com cobertura). */
+    public static final String[] CAVE_CHAMBER = {
+            "##############################",
+            "######T###T###########T#######",
+            "#............................#",
+            "#............................#",
+            "#....##..e........e...##.....#",
+            "#....##...............##..e..#",
+            "#...........O................#",
+            "#............................#",
+            "#......O......e.........O....#",
+            "#............................#",
+            "#......................e.....#",
+            "#............................#",
+            "#....e..............###......#",
+            "#........##.........###......#",
+            "#........##......O...........#",
+            "#............e...........##..#",
+            "#........................##..#",
+            "#..................e.........#",
+            "#............................#",
+            "##############################"
+    };
+
+    /** Cavernas (1.4.1): três túneis ligados por passagens desencontradas (combate em corredor). */
+    public static final String[] CAVE_TUNNELS = {
+            "##############################",
+            "#####T####T############T######",
+            "#............................#",
+            "#...e.....e..........e....e..#",
+            "#............................#",
+            "######...#####..#######...####",
+            "######...#####..#######...####",
+            "######...#####..#######...####",
+            "#............................#",
+            "#.......e....................#",
+            "#...................e........#",
+            "#............................#",
+            "###...########..####...#######",
+            "###...########..####...#######",
+            "###...########..####...#######",
+            "#............................#",
+            "#........e...............e...#",
+            "#............................#",
+            "#............................#",
+            "##############################"
+    };
+
+    /** Cavernas (1.4.1): rochedo central deslocado que obriga a circular; cobertura menor no canto. */
+    public static final String[] CAVE_BOULDER = {
+            "##############################",
+            "######T###T#############T#####",
+            "#............................#",
+            "#............................#",
+            "#....e......e........###..e..#",
+            "#....................###.....#",
+            "#....................###.....#",
+            "#.......#########............#",
+            "#.......#########............#",
+            "#....e..#########..O.........#",
+            "#.......#########............#",
+            "#.......#########............#",
+            "#.......#########...e........#",
+            "#............................#",
+            "#.......................O....#",
+            "#....O.....e.................#",
+            "#................e...........#",
+            "#......................e.....#",
+            "#............................#",
+            "##############################"
+    };
+
+    /** Fundição (1.4.1): linha de montagem — canais de metal curtos em cima e um longo embaixo (duas pontes e as pontas), prensas e respiradouros. */
+    public static final String[] FOUNDRY_ASSEMBLY = {
+            "##############################",
+            "#####T####T############T######",
+            "#............................#",
+            "#..e.......p.............p...#",
+            "#....p.....e.......p......e..#",
+            "#............................#",
+            "#...mmmmm..........mmm..mm...#",
+            "#............................#",
+            "#....e..................e....#",
+            "#.......v....................#",
+            "#.........k..........v.......#",
+            "#...........e.....2..........#",
+            "#............................#",
+            "#..mm..mmmmmmm..mmmmmmmmmmm..#",
+            "#............................#",
+            "#............................#",
+            "#......e.............####....#",
+            "#..................e.####....#",
+            "#....................####....#",
+            "##############################"
+    };
+
+    /** Fundição (1.4.1): galpão em L — bloco de maquinário num quadrante, relé, placa e respiradouro. */
+    public static final String[] FOUNDRY_DEPOT = {
+            "##############################",
+            "#####T####T############T######",
+            "#.................############",
+            "#.................############",
+            "#...e...O...e.....############",
+            "#.................############",
+            "#...............e.############",
+            "#.................############",
+            "#...........O................#",
+            "#.....1..............e.......#",
+            "#............................#",
+            "#........e..............k....#",
+            "#...............v............#",
+            "#...mmmmmm...................#",
+            "#...mmmmmm............O..e...#",
+            "#............................#",
+            "#...........e................#",
+            "#..................e.........#",
+            "#............................#",
+            "##############################"
+    };
     /** Layouts de combate da Fundição das Frequências (21–30). */
     public static final List<String[]> FOUNDRY_COMBAT_LAYOUTS = List.of(FOUNDRY_FURNACES, FOUNDRY_PRESSES,
-            FOUNDRY_RELAYS, FOUNDRY_CORRIDOR, FOUNDRY_HALL);
+            FOUNDRY_RELAYS, FOUNDRY_CORRIDOR, FOUNDRY_HALL, FOUNDRY_ASSEMBLY, FOUNDRY_DEPOT);
     public static final List<String> FOUNDRY_COMBAT_NAMES = List.of("fornalhas", "prensas", "relés",
-            "corredor industrial", "salão de engrenagens");
+            "corredor industrial", "salão de engrenagens", "linha de montagem", "galpão em L");
 
-    /** Layouts disponíveis para salas de combate. */
+    /** Layouts de combate comuns às Criptas e às Cavernas (até a 1.4, os únicos dos dois biomas). */
     public static final List<String[]> COMBAT_LAYOUTS = List.of(COMBAT_PILLARS, COMBAT_HALLS, COMBAT_CRYPT);
+    public static final List<String> COMBAT_NAMES = List.of("salão de pilares", "muros baixos", "cripta");
+
+    /** Criptas do Esquecimento (1–5): os comuns + ossuário e galeria (1.4.1). */
+    public static final List<String[]> CRYPT_COMBAT_LAYOUTS = List.of(COMBAT_PILLARS, COMBAT_HALLS, COMBAT_CRYPT,
+            CRYPT_OSSUARY, CRYPT_GALLERY);
+    public static final List<String> CRYPT_COMBAT_NAMES = List.of("salão de pilares", "muros baixos", "cripta",
+            "ossuário", "galeria de nichos");
+
+    /** Cavernas da Corrupção (6–20): os comuns + fenda, câmara, túneis e rochedo (1.4.1). */
+    public static final List<String[]> CAVERN_COMBAT_LAYOUTS = List.of(COMBAT_PILLARS, COMBAT_HALLS, COMBAT_CRYPT,
+            CAVE_RIFT, CAVE_CHAMBER, CAVE_TUNNELS, CAVE_BOULDER);
+    public static final List<String> CAVERN_COMBAT_NAMES = List.of("salão de pilares", "muros baixos", "cripta",
+            "fenda", "câmara de cristais", "túneis", "rochedo");
+
+    /** Todos os layouts novos da 1.4.1 (para os testes e as capturas). */
+    public static final List<String[]> LAYOUTS_141 = List.of(CRYPT_OSSUARY, CRYPT_GALLERY, CAVE_RIFT, CAVE_CHAMBER,
+            CAVE_TUNNELS, CAVE_BOULDER, FOUNDRY_ASSEMBLY, FOUNDRY_DEPOT);
 
     private RoomLayouts() {
     }
@@ -469,5 +677,18 @@ public final class RoomLayouts {
 
     public static Room createCombatRoom(Random random) {
         return Room.fromLayout(RoomType.COMBAT, COMBAT_LAYOUTS.get(random.nextInt(COMBAT_LAYOUTS.size())));
+    }
+
+    /** Sala de combate do bioma (1.4.1): Criptas e Cavernas sorteiam entre os comuns e os próprios. */
+    public static Room createCombatRoom(Random random, Biome biome) {
+        if (biome == Biome.FOUNDRY) {
+            return createFoundryCombatRoom(random);
+        }
+        List<String[]> layouts = biome == Biome.CRYPTS ? CRYPT_COMBAT_LAYOUTS : CAVERN_COMBAT_LAYOUTS;
+        List<String> names = biome == Biome.CRYPTS ? CRYPT_COMBAT_NAMES : CAVERN_COMBAT_NAMES;
+        int i = random.nextInt(layouts.size());
+        Room room = Room.fromLayout(RoomType.COMBAT, layouts.get(i));
+        room.setLayoutName(names.get(i));
+        return room;
     }
 }

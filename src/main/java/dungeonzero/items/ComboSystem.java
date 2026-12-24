@@ -33,20 +33,20 @@ public final class ComboSystem {
                 step("Corte rápido", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
                 step("Corte reverso", 0.95, 1.0, 1.1, null, 0, 0.9, 0.9, 1.0, 1.0, 6, 0),
                 step("Perfuração", 1.0, 1.1, 0.8, null, 0, 0.9, 0.9, 1.1, 1.0, 6, 0),
-                step("Golpe de saída", 1.35, 1.15, 1.2, null, 0, 1.0, 1.35, 1.4, 1.6, 12, 0)));
+                step("Golpe de saída", 1.25, 1.15, 1.2, null, 0, 1.0, 1.35, 1.4, 1.6, 12, 0))); // 1.4: 1,35 → 1,25
         MOVESETS.put(WeaponCategory.DUAL_BLADES, List.of(
                 step("Lâmina direita", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
                 step("Lâmina esquerda", 0.95, 1.0, 1.0, null, 0, 0.9, 0.9, 1.0, 1.0, 3, 0),
                 step("Tesoura", 1.0, 1.0, 1.3, null, 0, 0.9, 0.9, 1.0, 1.0, 3, 2),
                 step("Lâmina direita", 1.0, 1.0, 1.0, null, 0, 0.9, 0.9, 1.0, 1.0, 3, 0),
-                step("Redemoinho", 1.3, 1.0, 1.0, HitboxShape.ARC, 0, 1.2, 1.5, 1.3, 1.3, 0, 4)));
+                step("Redemoinho", 1.2, 1.0, 1.0, HitboxShape.ARC, 0, 1.2, 1.5, 1.3, 1.3, 0, 4))); // 1.4: 1,3 → 1,2
         MOVESETS.put(WeaponCategory.SABER, List.of(
                 step("Corte", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
                 step("Corte cruzado", 1.05, 1.05, 1.2, null, 0, 0.95, 0.95, 1.05, 1.0, 4, 0),
-                step("Talho", 1.35, 1.1, 1.3, null, 0, 1.05, 1.4, 1.3, 1.3, 8, 2)));
+                step("Talho", 1.25, 1.1, 1.3, null, 0, 1.05, 1.4, 1.3, 1.3, 8, 2))); // 1.4: 1,35 → 1,25
         MOVESETS.put(WeaponCategory.AXE, List.of(
                 step("Talho", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
-                step("Machadada", 1.5, 1.05, 0.55, HitboxShape.FRONT, 0.08, 1.1, 1.5, 1.6, 1.4, 6, 1)));
+                step("Machadada", 1.5, 1.05, 0.55, HitboxShape.FRONT, 0.08, 1.1, 1.35, 1.6, 1.4, 6, 1))); // 1.4: recuperação 1,5 → 1,35
         MOVESETS.put(WeaponCategory.HAMMER, List.of(
                 step("Pancada", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
                 step("Esmagamento", 1.65, 0.9, 1.0, HitboxShape.ARC, 0.12, 1.2, 1.6, 1.9, 1.8, 0, 0)));
@@ -69,9 +69,10 @@ public final class ComboSystem {
                 step("Giro completo", 1.35, 1.2, 1.2, null, 0.06, 1.2, 1.7, 1.5, 1.6, 0, 0)));
         MOVESETS.put(WeaponCategory.GAUNTLETS, List.of(
                 step("Direto", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
-                step("Cruzado", 1.0, 1.0, 1.0, null, 0, 0.9, 0.9, 1.0, 1.0, 4, 0),
-                step("Gancho", 1.05, 1.0, 1.2, null, 0, 0.9, 0.9, 1.15, 1.0, 4, 0),
-                step("Martelo de punho", 1.5, 1.1, 1.3, null, 0.05, 1.1, 1.45, 2.0, 1.8, 8, 2)));
+                step("Cruzado", 1.0, 1.0, 1.0, null, 0, 0.9, 1.0, 1.0, 1.0, 4, 0),
+                step("Gancho", 1.05, 1.0, 1.2, null, 0, 0.9, 1.0, 1.15, 1.0, 4, 0),
+                // 1.4: recuperação dos golpes do meio 0,9 → 1,0; golpe final 1,5 → 1,35 e postura 2,0 → 1,7
+                step("Martelo de punho", 1.35, 1.1, 1.3, null, 0.05, 1.1, 1.45, 1.7, 1.8, 8, 2)));
         MOVESETS.put(WeaponCategory.CROSSBOW, List.of(
                 step("Disparo", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0)));
     }

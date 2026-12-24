@@ -70,6 +70,36 @@ public final class CheckpointManager {
         return lastOk;
     }
 
+    /**
+     * Grava o checkpoint já, nesta thread (1.4: ao entrar no andar). Assim ele está no disco antes de qualquer
+     * salvamento do andar novo: um fechamento no meio da troca de andar nunca deixa o salvo à frente do checkpoint.
+     *
+     * @return falso se não há disco ou a gravação falhou (fica guardada para tentar de novo)
+     */
+    public boolean recordNow(Properties snapshot, String expeditionId, int floor) {
+        if (file == null) {
+            return false;
+        }
+        Properties p = new Properties();
+        p.putAll(snapshot);
+        p.setProperty("expedition.id", expeditionId);
+        p.setProperty("checkpoint.floor", String.valueOf(floor));
+        p.remove("pending.retry");
+        boolean ok = writer.writeNow(p);
+        RunSave.log(file, (ok ? "checkpoint gravado: andar " : "FALHA ao gravar o checkpoint do andar ") + floor);
+        return ok;
+    }
+
+    /** Tenta de novo uma gravação de checkpoint que falhou. */
+    public boolean retryFailed() {
+        return writer != null && writer.retryFailed();
+    }
+
+    /** Há um checkpoint que não chegou ao disco. */
+    public boolean hasFailedWrite() {
+        return writer != null && writer.hasFailedWrite();
+    }
+
     /** Espera as gravações agendadas (antes de ler, retomar ou fechar o jogo). */
     public void flush() {
         if (writer != null) {

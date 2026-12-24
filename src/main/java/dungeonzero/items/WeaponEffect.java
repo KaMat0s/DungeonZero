@@ -61,7 +61,15 @@ public enum WeaponEffect {
             ResonanceBonus.NONE),
     /** Martelo do Núcleo (lendário): pulso de cristal a cada três golpes que acertam. */
     CORE_PULSE("A cada 3 golpes que acertam, o núcleo pulsa: 40% do dano em até 4 inimigos a 70 px e"
-            + " os atingidos ficam corroídos", ResonanceBonus.NONE);
+            + " os atingidos ficam corroídos", ResonanceBonus.NONE),
+    // ---------- 1.4 ----------
+    /** Adaga de Cristal Partido: o flanco abre um corte. */
+    LACERATE("Golpe pelo flanco abre um corte: 3 pulsos de 12% do ataque em 3 s (renova)", ResonanceBonus.NONE),
+    /** Estilete de Cobre: golpe logo depois de esquivar. */
+    AMBUSH("Golpe até 0,6 s depois de uma esquiva: crítico garantido (uma vez por esquiva)", ResonanceBonus.NONE);
+
+    public static final double LACERATE_TICK = 0.12;
+    public static final double AMBUSH_WINDOW = 0.6;
 
     public static final int CORE_PULSE_HITS = 3;
     public static final double CORE_PULSE_DAMAGE = 0.4;

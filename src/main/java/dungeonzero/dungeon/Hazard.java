@@ -71,6 +71,42 @@ public final class Hazard {
         return slag;
     }
 
+    private boolean mycelium;
+
+    /** Micélio do Mantenedor Fúngico (1.4.1): poça temporária com desenho de fios de fungo. */
+    public Hazard markMycelium() {
+        mycelium = true;
+        return this;
+    }
+
+    public boolean isMycelium() {
+        return mycelium;
+    }
+
+    private boolean sweep;
+
+    /** Varredura da Recalibração do Axioma (1.4.1): eco desenhado como faixa de varredura (célula cheia). */
+    public Hazard markSweep() {
+        sweep = true;
+        return this;
+    }
+
+    public boolean isSweep() {
+        return sweep;
+    }
+
+    private boolean crystal;
+
+    /** Implosão de cristal (Malakar, 1.4.1): mesma regra do BLAST, desenho de cristal em vez de cogumelo. */
+    public Hazard markCrystal() {
+        crystal = true;
+        return this;
+    }
+
+    public boolean isCrystal() {
+        return crystal;
+    }
+
     /** Cristais que brotam: aviso curto e um golpe. */
     public static Hazard spike(double x, double y, double radius, double warning, int damage) {
         return new Hazard(Kind.SPIKE, x, y, radius, warning, 0.45, damage);

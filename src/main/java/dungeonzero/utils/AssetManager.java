@@ -25,8 +25,6 @@ import java.util.Set;
  */
 public final class AssetManager {
 
-    private static final String[] DIRECTIONS = {"down", "up", "right"};
-    private static final int WALK_FRAMES = 3;
     private static final String FLASH_SUFFIX = "_flash";
     private static final String LEFT_SUFFIX = "_left";
 
@@ -42,9 +40,18 @@ public final class AssetManager {
     private final Map<String, BufferedImage> sprites = new HashMap<>();
     private final Map<String, BufferedImage> unscaled = new HashMap<>();
     /** Folhas de animação dos inimigos (uma por espécie, na resolução da tela). */
-    private final Map<String, BufferedImage> animationSheets = new HashMap<>();
+    /**
+     * Quadros das folhas de animação recortados no conteúdo (1.4.1): a folha inteira não fica na memória — só cada
+     * quadro, sem as bordas vazias da célula, com o deslocamento até o canto da célula (as âncoras não mudam).
+     */
+    private final Map<FrameKey, AnimFrame> croppedFrames = new HashMap<>();
+    private final java.util.Set<String> loadedSets = new java.util.HashSet<>();
     /** Quadros recortados das folhas, criados na primeira vez que aparecem (espelhado e clarão também). */
     private final Map<FrameKey, BufferedImage> animationFrames = new HashMap<>();
+
+    /** Quadro recortado: imagem e posição dela dentro da célula (canto superior esquerdo). */
+    public record AnimFrame(BufferedImage image, int offX, int offY) {
+    }
 
     private record FrameKey(String set, int row, int col, boolean left, boolean flash) {
     }
@@ -104,44 +111,103 @@ public final class AssetManager {
                 if (sheet.getWidth() < set.columns() * set.getCellWidth() || sheet.getHeight() < rows * set.getCellHeight()) {
                     throw new IllegalStateException("Folha de animação menor que os clipes: " + name);
                 }
-                animationSheets.put(name, sheet);
+                cropFrames(set, sheet); // a folha inteira é descartada depois do recorte
             } catch (IOException e) {
                 throw new UncheckedIOException("Falha ao ler a folha de animação " + name, e);
             }
         }
     }
 
+    /** Recorta cada quadro declarado da folha no conteúdo (pixels com alfa) e guarda com o deslocamento. */
+    private void cropFrames(dungeonzero.animation.AnimationSet set, BufferedImage sheet) {
+        for (dungeonzero.animation.AnimationClip clip : set.getClips().values()) {
+            for (int col = 0; col < clip.frames(); col++) {
+                int x0 = col * set.getCellWidth();
+                int y0 = clip.row() * set.getCellHeight();
+                int minX = Integer.MAX_VALUE;
+                int minY = Integer.MAX_VALUE;
+                int maxX = -1;
+                int maxY = -1;
+                for (int y = 0; y < set.getCellHeight(); y++) {
+                    for (int x = 0; x < set.getCellWidth(); x++) {
+                        if ((sheet.getRGB(x0 + x, y0 + y) >>> 24) != 0) {
+                            minX = Math.min(minX, x);
+                            maxX = Math.max(maxX, x);
+                            minY = Math.min(minY, y);
+                            maxY = Math.max(maxY, y);
+                        }
+                    }
+                }
+                AnimFrame frame;
+                if (maxX < 0) {
+                    frame = new AnimFrame(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), 0, 0);
+                } else {
+                    int w = maxX - minX + 1;
+                    int h = maxY - minY + 1;
+                    BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+                    int[] buf = sheet.getRGB(x0 + minX, y0 + minY, w, h, null, 0, w); // cópia exata (sem compor)
+                    img.setRGB(0, 0, w, h, buf, 0, w);
+                    frame = new AnimFrame(img, minX, minY);
+                }
+                croppedFrames.put(new FrameKey(set.getName(), clip.row(), col, false, false), frame);
+            }
+        }
+        loadedSets.add(set.getName());
+    }
+
     /**
-     * Quadro de uma folha de animação. A arte olha para a direita; {@code left} espelha (a âncora vira
-     * {@link dungeonzero.animation.AnimationSet#getMirroredAnchorX()}) e {@code flash} usa a silhueta branca de dano.
+     * Quadro recortado de uma animação (1.4.1), na posição dentro da célula. A arte olha para a direita;
+     * {@code left} espelha (a âncora vira {@link dungeonzero.animation.AnimationSet#getMirroredAnchorX()}) e
+     * {@code flash} usa a silhueta branca de dano. Espelhados e clarões são gerados uma vez e guardados (pequenos).
+     */
+    public AnimFrame animationSprite(dungeonzero.animation.AnimationSet set, int row, int col, boolean left,
+                                     boolean flash) {
+        FrameKey key = new FrameKey(set.getName(), row, col, left, flash);
+        AnimFrame cached = croppedFrames.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        if (!left && !flash) {
+            throw new IllegalArgumentException(loadedSets.contains(set.getName())
+                    ? "Quadro fora dos clipes: " + set.getName() + " " + row + "," + col
+                    : "Folha de animação não carregada: " + set.getName());
+        }
+        AnimFrame base = animationSprite(set, row, col, false, false);
+        BufferedImage img = base.image();
+        int offX = base.offX();
+        if (left) {
+            img = PixelArt.flipHorizontal(img);
+            offX = set.getCellWidth() - base.offX() - img.getWidth();
+        }
+        if (flash) {
+            img = PixelArt.whiteSilhouette(img);
+        }
+        AnimFrame frame = new AnimFrame(img, offX, base.offY());
+        croppedFrames.put(key, frame);
+        return frame;
+    }
+
+    /**
+     * Quadro com o tamanho da célula (compatibilidade: ferramentas e testes). O jogo desenha com
+     * {@link #animationSprite}; este monta a célula a partir do recorte e guarda o resultado.
      */
     public BufferedImage animationFrame(dungeonzero.animation.AnimationSet set, int row, int col, boolean left,
                                         boolean flash) {
         FrameKey key = new FrameKey(set.getName(), row, col, left, flash);
-        BufferedImage cached = animationFrames.get(key);
+        BufferedImage cached = fullCells.get(key);
         if (cached != null) {
             return cached;
         }
-        BufferedImage frame;
-        if (left || flash) {
-            frame = animationFrame(set, row, col, false, false);
-            if (left) {
-                frame = PixelArt.flipHorizontal(frame);
-            }
-            if (flash) {
-                frame = PixelArt.whiteSilhouette(frame);
-            }
-        } else {
-            BufferedImage sheet = animationSheets.get(set.getName());
-            if (sheet == null) {
-                throw new IllegalArgumentException("Folha de animação não carregada: " + set.getName());
-            }
-            frame = sheet.getSubimage(col * set.getCellWidth(), row * set.getCellHeight(), set.getCellWidth(),
-                    set.getCellHeight());
-        }
-        animationFrames.put(key, frame);
-        return frame;
+        AnimFrame f = animationSprite(set, row, col, left, flash);
+        BufferedImage cell = new BufferedImage(set.getCellWidth(), set.getCellHeight(), BufferedImage.TYPE_INT_ARGB);
+        int w = f.image().getWidth();
+        int h = f.image().getHeight();
+        cell.setRGB(f.offX(), f.offY(), w, h, f.image().getRGB(0, 0, w, h, null, 0, w), 0, w);
+        fullCells.put(key, cell);
+        return cell;
     }
+
+    private final Map<FrameKey, BufferedImage> fullCells = new HashMap<>();
 
     /** Imagem original (sem ampliação) de um PNG empacotado, para recortes e composições. */
     public BufferedImage original(String key) {
@@ -224,7 +290,7 @@ public final class AssetManager {
         return image;
     }
 
-    /** Sprite do herói para a direção ("down", "up", "left", "right") e quadro de animação (0 a 2). */
+    /** Quadro de caminhada do herói (direção "down", "up", "left", "right"; quadro 0 a 3), pés na última linha. */
     public BufferedImage hero(String direction, int frame) {
         return get("hero_" + direction + "_" + frame);
     }
@@ -246,25 +312,38 @@ public final class AssetManager {
         return Collections.unmodifiableSet(sprites.keySet());
     }
 
+    /** Herói "Modelo D" (1.4.1): quadros da referência aprovada, clipes e armas na mão. */
+    private HeroAtlas heroAtlas;
+
+    public HeroAtlas heroAtlas() {
+        return heroAtlas;
+    }
+
     private void loadHero() {
-        String[][][] grids = {
-                {SpriteData.HERO_DOWN_0, SpriteData.HERO_DOWN_1, SpriteData.HERO_DOWN_2},
-                {SpriteData.HERO_UP_0, SpriteData.HERO_UP_1, SpriteData.HERO_UP_2},
-                {SpriteData.HERO_RIGHT_0, SpriteData.HERO_RIGHT_1, SpriteData.HERO_RIGHT_2}
-        };
-        for (int d = 0; d < DIRECTIONS.length; d++) {
-            for (int f = 0; f < WALK_FRAMES; f++) {
-                registerGrid("hero_" + DIRECTIONS[d] + "_" + f, grids[d][f]);
-            }
-        }
-        for (int f = 0; f < WALK_FRAMES; f++) {
-            sprites.put("hero_left_" + f, PixelArt.flipHorizontal(get("hero_right_" + f)));
-        }
-        // Imagens residuais azuladas da esquiva (uma por direção).
+        heroAtlas = new HeroAtlas();
+        // quadros de caminhada (compatibilidade: hero_<dir>_<quadro>) e imagens residuais azuladas da esquiva
         for (String dir : new String[]{"down", "up", "left", "right"}) {
-            sprites.put("hero_ghost_" + dir, PixelArt.tintedSilhouette(get("hero_" + dir + "_0"),
+            HeroAtlas.Frame[] walk = heroAtlas.clip("walk.one." + dir);
+            for (int f = 0; f < walk.length; f++) {
+                sprites.put("hero_" + dir + "_" + f, footAligned(heroAtlas.body(walk[f].body())));
+            }
+            HeroAtlas.Frame idle = heroAtlas.clip("idle.one." + dir)[0];
+            sprites.put("hero_ghost_" + dir, PixelArt.tintedSilhouette(footAligned(heroAtlas.body(idle.body())),
                     Palette.RES_BLUE, 255));
         }
+    }
+
+    /** Corpo com os pés no centro da última linha (para quem posiciona o sprite pela hitbox). */
+    static BufferedImage footAligned(HeroAtlas.Body body) {
+        int left = -body.offX();
+        int right = body.image().getWidth() + body.offX();
+        int half = Math.max(left, right);
+        int h = -body.offY() + 1;
+        BufferedImage out = new BufferedImage(half * 2, Math.max(1, h), BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = out.createGraphics();
+        g.drawImage(body.image(), half + body.offX(), h - 1 + body.offY(), null);
+        g.dispose();
+        return out;
     }
 
     private void loadEnemies() {

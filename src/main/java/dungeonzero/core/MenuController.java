@@ -51,7 +51,8 @@ public final class MenuController implements MenuView {
     static final List<String> PAUSE_ITEMS = List.of("Continuar", "Opções", "Como jogar", "Menu principal");
     static final List<String> OPTION_ITEMS = List.of("Música", "Efeitos", "Dicas do tutorial", "Escala da interface",
             "Reduzir tremor", "Tela cheia", "Reduzir clarões", "Volume geral", "Brilho", "Partículas",
-            "Tamanho da janela", "Teclas…", "Zona morta do controle", "Como jogar", "Voltar");
+            "Tamanho da janela", "Teclas…", "Controle… (zona morta)", "Ambiente", "Tamanho do texto",
+            "Legendas de sons", "Como jogar", "Voltar");
     static final List<String> CONFIRM_ITEMS = List.of("Não, voltar", "Sim, começar de novo");
     static final List<String> MODE_ITEMS = List.of("Expedição", "Expedição Clássica", "Voltar");
 
@@ -68,8 +69,12 @@ public final class MenuController implements MenuView {
     static final int OPTION_WINDOW = 10;
     static final int OPTION_KEYS = 11;
     static final int OPTION_DEADZONE = 12;
-    static final int OPTION_HOW_TO = 13;
-    static final int OPTION_BACK = 14;
+    // 1.4: volume do ambiente, tamanho do texto e legendas dos sons importantes
+    static final int OPTION_AMBIENCE = 13;
+    static final int OPTION_TEXT_SIZE = 14;
+    static final int OPTION_CAPTIONS = 15;
+    static final int OPTION_HOW_TO = 16;
+    static final int OPTION_BACK = 17;
 
     /** Tela de teclas: ações remapeáveis, depois "Restaurar padrão" e "Voltar". */
     static final List<String> KEY_ITEMS;
@@ -82,6 +87,24 @@ public final class MenuController implements MenuView {
         items.add("Restaurar padrão");
         items.add("Voltar");
         KEY_ITEMS = List.copyOf(items);
+    }
+
+    /** Tela do controle (1.4.1): zona morta, sensibilidade, ações trocáveis, "Restaurar padrão" e "Voltar". */
+    static final List<String> PAD_ITEMS;
+    static final int PAD_DEADZONE = 0;
+    static final int PAD_SENSITIVITY = 1;
+    static final int PAD_FIRST_ACTION = 2;
+
+    static {
+        java.util.List<String> items = new java.util.ArrayList<>();
+        items.add("Zona morta");
+        items.add("Sensibilidade do analógico");
+        for (GameAction a : dungeonzero.systems.gamepad.PadBindings.REMAPPABLE) {
+            items.add(dungeonzero.systems.KeyBindings.label(a));
+        }
+        items.add("Restaurar padrão");
+        items.add("Voltar");
+        PAD_ITEMS = List.copyOf(items);
     }
 
     private static final String SAVE_FAILED = "Não foi possível salvar as opções; elas valem até fechar o jogo.";
@@ -158,6 +181,7 @@ public final class MenuController implements MenuView {
             case PAUSE, CONFIRM_NEW_GAME, SELECT_MODE -> updateList();
             case OPTIONS -> updateOptions();
             case KEYS -> updateKeys();
+            case PAD -> updatePad();
             case HOW_TO_PLAY -> {
                 if (closePressed()) {
                     screen = howToOrigin;
@@ -351,7 +375,10 @@ public final class MenuController implements MenuView {
 
     private void activateOption() {
         switch (selected) {
-            case OPTION_TUTORIAL, OPTION_SHAKE, OPTION_FULLSCREEN, OPTION_FLASHES -> adjust(selected, +1);
+            case OPTION_TUTORIAL, OPTION_SHAKE, OPTION_FULLSCREEN, OPTION_FLASHES, OPTION_CAPTIONS ->
+                    adjust(selected, +1);
+            case OPTION_TEXT_SIZE -> adjust(selected, options.getTextSize() >= GameOptions.TEXT_SIZES.length - 1
+                    ? -(GameOptions.TEXT_SIZES.length - 1) : +1);
             case OPTION_PARTICLES -> adjust(selected, options.getParticles() >= GameOptions.PARTICLE_LEVELS.length - 1
                     ? -(GameOptions.PARTICLE_LEVELS.length - 1) : +1);
             case OPTION_WINDOW -> adjust(selected, options.getWindowSize() >= GameOptions.WINDOW_SIZES.length - 1
@@ -363,6 +390,11 @@ public final class MenuController implements MenuView {
             case OPTION_UI_SCALE -> adjust(selected, options.getUiScale() >= GameOptions.UI_SCALES[
                     GameOptions.UI_SCALES.length - 1] ? -3 : +1);
             case OPTION_HOW_TO -> openHowTo(Screen.OPTIONS);
+            case OPTION_DEADZONE -> { // 1.4.1: ENTER abre a tela do controle (◄ ► continuam ajustando a zona morta)
+                screen = Screen.PAD;
+                selected = 0;
+                feedback = "";
+            }
             case OPTION_BACK -> leaveOptions();
             default -> {
                 // Volumes: ajustados com ◄ ►.
@@ -388,6 +420,10 @@ public final class MenuController implements MenuView {
             case OPTION_PARTICLES -> options.setParticles(options.getParticles() + direction);
             case OPTION_WINDOW -> options.setWindowSize(options.getWindowSize() + direction);
             case OPTION_DEADZONE -> options.setDeadzone(options.getDeadzone() + direction);
+            case OPTION_AMBIENCE -> options.setAmbienceVolume(options.getAmbienceVolume()
+                    + direction * GameOptions.VOLUME_STEP);
+            case OPTION_TEXT_SIZE -> options.setTextSize(options.getTextSize() + direction);
+            case OPTION_CAPTIONS -> options.setSoundCaptions(!options.isSoundCaptions());
             default -> {
                 return;
             }
@@ -475,6 +511,142 @@ public final class MenuController implements MenuView {
         }
     }
 
+    // ---------- controle (1.4.1) ----------
+
+    private GameAction capturingPadFor;
+
+    private Result updatePad() {
+        if (capturingPadFor != null) {
+            if (input.wasPressed(GameAction.PAUSE)) { // ESC (o Start do controle é lido como botão recusado)
+                capturingPadFor = null;
+                feedback = "";
+            }
+            return Result.NONE;
+        }
+        hover(PAD_ITEMS.size(), MenuLayout::optionRow);
+        if (input.wasPressed(GameAction.MOVE_UP)) {
+            selected = Math.floorMod(selected - 1, PAD_ITEMS.size());
+        } else if (input.wasPressed(GameAction.MOVE_DOWN)) {
+            selected = Math.floorMod(selected + 1, PAD_ITEMS.size());
+        } else if (input.wasPressed(GameAction.MOVE_LEFT)) {
+            adjustPad(selected, -1);
+        } else if (input.wasPressed(GameAction.MOVE_RIGHT)) {
+            adjustPad(selected, +1);
+        }
+        Point click = input.getClick();
+        if (click != null) {
+            for (int i = 0; i < PAD_ITEMS.size(); i++) {
+                if (i <= PAD_SENSITIVITY && MenuLayout.decrease(i).contains(click)) {
+                    selected = i;
+                    adjustPad(i, -1);
+                    return Result.NONE;
+                }
+                if (i <= PAD_SENSITIVITY && MenuLayout.increase(i).contains(click)) {
+                    selected = i;
+                    adjustPad(i, +1);
+                    return Result.NONE;
+                }
+                if (MenuLayout.optionRow(i).contains(click)) {
+                    selected = i;
+                    activatePad();
+                    return Result.NONE;
+                }
+            }
+        }
+        if (input.wasPressed(GameAction.PAUSE)) {
+            screen = Screen.OPTIONS;
+            selected = OPTION_DEADZONE;
+        } else if (input.wasPressed(GameAction.CONFIRM)) {
+            activatePad();
+        }
+        return Result.NONE;
+    }
+
+    private void adjustPad(int row, int direction) {
+        if (row == PAD_DEADZONE) {
+            options.setDeadzone(options.getDeadzone() + direction);
+        } else if (row == PAD_SENSITIVITY) {
+            options.setPadSensitivity(options.getPadSensitivity() + direction);
+        } else {
+            return;
+        }
+        onOptionsChanged.accept(options);
+    }
+
+    private void activatePad() {
+        int actions = dungeonzero.systems.gamepad.PadBindings.REMAPPABLE.size();
+        if (selected <= PAD_SENSITIVITY) {
+            adjustPad(selected, +1);
+        } else if (selected < PAD_FIRST_ACTION + actions) {
+            capturingPadFor = dungeonzero.systems.gamepad.PadBindings.REMAPPABLE.get(selected - PAD_FIRST_ACTION);
+            feedback = "Aperte o botão para " + dungeonzero.systems.KeyBindings.label(capturingPadFor)
+                    + " · ESC cancela";
+        } else if (selected == PAD_FIRST_ACTION + actions) {
+            options.setPadOverrides(java.util.Map.of());
+            onOptionsChanged.accept(options);
+            feedback = "Botões padrão restaurados.";
+        } else {
+            screen = Screen.OPTIONS;
+            selected = OPTION_DEADZONE;
+        }
+    }
+
+    /** Botão apertado no controle enquanto a tela espera um (chamado pelo GameManager). */
+    public void onPadButton(dungeonzero.systems.gamepad.PadState.Button button) {
+        if (capturingPadFor == null) {
+            return;
+        }
+        if (!dungeonzero.systems.gamepad.PadBindings.ASSIGNABLE.contains(button)) {
+            feedback = button == dungeonzero.systems.gamepad.PadState.Button.START
+                    ? "Start é fixo (pausa) — troca cancelada." : "O direcional é fixo (andar e menus).";
+            capturingPadFor = null;
+            return;
+        }
+        options.setPadOverrides(dungeonzero.systems.gamepad.PadBindings.toNames(
+                dungeonzero.systems.gamepad.PadBindings.assign(
+                        dungeonzero.systems.gamepad.PadBindings.fromNames(options.getPadOverrides()), capturingPadFor,
+                        button)));
+        feedback = dungeonzero.systems.KeyBindings.label(capturingPadFor) + ": "
+                + dungeonzero.systems.gamepad.PadBindings.label(button);
+        capturingPadFor = null;
+        onOptionsChanged.accept(options);
+    }
+
+    public void cancelPadCapture() {
+        capturingPadFor = null;
+    }
+
+    @Override
+    public boolean isCapturingPad() {
+        return capturingPadFor != null;
+    }
+
+    @Override
+    public List<dungeonzero.systems.gamepad.PadState.Button> getPadButtons() {
+        List<dungeonzero.systems.gamepad.PadState.Button> out = new java.util.ArrayList<>();
+        for (GameAction a : dungeonzero.systems.gamepad.PadBindings.REMAPPABLE) {
+            out.add(dungeonzero.systems.gamepad.PadBindings.buttonFor(a,
+                    dungeonzero.systems.gamepad.PadBindings.fromNames(options.getPadOverrides())));
+        }
+        return out;
+    }
+
+    private Supplier<String> deviceLine = () -> "";
+
+    public void setDeviceLine(Supplier<String> source) {
+        deviceLine = source == null ? () -> "" : source;
+    }
+
+    @Override
+    public String getDeviceLine() {
+        return deviceLine.get();
+    }
+
+    @Override
+    public String getPadSensitivityLabel() {
+        return GameOptions.PAD_SENSITIVITY_NAMES[options.getPadSensitivity()];
+    }
+
     @Override
     public boolean isCapturingKey() {
         return capturingFor != null;
@@ -514,6 +686,21 @@ public final class MenuController implements MenuView {
     @Override
     public String getDeadzoneLabel() {
         return Math.round(options.deadzoneValue() * 100) + "%";
+    }
+
+    @Override
+    public int getAmbienceVolume() {
+        return options.getAmbienceVolume();
+    }
+
+    @Override
+    public String getTextSizeLabel() {
+        return GameOptions.TEXT_SIZE_NAMES[options.getTextSize()];
+    }
+
+    @Override
+    public boolean isSoundCaptions() {
+        return options.isSoundCaptions();
     }
 
     private Supplier<String> gamepadStatus = () -> "";
@@ -578,6 +765,7 @@ public final class MenuController implements MenuView {
             case PAUSE -> PAUSE_ITEMS;
             case OPTIONS -> OPTION_ITEMS;
             case KEYS -> KEY_ITEMS;
+            case PAD -> PAD_ITEMS;
             case CONFIRM_NEW_GAME -> CONFIRM_ITEMS;
             case SELECT_MODE -> MODE_ITEMS;
             case HOW_TO_PLAY, STATISTICS, CREDITS -> List.of();

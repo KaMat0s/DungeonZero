@@ -179,7 +179,7 @@ class KeeperDesignTest {
     }
 
     @Test
-    @DisplayName("K08 — Fúria: as ondas erguem estacas de osso com aviso no anel em volta dele")
+    @DisplayName("K08 — As ondas erguem estacas de osso com aviso no anel (fase 1: 3; fúria: 5)")
     void spikes() {
         Arena a = arena(63);
         DungeonKeeper k = a.add(new DungeonKeeper(px(15), py(9)));
@@ -209,14 +209,20 @@ class KeeperDesignTest {
             }
         }
         assertTrue(checked, "a onda da fúria ergueu estacas");
-        // fase 1 não ergue estacas
+        // 1.4: a fase 1 também ergue estacas (pressão territorial desde o começo), mas só 3 — a fúria ergue 5
         Arena b = arena(65);
         DungeonKeeper k1 = b.add(new DungeonKeeper(px(15), py(9)));
         b.alert(k1);
         b.player.setPosition(k1.getX() + 70, k1.getY());
         assertTrue(force(b, k1, Strategy.SLAM));
-        b.run(2);
-        assertEquals(0, ((DungeonKeeperAI) b.ctl(k1).getBehavior()).getSpikeWaves());
+        long most = 0;
+        for (int f = 0; f < 120; f++) {
+            b.player.heal(10000);
+            b.step();
+            most = Math.max(most, b.room.getHazards().stream().filter(h -> h.getKind() == Hazard.Kind.SPIKE).count());
+        }
+        assertEquals(1, ((DungeonKeeperAI) b.ctl(k1).getBehavior()).getSpikeWaves());
+        assertTrue(most <= DungeonKeeperAI.PHASE_ONE_SPIKES, "fase 1: no máximo " + DungeonKeeperAI.PHASE_ONE_SPIKES);
     }
 
     @Test

@@ -14,6 +14,7 @@ public class Slime extends Enemy {
     public Slime(double x, double y, Difficulty difficulty) {
         super(x, y, 22, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK),
                 55, 260, 1.1, 0.45, 10);
+        useAnimation("crypt_slime"); // 1.4: folha por estado (as Cavernas trocam pela própria)
     }
 
     /** Variantes (Cavernas) com tamanho e atributos próprios e o mesmo comportamento. */

@@ -10,7 +10,7 @@ rem ===================================================================
 set "PROJECT_DIR=%~dp0.."
 pushd "%PROJECT_DIR%" || (echo [ERRO] Pasta do projeto nao encontrada. & exit /b 1)
 set "APP_NAME=DungeonZero"
-set "APP_VERSION=1.3.0"
+set "APP_VERSION=1.4.1"
 
 echo [1/5] Verificando JDK e jpackage...
 where jpackage >nul 2>nul
@@ -46,8 +46,9 @@ jpackage --type app-image ^
   --main-jar DungeonZero.jar ^
   --main-class dungeonzero.Main ^
   --icon "packaging\icon\dungeonzero.ico" ^
-  --add-modules java.desktop ^
+  --add-modules java.desktop,java.logging ^
   --java-options "-XX:MaxGCPauseMillis=8" ^
+  --java-options "-Xms256m" ^
   --jlink-options "--strip-debug --no-man-pages --no-header-files" ^
   --dest "target\dist"
 if errorlevel 1 (
@@ -55,6 +56,7 @@ if errorlevel 1 (
     popd & exit /b 1
 )
 copy /y "packaging\LEIA-ME.txt" "target\dist\%APP_NAME%\" >nul
+copy /y "packaging\LICENCAS-TERCEIROS.txt" "target\dist\%APP_NAME%\" >nul
 copy /y "packaging\Criar atalho na Area de Trabalho.bat" "target\dist\%APP_NAME%\" >nul
 
 if not exist "target\dist\%APP_NAME%\%APP_NAME%.exe" (

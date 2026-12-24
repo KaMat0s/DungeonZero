@@ -22,6 +22,7 @@ public class GoblinArcher extends Enemy {
     public GoblinArcher(double x, double y, Difficulty difficulty) {
         super(x, y, 18, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK),
                 85, 340, 1.8, 0, 0);
+        useAnimation("crypt_goblin"); // 1.4: folha por estado (as Cavernas trocam pela própria)
     }
 
     /** Variantes (Cavernas) com tamanho e atributos próprios e o mesmo comportamento. */

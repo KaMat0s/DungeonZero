@@ -32,7 +32,7 @@ public enum WeaponAbility {
     RETREATING_SLASH(WeaponCategory.SABER, "Corte em retirada",
             "Recua um passo cortando em arco: abre distância e pune quem avança.", 6.0, 0.0, 0.40, -40, 0.14,
             false, 0, 0,
-            List.of(new Strike(0.10, HitboxShape.ARC, 1.3, 150, 1.4, 1.4, 1.6, 3, false, 0))),
+            List.of(new Strike(0.10, HitboxShape.ARC, 1.3, 150, 1.2, 1.4, 1.6, 3, false, 0))), // 1.4: dano 1,4 → 1,2
     EXECUTION(WeaponCategory.AXE, "Golpe de execução",
             "Machadada pesada; contra inimigos com pouca vida ou postura quebrada, dano muito maior.", 8.0, 0.30,
             0.70, 10, 0.08, false, 0, 0,

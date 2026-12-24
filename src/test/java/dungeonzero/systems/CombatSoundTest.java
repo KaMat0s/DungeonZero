@@ -32,7 +32,9 @@ class CombatSoundTest {
             assertTrue(peak > 3000 && peak < 32767, s + " pico " + peak);
             assertTrue(hashes.add(Arrays.hashCode(pcm)), s + " repetido");
         }
-        assertEquals(11, hashes.size());
+        // 1.3: 11 sons de combate; 1.4.1: +12 (impactos pesado e perfurante, cinco criaturas, passo, rolamento,
+        // prensa, vapor e cristal). Os avisos de identidade (ressonâncias, Axioma) não contam como combate.
+        assertEquals(23, hashes.size());
     }
 
     @Test

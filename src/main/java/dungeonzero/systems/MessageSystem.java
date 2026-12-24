@@ -4,7 +4,9 @@ package dungeonzero.systems;
  * Avisos na tela, em dois canais independentes:
  * <ul>
  *   <li>mensagem: centro inferior (portas trancadas, sala limpa, saída liberada...);</li>
- *   <li>faixa: destaque central curto para eventos de Ressonância (FÚRIA DESPERTADA...).</li>
+ *   <li>faixa: destaque no alto da tela para chefes, Santuário, eventos e avisos da IA;</li>
+ *   <li>aviso de Ressonância (1.4): curto, junto do painel de Ressonância (canto inferior direito), com os símbolos
+ *       das frequências — nada de Ressonância aparece no centro da tela.</li>
  * </ul>
  * Uma nova mensagem substitui a anterior do mesmo canal.
  */
@@ -53,7 +55,53 @@ public class MessageSystem {
         this.bannerDuration = seconds;
     }
 
+    // ---------- aviso de Ressonância (1.4) ----------
+
+    public static final double TOAST_SECONDS = 1.4;
+    private String toast;
+    private String toastSubtitle;
+    private Tone toastTone = Tone.NEUTRAL;
+    private double toastRemaining;
+    private String[] toastIcons = new String[0];
+
+    /** Aviso de Ressonância junto do painel (símbolos das frequências: forma além da cor). */
+    public void showToast(String message, String subtitle, Tone tone, String... iconKeys) {
+        this.toast = message;
+        this.toastSubtitle = subtitle;
+        this.toastTone = tone;
+        this.toastRemaining = TOAST_SECONDS;
+        this.toastIcons = iconKeys == null ? new String[0] : iconKeys.clone();
+    }
+
+    public String getToast() {
+        return toast;
+    }
+
+    public String getToastSubtitle() {
+        return toastSubtitle;
+    }
+
+    public Tone getToastTone() {
+        return toastTone;
+    }
+
+    public String[] getToastIcons() {
+        return toastIcons.clone();
+    }
+
+    public double getToastAlpha() {
+        return toast == null ? 0 : Math.min(1, toastRemaining / FADE_SECONDS);
+    }
+
     public void update(double deltaSeconds) {
+        if (toastRemaining > 0) {
+            toastRemaining -= deltaSeconds;
+            if (toastRemaining <= 0) {
+                toastRemaining = 0;
+                toast = null;
+                toastSubtitle = null;
+            }
+        }
         if (remaining > 0) {
             remaining -= deltaSeconds;
             if (remaining <= 0) {
@@ -72,6 +120,9 @@ public class MessageSystem {
     }
 
     public void clear() {
+        toast = null;
+        toastSubtitle = null;
+        toastRemaining = 0;
         text = null;
         remaining = 0;
         banner = null;

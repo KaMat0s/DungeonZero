@@ -15,6 +15,7 @@ public class Skeleton extends Enemy {
     public Skeleton(double x, double y, Difficulty difficulty) {
         super(x, y, 18, 14, difficulty.scaleHp(BASE_HP), difficulty.scaleDamage(BASE_ATTACK),
                 100, 300, 0.9, 0.35, 16);
+        useAnimation("crypt_skeleton"); // 1.4: folha por estado (as Cavernas trocam pela própria)
     }
 
     /** Variantes (Cavernas) com tamanho e atributos próprios e o mesmo comportamento. */

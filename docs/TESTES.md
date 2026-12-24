@@ -1,3 +1,72 @@
+# Relatório de testes — Dungeon Zero 1.4.1 "Identidade e Acabamento"
+
+Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`), JNA 5.14.0 no
+classpath. Maven Central bloqueado aqui: os testes rodam num executor compatível com JUnit 5 (mesmo código de
+teste); o `mvn verify` roda no workflow do GitHub Actions (Windows). **Nada foi executado no Windows, numa tela real
+nem com um controle físico neste ambiente.** As capturas e GIFs foram feitos com o renderizador do jogo numa tela
+virtual (Xvfb).
+
+**Resultado: 731 testes automatizados, 731 aprovados, 0 falhas** (os 684 da 1.4.0 continuam lá; 47 novos).
+Verificação de dependências entre pacotes e subpacotes (`cycles.py`): nenhum ciclo.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Protagonista Modelo D | HM01–HM08 | `HeroModelD141Test` | todos os clipes presentes; cada arma com sprite na mão e empunhadura na mão; caixa 20×14 e pés na âncora (altura 56–72 px); clipe sempre válido; preparação/golpe sincronizados; mãos perto do corpo; aparo → contra-ataque; as 14 categorias distintas por vista |
+| Inimigos 1.4.1 | EA01–EA05 | `EnemyAnim141Test` | 18 criaturas com quebra de postura (uma vez) e atordoamento (laço); postura quebrada toca o tranco e depois o laço, atordoamento comum vai direto; estrelas e estilhaços por cor; partes mecânicas mudam entre quadros; quadros recortados remontam a célula igual à folha (todas as folhas) e ocupam < 50% da memória |
+| Chefes 1.4.1 | BD01–BD10 | `BossDepth141Test` | Keeper justo (réplica 0,5 s na fase 1, brecha no fim da sequência, avisos ≥ 0,4 s); Cavaleiro: ritmo retardado a cada 3, punição só de golpe executado no vazio (sem golpe, nada), recuo + investida anunciada na fase 2; Mantenedor: micélio cresce, seca ao quebrar o esporângio, esgotado após a Infestação; Malakar: pulsos, implosão e rachaduras no Colapso, ressonância prolonga o núcleo uma vez; Varkos: manômetro, descarga anunciada em cruz, armadura aberta, relé alivia; Axioma: varredura do lado longe, faixa livre, sem frestas, Síntese dos cinco chefes, anéis que ressoam; cartões de apresentação; vida base igual à 1.4; todo perigo novo com aviso ≥ 0,30 s |
+| Salas 1.4.1 | LR01–LR05 | `RoomLayouts141Test` | 8 layouts: 30×20, portas livres, todo piso alcançável, passagens de 2+ blocos, 6+ pontos de inimigo longe das portas, surgimento no piso; assimetria (≥ 20 blocos diferentes do espelho) e diferença de todos os outros layouts; 8 sementes × 30 andares (salas conectadas, portas, baús, inimigos e escadaria alcançáveis; cada layout novo aparece e só no seu bioma); caminho de cada ponto de inimigo até cada porta (A* do jogo); corredores das portas livres |
+| Mercadores 1.4.1 | MR01–MR04 | `Merchants141Test` | respiração e gesto de trabalho em 4 quadros do mesmo tamanho, ≥ 88% da arte aprovada (tolerância de 1 px); cabelo azul da Chloe preservado, frasco do Luke, três cores de Ressonância da Chrys; em 2 min cada mercador faz o gesto e toda chave existe; komodo com respiração, cauda e língua novas |
+| Áudio 1.4.1 | AU01–AU06 | `Audio141Test` | todos os efeitos sem estourar e curtos; pesado mais grave que perfurante; três ressonâncias diferentes; impacto pela arma e voz pela criatura; sons do mundo (voz ao preparar, passos, prensa, cristal); temas próprios de chefe; contracanto, clímax, rufo; mixagem medida (+1,5 a +4,5 dB) |
+| Esquiva x perigos do chão | HD01–HD03 | `HazardDodge141Test` | regressão do defeito achado nas mortes da besta no Malakar: esquivar no momento certo atravessa a onda de choque sem dano (parado, o anel fere uma vez); a esquiva não apaga o perigo (terminada a invulnerabilidade dentro de um cristal ativo, ele fere); golpe único fere uma vez só. HD01 e HD02 falham sem a correção (conferido) |
+| Controle 1.4.1 | PD01–PD06 | `Pad141Test` | troca de botões (troca de lugar, Start/direcional recusados, arquivo repetido ou inválido volta ao padrão, gravado e relido); mapeador com botões e sensibilidade; tela do controle navegada pelo direcional, captura do botão; desconexão pausa e solta tudo; dicas com os botões escolhidos e ícone desenhado; teclado e controle juntos e dispositivo em uso — **com controle simulado** |
+
+Ajustes intencionais em testes antigos (cada um muda porque o comportamento esperado mudou, sem esconder falha):
+`AssetManagerTest` "heroSprites" e "leftMirrorsRight" (o herói passou a ser o Modelo D aprovado: 4 direções × 4
+quadros de caminhada com ~64 px e pés na última linha; a esquerda tem quadros próprios da referência e os golpes à
+esquerda são o espelho exato), `CombatSoundTest` CS01 (de 11 para 23 sons de combate: a 1.4.1 acrescentou impactos
+pesado e perfurante, cinco vozes de criatura, passo, rolamento, prensa, vapor e cristal; as regras — curto, sem
+saturar, todos diferentes — continuam as mesmas).
+
+Ferramentas novas (não são testes da suíte): `MusicLoudness` (intensidade de cada trilha), capturas
+`ShotsHero141`, `ShotsBoss141`, `ShotsRooms141`, `ShotsMerch141`, `ShotsPad141` (pasta de ferramentas do
+desenvolvimento, fora do jogo).
+
+---
+
+# Relatório de testes — Dungeon Zero 1.4.0 "Refinamento do Abismo"
+
+Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`), JNA 5.14.0 no
+classpath. Maven Central bloqueado aqui: os testes rodam num executor compatível com JUnit 5 (mesmo código de
+teste); o `mvn verify` roda no workflow do GitHub Actions (Windows). **Nada foi executado no Windows nem numa tela
+real neste ambiente.**
+
+**Resultado: 684 testes automatizados, 684 aprovados, 0 falhas** (os 647 da 1.3.0 continuam lá; 37 novos).
+Verificação de dependências entre pacotes (`cycles.py`): nenhum ciclo.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Segurança do salvamento | SS01–SS08 | `SaveSafetyTest` | reserva boa sobrevive a um principal danificado; quarentena com o nome do arquivo certo (checkpoint); falha de disco guardada e regravada na nova tentativa; checkpoint do andar novo já no disco quando o andar começa; crédito da forja e item consumido pedem gravação, sem gravação extra parado; golpe derradeiro (chefe e herói no mesmo quadro); auxílio da forja na 2ª derrota, uma vez, gravado no checkpoint; nada na Clássica |
+| Refinamento do combate | RF14-01–RF14-12 | `Refinement14Test` | flanco da adaga (+25%, só adaga, cone frontal); corte da Adaga de Cristal Partido só pelo flanco (3 pulsos); emboscada do Estilete de Cobre (crítico uma vez por esquiva); esquiva da adaga 15% mais rápida; coronhada (sem gastar virote, empurra, recarga própria, depois disparo à queima-roupa); besta vazia; mira no ponto de encontro; carga 4 e recarga 1,1 s; golpe na direção segurada; armas novas com ícone, andar mínimo e loja; aviso "resistido" |
+| Mira travada da besta | AL01–AL02 | `AimLock14Test` | segurando o golpe com a besta e andando para trás, o herói continua virado para o alvo e dispara sozinho quando a besta fica pronta; soltar libera a mira; armas corpo a corpo não travam nem repetem o golpe |
+| Hábito de esquiva | WA10–WA11 | `WeaponAdaptationTest` | 4 das últimas 6 esquivas vistas para o mesmo lado; esquivas variadas desfazem; esquiva para frente/trás não conta; evento com o lado em relação à frente do herói |
+| Áudio e acessibilidade | AC01–AC08 | `Access14Test` | limitador do mixer (nada passa de ±1) e estéreo; prioridade (aviso toma lugar de golpe, golpe nunca de aviso); efeitos sintetizados em 44,1 kHz com conteúdo agudo real; legendas (só sons importantes, no máximo 3, somem, funcionam sem saída de áudio); opções novas gravam e voltam; conversão do XInput (botões, gatilhos, eixos, Y invertido); fora do Windows o jogo segue no teclado; dicas com botões do controle |
+| Música | MU14-01–MU14-04 | `Music14Test` | 44,1 kHz e canais diferentes, pico < 1; cabeça do motivo; volume do ambiente separado; síntese mais rápida que o tempo real |
+| Relatório de erros | ER01 | `ErrorReportTest` | `erros.log` com versão, sistema, Java e pilha |
+
+Ajustes intencionais em testes antigos (cada um muda porque o comportamento esperado mudou, sem esconder falha):
+`KeeperDesignTest` K08 (estacas já na fase 1, no máximo 3), `RefinementTest` RF04 (golpe rápido não abre a
+carapaça; pesado abre), `WeaponTest` W07/W09 e `InventoryTest` I06 (valores das armas rebalanceadas pela arena),
+`ArsenalTest` AR09 (carga 4; vazia, o golpe vira coronhada; queda de dano a partir de 200 px), `MusicTest` MU07
+(limiar da medida de brilho acompanha a taxa de 44,1 kHz — a mesma diferença entre trilhas), `SettingsTest` ST01 e
+`MenuTest` M06 (18 opções), `ForgeTest` L08 e L10 (passo da forja por raridade: comum +5 por nível e 25 no +5;
+lendária 10%, comum ≥ 5, incomum ≥ 4, épica 12%), `CombatTestSupport.Recorder` deixou de ser `final` (os testes
+novos estendem).
+
+Ferramentas novas (não são testes da suíte): `WeaponLab` (laboratório estático das armas), `WeaponArena` (arena
+de armas e de chefes com o bot), `BalanceBot` com `lockWeapon` e pasta própria de salvamento.
+
+---
+
 # Relatório de testes — Dungeon Zero 1.3.0 "Domínio das Ressonâncias"
 
 Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`). Maven Central

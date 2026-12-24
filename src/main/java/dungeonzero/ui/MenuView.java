@@ -20,10 +20,31 @@ public interface MenuView {
         /** Escolha do modo da nova expedição. */
         SELECT_MODE,
         /** Troca de teclas (1.3). */
-        KEYS
+        KEYS,
+        /** Controle (1.4.1): dispositivo ativo, zona morta, sensibilidade e troca de botões. */
+        PAD
     }
 
     Screen getScreen();
+
+    /** Tela do controle (1.4.1): esperando um botão para a ação selecionada. */
+    default boolean isCapturingPad() {
+        return false;
+    }
+
+    /** Botão de cada ação trocável, na ordem da tela do controle (1.4.1). */
+    default List<dungeonzero.systems.gamepad.PadState.Button> getPadButtons() {
+        return List.of();
+    }
+
+    /** Dispositivo em uso, para a tela do controle (1.4.1). */
+    default String getDeviceLine() {
+        return "";
+    }
+
+    default String getPadSensitivityLabel() {
+        return "";
+    }
 
     /** Itens da tela atual (vazio em HOW_TO_PLAY, STATISTICS e CREDITS). */
     List<String> getItems();
@@ -78,6 +99,18 @@ public interface MenuView {
 
     default String getDeadzoneLabel() {
         return "20%";
+    }
+
+    default int getAmbienceVolume() {
+        return 70;
+    }
+
+    default String getTextSizeLabel() {
+        return "Normal";
+    }
+
+    default boolean isSoundCaptions() {
+        return false;
     }
 
     /** Estado do controle (ex.: "Nenhum controle"). */

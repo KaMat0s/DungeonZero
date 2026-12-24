@@ -2,7 +2,7 @@
 ; Instala a versão portátil (target\dist\DungeonZero, com o Java próprio) na pasta do usuário, sem pedir
 ; administrador e sem usar o Windows Installer (MSI): o MSI antigo podia parar em arquivos travados de outros
 ; programas no disco com mais espaço livre (ex.: Wallpaper Engine). Cria atalhos e desinstalador.
-; Compilar: ISCC.exe /DAppVersion=1.3.0 packaging\installer\DungeonZero.iss
+; Compilar: ISCC.exe /DAppVersion=1.4.1 packaging\installer\DungeonZero.iss
 
 #ifndef AppVersion
   #define AppVersion "dev"
@@ -44,6 +44,7 @@ Name: "desktopicon"; Description: "Criar atalho na Área de Trabalho"; GroupDesc
 Source: "..\..\target\dist\DungeonZero\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; O script de atalho da versão portátil não é necessário na versão instalada.
 Source: "..\LEIA-ME.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENCAS-TERCEIROS.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; Atualização: remove arquivos de versões anteriores que não existem mais.

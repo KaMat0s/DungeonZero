@@ -1,3 +1,182 @@
+# Desempenho
+
+## 1.4.1 — Identidade e Acabamento
+
+**Medido, não estimado** — mesmo método e mesmo ambiente da 1.4 (bot "raridade elevada" com reação de 90% nos 30
+andares; em cada andar medido, cada quadro é desenhado com `GamePanel.renderFrame` e cronometrado com a lógica;
+contêiner Linux x86-64, 2 vCPUs, OpenJDK 21, renderização por software numa tela virtual Xvfb, `-Xlog:gc`). **O
+Windows não foi medido, nem FPS numa janela real**: nada aqui permite dizer que o jogo mantém 60 FPS no Windows.
+
+### O que mudou no custo
+
+1. **Folhas de animação recortadas ao carregar** (`AssetManager.animationSprite`): cada quadro guarda só os pixels
+   ocupados e o deslocamento dentro da célula, em vez da folha inteira. Folhas de inimigos e chefes na memória:
+   **111 MB → 39 MB**. Cópia pixel a pixel (sem conversão), conferida pelo teste EA05 contra a folha original.
+2. **Pico novo no andar 30, achado e corrigido.** A primeira medição da 1.4.1 (B, semente 1003) teve **16 quadros
+   acima de 33 ms no Axioma (máx. 77,6 ms)**. O cronômetro por etapa do desenho (`WorldRenderer.render`) apontou a
+   iluminação: na Fundição os perigos acendem luz (o mesmo código das Cavernas), e (a) a **onda de choque** acendia
+   um disco de luz de raio 1,5 × o anel — até ~300 px, recortado pixel a pixel na máscara: 11–19 ms por quadro só
+   nisso, justo na troca de fase; (b) a **varredura da Recalibração** (nova na 1.4.1) somava ~190 luzes. Correção:
+   a onda (um anel já desenhado claro) e a varredura não acendem luz; a luz de um perigo tem raio máximo de 96 px e
+   no máximo 24 por quadro; a varredura é desenhada como trechos contínuos por coluna. Na cena fixa do Axioma
+   (semente 171, 4 200 quadros): quadros acima de 25 ms **22–23 → 4–11**, máximo **52,1 → 33,9–41,9 ms**; os que
+   sobraram coincidem com pausas "Young" do coletor ou com picos da lógica (16 ms), não com o desenho.
+3. **Heap inicial revisto: `-Xms768m` → `-Xms256m`** na versão empacotada (`scripts/package-windows.bat`), mantendo
+   `-XX:MaxGCPauseMillis=8`. Motivo e medição abaixo.
+
+### Custo por quadro — 1.4.1 (depois da correção), duas configurações
+
+**B** = `-XX:MaxGCPauseMillis=8 -Xms768m` (a da 1.4); **C** = `-XX:MaxGCPauseMillis=8 -Xms256m` (a nova). Sementes
+1003 e 1005, andares 2, 8, 15, 22, 25, 28 e 30, uma rodada por configuração e semente. Valores em ms.
+
+| Andar | Semente | Quadros | B: média / p95 / p99 / máx. | C: média / p95 / p99 / máx. |
+|---|---|---|---|---|
+| 2 | 1003 | 362 | 6,99 / 10,59 / 11,84 / 21,8 | 6,30 / 7,45 / 14,59 / 18,1 |
+| 8 | 1003 | 2 278 | 6,71 / 10,30 / 11,26 / 28,4 | 6,01 / 9,24 / 10,20 / 20,4 |
+| 15 | 1003 | 3 682 | 6,94 / 8,58 / 11,47 / 25,2 | 6,92 / 8,86 / 13,26 / 29,6 |
+| 22 | 1003 | 9 888 | 6,58 / 10,11 / 11,35 / 30,9 | 6,40 / 9,21 / 11,62 / 20,8 |
+| 25 (Varkos) | 1003 | 6 285 | 7,66 / 11,62 / 12,73 / 25,3 | 7,03 / 10,44 / 12,21 / 20,9 |
+| 28 | 1003 | 4 834 | 6,60 / 9,84 / 11,66 / 23,5 | 6,94 / 10,59 / 11,77 / 18,3 |
+| 30 (Axioma) | 1003 | 8 899 | 7,09 / 10,93 / 13,58 / 28,7 | 7,59 / 11,88 / 14,29 / 25,4 |
+| 2 | 1005 | 552 | 7,08 / 10,43 / 12,19 / 28,7 | 8,65 / 11,29 / 13,45 / 25,7 |
+| 8 | 1005 | 3 420 | 6,54 / 9,89 / 10,66 / 26,2 | 6,68 / 9,94 / 11,54 / 19,3 |
+| 15 | 1005 | 6 597 | 7,33 / 11,26 / 13,50 / 27,3 | 9,26 / 13,87 / 17,12 / **33,2** |
+| 22 | 1005 | 7 593 | 6,73 / 10,06 / 11,77 / 23,8 | 7,89 / 11,24 / 12,42 / 24,8 |
+| 25 (Varkos) | 1005 | 6 847 | 6,71 / 9,74 / 11,42 / 25,6 | 6,61 / 8,71 / 11,46 / 19,8 |
+| 28 | 1005 | 4 847 | 6,86 / 11,13 / 11,96 / 22,8 | 6,29 / 7,29 / 10,37 / 19,5 |
+| 30 (Axioma) | 1005 | 7 801 | 6,92 / 10,85 / 13,53 / 28,9 | 6,42 / 7,83 / 11,97 / 27,1 |
+
+Quadros acima de 33 ms em cerca de 83 mil por configuração: **B 0, C 1** (33,2 ms). Antes da correção da luz, B
+tinha 16 só no andar 30 da semente 1003.
+
+**As médias deste ambiente estão mais altas que as da 1.4 (4–5 ms) também com o JAR da 1.4.** Na mesma cena fixa
+(`FrameBench`, mesmo contêiner, mesmo dia), o JAR da 1.4.0 e o código da 1.4.1 deram médias de 6,3–7,8 e 6,4–8,2 ms:
+a diferença para as tabelas da 1.4 é da máquina naquele dia, não regressão do jogo. Por isso a comparação válida é
+dentro da mesma tabela (B x C, antes x depois da correção).
+
+### Coletor de lixo e memória (registro `-Xlog:gc`)
+
+| | B 1003 | B 1005 | C 1003 | C 1005 |
+|---|---|---|---|---|
+| Heap reservada/comprometida (máx.) | 770 MB | 770 MB | 409 MB | 524 MB |
+| Heap ocupada (pico relatado pelo bot) | 453 MB | 599 MB | 314 MB | 257 MB |
+| Depois da coleta no fim | 175 MB | 176 MB | 173 MB | 175 MB |
+| Pausas "Young" | 244 | 240 | 471 | 374 |
+| Duração média da "Young" | 7,4 ms | 7,1 ms | 4,6 ms | 5,1 ms |
+| Ciclos de marcação (com "Remark") | 0 | 0 | 2 | 3 |
+| Pausas acima de 15 ms durante o jogo | 1 | 0 | 0 | 0 |
+
+(A pausa "Full" de 68–83 ms de cada rodada é o `System.gc()` que a ferramenta chama **depois** do andar 30 para medir
+a memória final; não acontece no jogo.)
+
+**Decisão sobre o heap inicial.** Na 1.4, `-Xms768m` existia porque a memória ocupada (~420–500 MB, com as folhas
+inteiras) ficava acima do limiar de marcação do G1 e ele emendava dezenas de ciclos. Com as folhas recortadas, a
+memória viva depois da coleta é ~175 MB nas quatro rodadas; com heap inicial de 256 MB os ciclos de marcação caíram
+para 2–3 por partida (Remark de até 14,9 ms), as pausas "Young" ficaram mais curtas (4,6–5,1 ms em média, contra
+7,1–7,4) e o processo deixa de reservar 768 MB logo ao abrir (máximo de 409–524 MB nestas partidas). Como o custo
+por quadro ficou equivalente (1 quadro de 33,2 ms em C contra 0 em B, uma rodada cada — diferença dentro do ruído),
+a versão empacotada passa a usar `-Xms256m`. Em computadores com pouca memória isso evita ocupar 768 MB sem
+necessidade; o limite máximo continua o padrão da JVM (1/4 da memória do computador). **Não medido em Windows nem
+num computador modesto real.**
+
+### O quadro residual de 47,4 ms da 1.4
+
+Era uma única pausa "Young" de 37,9 ms (B, semente 1005, andar 25). Nas quatro rodadas da 1.4.1, nenhuma pausa do
+coletor durante o jogo passou de 15 ms, e o andar 25 da semente 1005 ficou em 25,6 ms (B) e 19,8 ms (C). Com uma
+rodada por configuração não dá para provar que não volta; o que mudou e explica a melhora é a memória viva menor (as
+folhas recortadas), que deixa cada coleta com menos objetos para copiar.
+
+### Outros pontos avaliados
+
+- **Carregamento de sprites:** o recorte acontece uma vez, ao carregar cada folha; o herói Modelo D é um atlas de
+  47 quadros (128 × 80) e as armas na mão são geradas sob demanda com cache de 6 armas (`HeroAtlas`).
+- **Sessão longa:** cada rodada joga os 30 andares seguidos (cerca de 5 min de relógio neste ambiente, com o jogo
+  acelerado pelo bot); a memória viva depois da coleta final ficou em 173–176 MB nas quatro rodadas — sem sinal de
+  vazamento ao longo da campanha. Não houve teste de horas seguidas numa janela real.
+- **Tempo de inicialização:** teste de fumaça do JAR (abre, roda 5 s, fecha, numa tela virtual), duas vezes cada:
+  1.4.1 8,4–8,6 s; JAR da 1.4.0 7,8–8,0 s — cerca de 0,5 s a mais para abrir, provavelmente o recorte dos quadros
+  ao carregar (não isolado). Com `-Xms768m` e com `-Xms256m` o teste passou (8,3–9,2 s).
+- Threads: nenhuma nova; nada por inimigo, partícula, animação, poção ou efeito (mesma regra da 1.3/1.4).
+
+---
+
+# Desempenho — 1.4.0 (Refinamento do Abismo)
+
+**Medido, não estimado.** Mesmo método da 1.3: bot "raridade elevada" (reação 90%) jogando os 30 andares; em cada
+andar medido, todo quadro é desenhado com `GamePanel.renderFrame` e cronometrado junto com a lógica; o início do
+andar é descartado. Contêiner Linux x86-64, 2 vCPUs, OpenJDK 21, renderização por software numa tela virtual
+(Xvfb), registro do coletor de lixo ligado (`-Xlog:gc`). **O Windows não foi medido, nem FPS numa janela real** —
+nada aqui permite dizer que o jogo mantém 60 FPS no Windows.
+
+Sementes 1003 e 1005 (as da 1.3), andares 2, 8, 15, 22, 25, 28 e 30. Três configurações, uma rodada cada:
+
+- **1.4 inicial** — código da 1.4 antes da correção abaixo, `-XX:MaxGCPauseMillis=8` (opção da 1.3);
+- **A** — com a correção da imagem da sala, mesma opção;
+- **B** — A + `-Xms768m` (heap inicial maior), **a configuração final** da versão empacotada.
+
+### Custo por quadro (update + desenho)
+
+| Andar | Semente | Quadros | 1.4 inicial: média / p95 / p99 / máx. | A: média / p95 / p99 / máx. | B (final): média / p95 / p99 / máx. |
+|---|---|---|---|---|---|
+| 2 | 1003 | 739 | 5,03 / 6,98 / 7,54 / 13,6 | 3,99 / 4,34 / 4,98 / 11,1 | 4,09 / 4,67 / 6,94 / 10,4 |
+| 8 | 1003 | 1 886 | 4,69 / 6,90 / 10,26 / **42,5** | 4,21 / 4,69 / 8,16 / **34,4** | 4,20 / 5,47 / 6,95 / 18,6 |
+| 15 | 1003 | 5 806 | 5,46 / 8,32 / 9,85 / 30,8 | 4,91 / 5,96 / 8,70 / 24,7 | 4,75 / 5,56 / 6,70 / 20,2 |
+| 22 | 1003 | 6 100 | 5,57 / 8,34 / 10,59 / **54,7** (5 > 33 ms) | 4,66 / 4,93 / 7,39 / 25,2 | 4,67 / 5,05 / 7,66 / 23,4 |
+| 25 (Varkos) | 1003 | 4 439 | 5,72 / 8,91 / 12,33 / 30,7 | 4,70 / 5,08 / 6,24 / 23,6 | 4,72 / 5,13 / 6,53 / 28,1 |
+| 28 | 1003 | 6 191 | 4,94 / 7,30 / 8,99 / 29,8 | 4,45 / 5,24 / 5,99 / 23,3 | 4,49 / 5,34 / 6,96 / 25,2 |
+| 30 (Axioma) | 1003 | 9 266 | 5,53 / 8,28 / 13,13 / 25,5 | 5,04 / 6,41 / 11,83 / 25,1 | 5,04 / 6,53 / 12,19 / 25,4 |
+| 2 | 1005 | 801 | 4,30 / 6,45 / 8,53 / **34,1** | 4,11 / 5,98 / 6,63 / 14,5 | 3,90 / 4,32 / 5,48 / 13,6 |
+| 8 | 1005 | 2 494 | 4,52 / 6,96 / 8,78 / 20,0 | 4,16 / 6,07 / 8,31 / 20,5 | 4,03 / 4,45 / 5,23 / 18,3 |
+| 15 | 1005 | 6 074 | 5,05 / 7,97 / 11,54 / 22,1 | 4,75 / 5,90 / 8,25 / **36,0** (2) | 4,63 / 5,48 / 6,75 / 17,0 |
+| 22 | 1005 | 7 825 | 4,85 / 7,74 / 9,87 / 24,8 | 4,35 / 4,92 / 5,98 / **45,0** | 4,49 / 5,18 / 7,61 / 17,8 |
+| 25 (Varkos) | 1005 | 6 944 | 4,85 / 6,28 / 8,47 / 26,7 | 4,54 / 5,14 / 5,89 / 26,6 | 4,74 / 5,37 / 8,15 / **47,4** |
+| 28 | 1005 | 4 577 | 4,23 / 5,08 / 6,76 / 23,3 | 4,02 / 4,59 / 4,95 / 23,2 | 4,21 / 4,86 / 6,62 / 18,4 |
+| 30 (Axioma) | 1005 | 6 710 | 5,20 / 7,32 / 13,51 / 25,6 | 4,92 / 6,30 / 11,99 / 24,9 | 5,08 / 6,64 / 12,74 / 31,7 |
+
+Valores em ms. Quadros acima de 33 ms: 1.4 inicial **7**, A **4**, B **1** (em cerca de 70 mil quadros medidos por
+configuração). Memória (B): pico de 368–463 MB, 284–298 MB depois da coleta no fim.
+
+### O pico de 51,8 ms no Axioma (1.3) — investigação
+
+1. **Não se repetiu.** Na 1.4, com a mesma semente (1005), o mesmo andar e a mesma opção, o máximo no Axioma foi
+   25,6 ms (24,9 em A; 31,7 em B). O registro do coletor daquela rodada da 1.3 não foi guardado, então a causa exata
+   daquele quadro não pode ser provada; o que segue explica todos os picos medidos na 1.4.
+2. **Todo quadro acima de 33 ms com horário registrado coincidiu com uma pausa do coletor** (11 de 11, cruzando o
+   tempo do quadro com o `-Xlog:gc`; o 12º, no começo do andar 2, saiu antes do registro de horário): uma pausa "Young" de 17–38 ms, ou uma "Young" seguida de "Remark" no mesmo quadro.
+3. **Duas causas no código e na memória**, achadas com o Java Flight Recorder (alocações fora da TLAB acima de 512
+   KB) e o registro do coletor:
+   - a cada porta, o jogo criava uma **imagem nova da sala** (960 × 640, 2,3 MB). Para o G1 isso é um objeto
+     "humongous", e com a memória antiga já alta ele dispara uma coleta "Concurrent Start (G1 Humongous
+     Allocation)" — o quadro de 54,7 ms do andar 22 foi exatamente isso (pausa de 24,7 ms na troca de sala). Nas
+     sementes 1003 e 1005 eram 8 e 6 coletas desse tipo durante o jogo; **depois da correção, nenhuma** (só as do
+     carregamento, nos dois primeiros segundos);
+   - as **folhas de animação ficam inteiras na memória** (Axioma 34 MB, Varkos 16,5 MB, telas de título em alta
+     resolução 28 MB…; cerca de 190 MB de objetos grandes), o que deixa a memória ocupada acima do limiar de marcação
+     do G1 numa heap de ~420–500 MB: ele emendava **dezenas de ciclos de marcação** (28–70 por partida), cada um com uma pausa "Remark" de
+     4–13 ms que às vezes caía no mesmo quadro de uma "Young".
+4. **Correções:** `WorldRenderer.buildRoomImage` reaproveita a imagem da sala anterior (mesmo tamanho); a versão
+   empacotada passa a usar `-Xms768m` junto com `-XX:MaxGCPauseMillis=8` (`scripts/package-windows.bat`). Com a
+   heap inicial maior, os ciclos de marcação caíram de 12–50 (A) para 0–1 por partida e as pausas acima de 15 ms de
+   5 para 3 por rodada.
+5. **O que sobrou:** um quadro de 47,4 ms em B (semente 1005, andar 25), causado por uma única pausa "Young" de
+   37,9 ms que a meta de 8 ms não segurou. Com uma rodada por configuração, a diferença entre A e B (4 → 1 quadro
+   acima de 33 ms) é indicativa, não prova. Reduzir as folhas de animação (recortar o vazio das células) diminuiria
+   a memória ocupada de vez; fica para uma próxima versão, porque mexe nas âncoras de todos os inimigos.
+
+### Outros números
+
+- Andar 30 (Axioma): p99 de 12–13 ms nas três configurações — é a luta mais cheia de efeitos, não pausa do coletor.
+- Síntese de música em 44,1 kHz estéreo: 1,1–2,2% do tempo real por trilha (`MusicPreview`; na 1.3, mono a 22 kHz,
+  0,4–0,8%). Efeitos: sintetizados uma vez na abertura, mixados por uma única thread (12 vozes, prioridade,
+  limitador).
+- Threads: nenhuma por inimigo, partícula, animação, poção ou efeito; o controle é lido no laço do jogo (a cada
+  quadro) e procurado de novo a cada 2 s quando desconectado.
+
+Dados brutos: tabelas e registros do coletor gerados por `PerfCaverns` (ferramenta de medição; não faz parte da
+suíte), sementes e opções acima.
+
+---
+
 # Desempenho — 1.3.0 (Domínio das Ressonâncias)
 
 **Medido, não estimado.** Mesmo método da 1.2 (bot com perfil "raridade elevada", reação 90%, cada quadro desenhado
