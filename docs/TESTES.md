@@ -19,11 +19,16 @@ novos). Verificação de dependências entre pacotes e subpacotes (`cycles.py`):
 | Armas (§5) | WI01–WI02 | `WeaponIdentity144Test` | o Talho do Sabre pega três inimigos à frente e dos lados e a Espada só o da frente, com dano/postura/avanço iguais aos de antes; o par de categorias mais parecido não volta abaixo de 0,48 da distância mediana |
 | Desempenho (§7) | SL01–SL02 | `SheetLoad144Test` | a folha do Axioma é usada como vem do PNG (sem cópia ARGB); quadros recortados iguais aos do método antigo (opacos idênticos, semitransparentes dentro do arredondamento da cópia antiga) |
 | Som (§8) | AU01–AU03 | `Audio144Test` | golpe com preparação (martelo) soa quando a arma desce, não no aperto do botão; sem preparação (espada) soa na hora; herói ferido tem som de impacto no mesmo quadro do dano; golpe pesado e golpe no chão de chefe soam no impacto, golpe comum não repete o estrondo |
-| HUD (§9) | HL01–HL03 | `HudLegibility144Test`, `HudScale144Test` | número da vida dentro do painel com 195/195 e 1240/1240, texto 100%, 130% e 150%; menor texto do HUD ≥ 10 px na tela em 960×640…3840×2160 (escala do próprio jogo); linhas da dica do tutorial sem sobreposição com texto ampliado |
+| HUD (§9) | HL01–HL03 | `HudLegibility144Test`, `HudScale144Test` | número da vida dentro do painel com 195/195 e 1240/1240, texto 100%, 130% e 150%; menor texto do HUD ≥ 10 px na tela em 960×640…3840×2160 (escala do próprio jogo); linhas da dica do tutorial sem sobreposição com texto ampliado e sem ficar mais altas do que a fonte pede |
 
 Conferido que falham sem a correção: HQ01–HQ03 (atlas da 1.4.3), PS04 (configuração sem `transient`), WI01 (Talho
 antigo), BS05 (investida vertical com o quadro de perfil, observada nas capturas antes da correção), HL01 (número da
 vida passando da borda, visto nas capturas).
+
+Correção num teste novo depois da primeira execução no Windows: o HL03 exigia linha de exatamente 17 px com o texto
+normal — verdade com a fonte do Linux, mas no Windows a monoespaçada negrito 13 tem 18 px de altura (a linha segue a
+fonte, como deve; e as linhas fixas de 17 px da 1.4.3 encostavam uma na outra ali). O teste passou a exigir "sem
+sobreposição e não mais alta do que a fonte pede". A execução que falhou está registrada no `docs/RELATORIO-1.4.4.md`.
 
 Ajuste intencional em teste antigo (sem esconder falha):
 

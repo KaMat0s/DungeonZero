@@ -63,7 +63,7 @@ class HudLegibility144Test {
     }
 
     @Test
-    @DisplayName("HL03 — Dica do tutorial com texto 100%/130%/150%: as linhas não se sobrepõem (17 px no texto normal, como antes)")
+    @DisplayName("HL03 — Dica do tutorial com texto 100%/130%/150%: as linhas não se sobrepõem e não ficam mais altas do que a fonte pede (17 px no texto normal quando a fonte cabe)")
     void tutorialLinesDoNotOverlap() {
         Graphics2D g = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB).createGraphics();
         try {
@@ -73,9 +73,9 @@ class HudLegibility144Test {
                         java.awt.Font.BOLD, 13)));
                 int lh = TutorialOverlay.lineHeight(fm);
                 assertTrue(lh >= fm.getAscent() + fm.getDescent(), "texto " + scale + ": linha " + lh);
-                if (scale == 1.0) {
-                    assertTrue(lh == 17, "texto normal mudou de altura: " + lh);
-                }
+                // texto normal: a linha não fica mais alta do que precisa — 17 px como antes, ou a altura da própria
+                // fonte quando ela é maior (no Windows a monoespaçada negrito 13 tem 18 px: as linhas de 17 encostavam)
+                assertTrue(lh <= Math.max(17, fm.getAscent() + fm.getDescent()), "texto " + scale + ": linha alta demais " + lh);
             }
         } finally {
             VisualComfort.setTextScale(1.0);

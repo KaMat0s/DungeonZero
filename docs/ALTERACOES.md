@@ -79,7 +79,8 @@ removido.
 ## §9 — HUD e acessibilidade
 - `HUD`: o número da vida fica sempre dentro do painel (a barra encolhe o necessário e o número fica alinhado à
   direita) — antes "195/195" passava da borda em todas as resoluções e piorava com texto 150%.
-- `TutorialOverlay`: a altura da linha acompanha o tamanho do texto (com texto 150% as linhas se sobrepunham).
+- `TutorialOverlay`: a altura da linha acompanha a fonte (com texto 150% as linhas se sobrepunham; no Windows a fonte
+  normal já tinha 18 px e a linha fixa de 17 px encostava as linhas).
 - Testes `HudLegibility144Test` (HL01, HL03) e `HudScale144Test` (HL02: menor texto do HUD ≥ 10 px na tela de
   960×640 a 3840×2160).
 

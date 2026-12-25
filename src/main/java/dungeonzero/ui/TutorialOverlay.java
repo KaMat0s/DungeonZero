@@ -65,7 +65,7 @@ public class TutorialOverlay {
         }
     }
 
-    /** Altura de cada linha da dica: 17 px no texto normal, mais quando o texto está ampliado (1.4.4). */
+    /** Altura de cada linha da dica: 17 px ou a altura da fonte, se for maior (texto ampliado; fonte do Windows) (1.4.4). */
     static int lineHeight(FontMetrics fm) {
         return Math.max(17, fm.getAscent() + fm.getDescent());
     }
