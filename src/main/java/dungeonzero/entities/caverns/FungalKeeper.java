@@ -82,6 +82,9 @@ public class FungalKeeper extends CavernBoss {
         return "Mantenedor Fúngico";
     }
 
+    /** Quadros da conjuração (1.4.4, tools/art/boss144.py). */
+    public static final int CAST_FRAMES = 4;
+
     @Override
     public String poseSpriteOverride() {
         // preparação e golpe continuam com as poses desenhadas à mão
@@ -94,7 +97,9 @@ public class FungalKeeper extends CavernBoss {
             return "boss_fungal_death";
         }
         if (getPose() == Pose.CAST || isWindingUp()) {
-            return "boss_fungal_prep";
+            // 1.4.4: 4 quadros pelo progresso real (invocação ou preparação do golpe): o braço ergue o orbe, que acende
+            double progress = isWindingUp() ? getWindupProgress() : getPoseProgress();
+            return "boss_fungal_cast_" + Math.max(0, Math.min(CAST_FRAMES - 1, (int) Math.floor(progress * CAST_FRAMES)));
         }
         if (isShowingStrike()) {
             return "boss_fungal_attack";

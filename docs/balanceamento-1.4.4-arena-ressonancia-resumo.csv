@@ -1,0 +1,53 @@
+perfil,grupo,metrica,pares,maestria,sem_harmonia,sem_habilidades,dif_harmonia,ic_baixo,ic_alto,dif_habilidades,ic2_baixo,ic2_alto
+habilidade 0,70,chefes,morreu,360,0.0167,0.0194,0.0139,-0.0028,-0.0083,0.0000,0.0028,-0.0056,0.0139
+habilidade 0,70,chefes,dano,360,200.1361,203.5861,202.3611,-3.4500,-6.8361,-0.2417,-2.2250,-6.8139,2.4250
+habilidade 0,70,chefes,pocoes,360,2.5528,2.6000,2.6167,-0.0472,-0.1056,0.0111,-0.0639,-0.1472,0.0194
+habilidade 0,70,chefes,combate_s,360,75.3683,75.3892,76.5222,-0.0208,-0.3586,0.2950,-1.1539,-2.2400,0.0242
+habilidade 0,70,chefes,chefe_s,352,46.6097,46.5190,46.5224,0.0906,-0.1102,0.3267,0.0872,-0.8960,1.2449
+habilidade 0,70,chefes,quebras,360,1.8806,1.8667,2.0556,0.0139,-0.0139,0.0444,-0.1750,-0.2444,-0.1111
+habilidade 0,70,chefes,aberturas,360,0.2167,0.0000,0.0000,0.2167,0.1694,0.2694,0.2167,0.1694,0.2694
+habilidade 0,70,andares comuns,morreu,360,0.0028,0.0000,0.0028,0.0028,0.0000,0.0083,0.0000,0.0000,0.0000
+habilidade 0,70,andares comuns,dano,360,124.6750,123.4417,132.7278,1.2333,-1.5417,4.3361,-8.0528,-12.2806,-3.7611
+habilidade 0,70,andares comuns,pocoes,360,1.3639,1.3750,1.4722,-0.0111,-0.0556,0.0361,-0.1083,-0.1722,-0.0417
+habilidade 0,70,andares comuns,combate_s,360,60.8800,60.6558,62.7403,0.2242,-0.3628,0.9169,-1.8603,-2.6656,-1.0036
+habilidade 0,70,andares comuns,quebras,360,3.2778,3.2583,3.5472,0.0194,-0.0333,0.0750,-0.2694,-0.3750,-0.1694
+habilidade 0,70,andares comuns,aberturas,360,0.2917,0.0000,0.0000,0.2917,0.2361,0.3528,0.2917,0.2361,0.3528
+habilidade 0,70 com decisões de maestria,chefes,morreu,360,0.0056,0.0028,0.0139,0.0028,-0.0056,0.0139,-0.0083,-0.0250,0.0056
+habilidade 0,70 com decisões de maestria,chefes,dano,360,196.7472,197.9278,211.9417,-1.1806,-4.5167,1.9417,-15.1944,-20.4083,-9.9000
+habilidade 0,70 com decisões de maestria,chefes,pocoes,360,2.5250,2.5333,2.7611,-0.0083,-0.0611,0.0444,-0.2361,-0.3278,-0.1444
+habilidade 0,70 com decisões de maestria,chefes,combate_s,360,73.5619,73.5861,76.4650,-0.0242,-0.8569,0.8506,-2.9031,-4.2769,-1.6117
+habilidade 0,70 com decisões de maestria,chefes,chefe_s,352,44.5304,44.4744,46.7875,0.0560,-0.6438,0.8656,-2.2571,-3.5818,-0.9793
+habilidade 0,70 com decisões de maestria,chefes,quebras,360,1.9111,1.8778,2.1444,0.0333,0.0028,0.0694,-0.2333,-0.3028,-0.1667
+habilidade 0,70 com decisões de maestria,chefes,aberturas,360,0.5583,0.0000,0.0000,0.5583,0.4639,0.6583,0.5583,0.4639,0.6583
+habilidade 0,70 com decisões de maestria,andares comuns,morreu,360,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000
+habilidade 0,70 com decisões de maestria,andares comuns,dano,360,129.1333,129.8806,135.6972,-0.7472,-3.7917,2.3139,-6.5639,-10.7556,-2.2944
+habilidade 0,70 com decisões de maestria,andares comuns,pocoes,360,1.4583,1.4806,1.5556,-0.0222,-0.0750,0.0306,-0.0972,-0.1722,-0.0222
+habilidade 0,70 com decisões de maestria,andares comuns,combate_s,360,60.7042,60.4753,62.9272,0.2289,-0.3922,0.8358,-2.2231,-3.1456,-1.3367
+habilidade 0,70 com decisões de maestria,andares comuns,quebras,360,3.1861,3.0611,3.6194,0.1250,0.0667,0.1833,-0.4333,-0.5472,-0.3194
+habilidade 0,70 com decisões de maestria,andares comuns,aberturas,360,0.5694,0.0000,0.0000,0.5694,0.4917,0.6472,0.5694,0.4917,0.6472
+habilidade 0,55,chefes,morreu,360,0.0250,0.0278,0.0250,-0.0028,-0.0083,0.0000,0.0000,-0.0083,0.0083
+habilidade 0,55,chefes,dano,360,220.9806,221.2583,225.1861,-0.2778,-1.4556,0.7917,-4.2056,-8.1583,-0.2833
+habilidade 0,55,chefes,pocoes,360,3.0361,3.0500,3.1250,-0.0139,-0.0417,0.0111,-0.0889,-0.1639,-0.0139
+habilidade 0,55,chefes,combate_s,360,73.6464,73.7181,75.1456,-0.0717,-0.2719,0.1322,-1.4992,-2.2925,-0.7500
+habilidade 0,55,chefes,chefe_s,350,45.6909,45.7163,46.4251,-0.0254,-0.2151,0.2163,-0.7343,-1.5226,0.0343
+habilidade 0,55,chefes,quebras,360,1.7861,1.7722,1.8556,0.0139,0.0000,0.0306,-0.0694,-0.1139,-0.0333
+habilidade 0,55,chefes,aberturas,360,0.1139,0.0000,0.0000,0.1139,0.0778,0.1556,0.1139,0.0778,0.1556
+habilidade 0,55,andares comuns,morreu,360,0.0056,0.0056,0.0028,0.0000,0.0000,0.0000,0.0028,0.0000,0.0083
+habilidade 0,55,andares comuns,dano,360,149.5917,150.0333,152.4278,-0.4417,-2.6861,1.6806,-2.8361,-6.3583,0.7417
+habilidade 0,55,andares comuns,pocoes,360,1.7861,1.7917,1.8194,-0.0056,-0.0417,0.0306,-0.0333,-0.0889,0.0250
+habilidade 0,55,andares comuns,combate_s,360,60.5303,60.4536,61.6847,0.0767,-0.3742,0.5492,-1.1544,-1.9794,-0.2803
+habilidade 0,55,andares comuns,quebras,360,2.9167,2.9056,3.1722,0.0111,-0.0306,0.0528,-0.2556,-0.3444,-0.1722
+habilidade 0,55,andares comuns,aberturas,360,0.2194,0.0000,0.0000,0.2194,0.1694,0.2722,0.2194,0.1694,0.2722
+habilidade 0,55 com decisões de maestria,chefes,morreu,359,0.0306,0.0306,0.0446,0.0000,-0.0084,0.0084,-0.0139,-0.0279,0.0000
+habilidade 0,55 com decisões de maestria,chefes,dano,359,227.1226,226.5460,237.3928,0.5766,-1.6602,2.9276,-10.2702,-15.3510,-5.2117
+habilidade 0,55 com decisões de maestria,chefes,pocoes,359,3.1727,3.1476,3.3315,0.0251,-0.0167,0.0696,-0.1588,-0.2507,-0.0669
+habilidade 0,55 com decisões de maestria,chefes,combate_s,359,72.2607,72.4435,74.9897,-0.1827,-0.4799,0.0925,-2.7290,-3.9226,-1.5760
+habilidade 0,55 com decisões de maestria,chefes,chefe_s,341,44.9214,45.0587,46.9689,-0.1372,-0.3493,0.0806,-2.0475,-3.2106,-0.8381
+habilidade 0,55 com decisões de maestria,chefes,quebras,359,1.8162,1.8106,1.9276,0.0056,-0.0195,0.0306,-0.1114,-0.1588,-0.0696
+habilidade 0,55 com decisões de maestria,chefes,aberturas,359,0.3343,0.0000,0.0000,0.3343,0.2618,0.4150,0.3343,0.2618,0.4150
+habilidade 0,55 com decisões de maestria,andares comuns,morreu,359,0.0056,0.0056,0.0056,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000
+habilidade 0,55 com decisões de maestria,andares comuns,dano,359,153.1616,152.2897,158.7939,0.8719,-1.6267,3.4290,-5.6323,-9.9749,-1.4011
+habilidade 0,55 com decisões de maestria,andares comuns,pocoes,359,1.8691,1.8607,1.9304,0.0084,-0.0306,0.0474,-0.0613,-0.1337,0.0111
+habilidade 0,55 com decisões de maestria,andares comuns,combate_s,359,60.3992,60.1100,62.6501,0.2891,-0.2568,0.8705,-2.2510,-3.0047,-1.5084
+habilidade 0,55 com decisões de maestria,andares comuns,quebras,359,3.3008,3.2201,3.6490,0.0808,0.0111,0.1532,-0.3482,-0.4568,-0.2451
+habilidade 0,55 com decisões de maestria,andares comuns,aberturas,359,0.4206,0.0000,0.0000,0.4206,0.3510,0.4930,0.4206,0.3510,0.4930

@@ -183,14 +183,23 @@ public final class BalanceBot {
 
     /** Bot com uma pasta de salvamento própria (arena de armas e de chefes: grava e recarrega o mesmo ponto). */
     BalanceBot(Profile profile, long seed, java.nio.file.Path dir) {
-        this.skill = profile.skill;
+        this(profile, seed, dir, profile.skill, resonanceConfig());
+    }
+
+    /** Arena de ressonância (1.4.4): pasta própria, habilidade e configuração da ressonância escolhidas. */
+    BalanceBot(Profile profile, long seed, java.nio.file.Path dir, double skill,
+               dungeonzero.combat.ResonanceConfig config) {
+        this.skill = skill;
         this.profile = profile;
         this.seed = seed;
         this.checkpoints = true;
-        this.game = new GameManager(input, resonanceConfig(),
+        this.game = new GameManager(input, config,
                 new dungeonzero.systems.OptionsStore(dir.resolve("options.properties")));
         this.rnd = new Random(seed * 31 + profile.ordinal());
     }
+
+    /** Chamado no começo de cada andar da partida (arena de ressonância: grava o ponto de partida); null = nada. */
+    java.util.function.Consumer<BalanceBot> floorStartHook;
 
     GameManager game() {
         return game;
@@ -307,6 +316,9 @@ public final class BalanceBot {
     private RunResult playFloors(RunResult result, int lastFloor) {
         while (true) {
             int floor = game.getFloorNumber();
+            if (floorStartHook != null) {
+                floorStartHook.accept(this);
+            }
             useEvents();
             FloorStats fs = playFloor();
             result.floors.add(fs);
@@ -1138,6 +1150,15 @@ public final class BalanceBot {
     static final java.util.Set<String> RES_OFF = new java.util.HashSet<>(java.util.Arrays.asList(
             System.getProperty("bot.res.off", "").split(",")));
 
+    /**
+     * 1.4.4 — experimento de maestria: {@code -Dbot.skill=0.85} troca a habilidade de reação de todos os perfis
+     * (probabilidade de reagir a cada golpe anunciado; padrão 0,70), para medir se a ressonância rende mais nas mãos de
+     * quem executa melhor.
+     */
+    static final double SKILL_OVERRIDE = Double.parseDouble(System.getProperty("bot.skill", "0"));
+    /** 1.4.4: {@code -Dbot.seed0=1040} usa as seeds 1041… (réplica com outras partidas; padrão 1000 → 1001…). */
+    static final long SEED_BASE = Long.getLong("bot.seed0", 1000L);
+
     /** {@code -Dbot.res.combat=true}: os comportamentos de combate do perfil de ressonâncias em qualquer perfil. */
     static final boolean RES_COMBAT_ALL = Boolean.getBoolean("bot.res.combat");
 
@@ -1337,7 +1358,8 @@ public final class BalanceBot {
         List<RunResult> results = new ArrayList<>();
         for (Profile profile : profiles) {
             for (int s = firstSeed; s < firstSeed + seeds; s++) {
-                results.add(new BalanceBot(profile, 1000L + s, profile.skill, withCheckpoints).play(last));
+                results.add(new BalanceBot(profile, SEED_BASE + s, SKILL_OVERRIDE > 0 ? SKILL_OVERRIDE : profile.skill,
+                        withCheckpoints).play(last));
             }
             System.out.printf(Locale.ROOT, "%s: %d partidas (%.0f s acumulados)%n", profile.label, seeds,
                     (System.nanoTime() - t0) / 1e9);

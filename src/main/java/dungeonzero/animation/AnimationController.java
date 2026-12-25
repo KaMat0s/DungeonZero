@@ -33,6 +33,14 @@ public final class AnimationController {
     private boolean wasWindingUp;
     private boolean lastWindupFeint;
     private String direction = "";
+    /**
+     * 1.4.4: habilidade/clipe pedido durante o quadro de impacto de um ataque. Na 1.4.3 o pedido substituía o ataque
+     * no mesmo quadro (ex.: Varkos começava a descarga no quadro em que o martelo acertava) e o impacto nunca aparecia
+     * na tela; agora o pedido espera o ataque passar do impacto ({@link #IMPACT_HOLD_FRAMES} quadros).
+     */
+    private String pendingClip;
+    /** Quadros do ataque que nunca são cortados por outro clipe: o impacto (0) e o seguimento (1). */
+    public static final int IMPACT_HOLD_FRAMES = 2;
 
     public AnimationController(AnimationSet set) {
         this.set = set;
@@ -43,6 +51,9 @@ public final class AnimationController {
     public void update(double deltaSeconds, AnimationInput in) {
         fired.clear();
         double dt = Math.max(0, deltaSeconds);
+        if (pendingClip != null && (!in.alive() || in.staggered())) {
+            pendingClip = null;
+        }
         boolean strikeReleased = wasWindingUp && !in.windingUp() && !lastWindupFeint && !in.staggered()
                 && in.alive();
         boolean feintEnded = wasWindingUp && !in.windingUp() && lastWindupFeint && in.alive();
@@ -66,6 +77,7 @@ public final class AnimationController {
             }
         } else if (in.windingUp()) {
             if (state != AnimationState.WINDUP) {
+                pendingClip = null; // um golpe novo vale mais que a habilidade pedida no impacto anterior
                 enter(AnimationState.WINDUP, directionOf(in));
             }
             setFrame(clip.frameAtProgress(in.windupProgress()));
@@ -73,6 +85,15 @@ public final class AnimationController {
             enter(AnimationState.ATTACK, direction);
         } else if (feintEnded) {
             enter(AnimationState.RECOVERY, "");
+        } else if (state == AnimationState.ATTACK && pendingClip != null && frame >= IMPACT_HOLD_FRAMES - 1
+                && (time + dt) >= clip.frameSeconds() * IMPACT_HOLD_FRAMES) {
+            String next = pendingClip;
+            pendingClip = null;
+            if (next.isEmpty() || !set.has(next)) {
+                enter(AnimationState.SPECIAL, "");
+            } else {
+                startClip(next);
+            }
         } else if (state == AnimationState.ATTACK && !clip.finished(time + dt)) {
             advance(dt);
         } else if (state == AnimationState.ATTACK) {
@@ -102,7 +123,16 @@ public final class AnimationController {
 
     /** Toca a habilidade característica uma vez (ex.: pulso do Sentinela, pisão do Golem). */
     public void playSpecial() {
+        if (holdingImpact()) {
+            pendingClip = "";
+            return;
+        }
         enter(AnimationState.SPECIAL, "");
+    }
+
+    /** O ataque ainda está no impacto ou no seguimento: outro clipe espera (1.4.4). */
+    private boolean holdingImpact() {
+        return state == AnimationState.ATTACK && time < clip.frameSeconds() * IMPACT_HOLD_FRAMES;
     }
 
     /**
@@ -114,6 +144,14 @@ public final class AnimationController {
             playSpecial();
             return;
         }
+        if (holdingImpact()) {
+            pendingClip = name;
+            return;
+        }
+        startClip(name);
+    }
+
+    private void startClip(String name) {
         state = AnimationState.SPECIAL;
         direction = "";
         clip = set.clip(name);

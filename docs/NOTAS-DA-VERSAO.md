@@ -1,3 +1,34 @@
+## Dungeon Zero 1.4.4 — Maestria, Imersão e Qualidade de Combate (versão de teste)
+
+**Downloads** (gerados pelo GitHub Actions no Windows; versão de teste, não é uma Release definitiva)
+- `DungeonZero-Setup.exe` — instalador para Windows (sem administrador).
+- `DungeonZero-Windows-x64-Portable.zip` — versão portátil: extraia e abra `DungeonZero.exe` (já traz o Java).
+- `DungeonZero.jar` — para quem tem Java 17 ou mais novo: `java -jar DungeonZero.jar`.
+- `DungeonZero-DEV-diagnostico.jar` — **só para a equipe de teste** (pular para andares e chefes, áudio, medição de
+  quadros); não faz parte do jogo.
+
+**Novidades**
+- **Herói:** a queda não aparece mais achatada nem cortada (ajoelha, tomba e fica deitado inteiro) e, ao beber poção,
+  o braço leva o frasco até a boca nas quatro direções. O visual aprovado não mudou.
+- **Chefes:** a investida e a conjuração do Cavaleiro Profanado e a conjuração do Mantenedor Fúngico agora são animadas
+  quadro a quadro, no ritmo do aviso; na investida para cima ou para baixo o Cavaleiro avança de costas ou de frente,
+  com o rastro na direção certa. O dano continua saindo só no quadro do golpe.
+- **Arenas:** sarcófagos e velas frias na cripta do Keeper, estandartes e braseiros na fortaleza do Cavaleiro,
+  cogumelos luminosos no jardim do Mantenedor, cristais e veios no coração de Malakar — sempre junto às paredes.
+- **Ressonâncias:** uma habilidade formada depois de uma esquiva perfeita precisa ou de um bloqueio perfeito sai
+  **harmonizada** — ao acertar, abre a guarda do alvo por 2,5 s ("GUARDA ABERTA").
+- **Sabre:** o terceiro golpe da sequência varre em arco e pega quem está dos lados.
+- **Salvamento:** o ouro é gravado em até 2 segundos; um salvo antigo abre com os números de balanceamento desta
+  versão.
+- **Desempenho:** abertura do jogo mais rápida e com metade do pico de memória.
+- **Interface:** o número da vida não passa mais da borda do painel; a dica do tutorial não sobrepõe linhas com o
+  texto grande.
+- **Som:** o golpe das armas pesadas soa quando a arma desce; receber dano e os golpes pesados dos chefes têm som de
+  impacto.
+
+**Conhecido:** ver `docs/RELATORIO-1.4.4.md` (o que foi validado por testes automáticos e o que ainda depende de
+pessoas jogando).
+
 ## Dungeon Zero 1.4.3 — Identidade visual, animações e refinamento de combate (versão de teste)
 
 **Downloads** (gerados pelo GitHub Actions no Windows; versão de teste, não é uma Release definitiva)

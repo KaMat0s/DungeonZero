@@ -1,5 +1,155 @@
 # Balanceamento
 
+## 1.4.4 — Maestria das ressonâncias (§4) e auditoria das 14 armas (§5)
+
+**Simulação, não partidas humanas.** Nenhum multiplicador de ressonância, arma, armadura ou chefe mudou (Ruptura 300%,
+Colapso 260%, como na 1.4.2). Duas mudanças de regra, ambas sem número novo de dano (a melhoria de nível "Harmonia" e o encantamento "Harmonia do Abismo" não mudaram):
+
+- **Habilidade harmonizada:** uma habilidade formada com uma frequência **estável** (esquiva perfeita precisa ou bloqueio perfeito)
+  sai "harmonizada" e, ao acertar, abre a guarda de cada inimigo atingido por 2,5 s — a mesma postura exposta (pressão
+  de postura em dobro) das janelas de quebra dos chefes. Aviso "GUARDA ABERTA".
+- **Sabre:** o golpe final da sequência (Talho) virou um arco de 150° com até 3 alvos (antes uma cópia estreita do golpe
+  final da Espada). Mesmo dano, mesma postura, mesmo avanço.
+
+### Por que outro método
+
+Na 1.4.3 a conclusão foi "a maestria não encurta as lutas nem aumenta as vitórias". As partidas inteiras do bot não
+conseguem mostrar diferenças pequenas: ~90–95% vencem em qualquer variante, e qualquer diferença de regra muda o resto
+da partida (outro equipamento, outra sala, outro nível), então duas partidas com a mesma seed deixam de ser comparáveis
+depois dos primeiros andares. As partidas inteiras desta versão confirmam isso (tabela E abaixo): as vitórias sobem e
+descem até 4 entre variantes sem direção estável.
+
+**Arena de ressonância** (`src/test/java/dungeonzero/core/ResonanceArena.java`, ferramenta de desenvolvimento, fora da
+build comercial): para cada seed o bot joga uma partida normal e grava o começo dos andares 3, 5, 8, 10, 13, 15, 18, 20,
+23, 25, 28 e 30 (nível, equipamento, poções e ouro reais). Cada andar gravado é jogado **três vezes do mesmo ponto**, com
+a mesma seed e a mesma arma; só a ressonância muda:
+
+- `maestria` — regra da 1.4.4 (habilidades + habilidade harmonizada);
+- `sem_harmonia` — regra da 1.4.3 (habilidades sem a guarda aberta da habilidade harmonizada);
+- `sem_habilidades` — Ruptura e Colapso neutralizados (multiplicador 0,01) e sem harmonização.
+
+60 seeds (1101–1160) × 12 andares = 720 andares por perfil, 3 vezes cada; quatro perfis: habilidade do bot 0,70 e 0,55,
+com e sem **decisões de maestria** (o bot busca as frequências no combate, espera o tempo perfeito e guarda a
+habilidade para o chefe — `-Dbot.res.combat=true`). Diferença pareada por andar, intervalo de confiança de 95% por
+reamostragem (4000). Dados: `docs/balanceamento-1.4.4-arena-ressonancia-{s70,m70,s55,m55}.csv` (uma linha por andar,
+seed e variante) e `-resumo.csv`.
+
+**Achado ao montar a arena (corrigido):** o salvamento guardava a **configuração** da ressonância junto com a partida
+(`res.config` e `res.tracker.config`). Ao continuar, os números do salvo substituíam os da versão — um salvo feito
+antes de uma mudança de balanceamento continuava com os multiplicadores antigos (a 1.4.2 mudou Ruptura/Colapso; um
+salvo da 1.4.1 aberto na 1.4.2 ou 1.4.3 seguia com os valores antigos até uma partida nova). Agora a configuração é
+`transient` (não vai ao salvo) e um salvo antigo abre com os números da versão (teste PS04). As partidas inteiras
+(E1–E3) não foram afetadas: todos os salvamentos delas eram da própria variante.
+
+### Resultado: lutas contra chefes (andares 5, 10, 15, 20, 25 e 30; 360 pares por perfil)
+
+Diferença das habilidades: `maestria − sem_habilidades` (negativo = melhor com as ressonâncias).
+
+| Perfil | dano recebido | poções | duração da luta (vencidas nas 3) | mortes (de 360) maestria / sem harmonia / sem habilidades |
+|---|---|---|---|---|
+| 0,70 **com decisões de maestria** | **−15,2 [−20,4; −9,9]** (−7,2%) | **−0,24 [−0,33; −0,14]** | **−2,3 s [−3,6; −1,0]** (−4,8%) | 2 / 1 / 5 |
+| 0,55 **com decisões de maestria** | **−10,3 [−15,4; −5,2]** (−4,3%) | **−0,16 [−0,25; −0,07]** | **−2,1 s [−3,2; −0,8]** (−4,4%) | 11 / 11 / 16 |
+| 0,70 sem decisões de maestria | −2,2 [−6,8; +2,4] | −0,06 [−0,15; +0,02] | +0,1 s [−0,9; +1,2] | 6 / 7 / 5 |
+| 0,55 sem decisões de maestria | **−4,2 [−8,2; −0,3]** | **−0,09 [−0,16; −0,01]** | −0,7 s [−1,5; +0,0] | 9 / 10 / 9 |
+
+Andares comuns (3, 8, 13, 18, 23, 28): com decisões de maestria −6,6 [−10,8; −2,3] (0,70) e −5,6 [−10,0; −1,4] (0,55) de
+dano recebido por andar e −2,2 s de combate; sem decisões de maestria −8,1 [−12,3; −3,8] (0,70) e −2,8 [−6,4; +0,7]
+(0,55).
+
+Harmonização isolada (`maestria − sem_harmonia`): **pequena**. Quebras de postura +0,03 [+0,00; +0,07] por luta de chefe e
++0,12 [+0,07; +0,18] por andar comum (0,70 com maestria); dano recebido nas lutas de chefe −3,5 [−6,8; −0,2] no perfil
+0,70 sem decisões de maestria e sem diferença nos outros três (intervalos cruzando zero); mortes 33 × 33 no total. Ela
+só aparece em 10–35% das lutas de chefe, conforme o perfil (o bot precisa da esquiva precisa ou do bloqueio perfeito antes de formar a
+habilidade).
+
+**Conclusão honesta:**
+- **A maestria dá vantagem real e mensurável** quando as habilidades são usadas de propósito: lutas de chefe ~5% mais
+  curtas, 4–7% menos dano recebido, menos poções e menos mortes (13 contra 21 em 720 lutas, somando os dois perfis com maestria),
+  sem multiplicador novo. É uma vantagem moderada — não decide a luta sozinha nem torna as outras escolhas inúteis.
+- Sem as decisões de maestria (usar a habilidade assim que fica pronta) a vantagem nos chefes some ou fica pequena; nas
+  salas comuns continua.
+- A conclusão da 1.4.3 ("a maestria não encurta as lutas") era limitação do método (partidas inteiras), não do jogo.
+- A **harmonização** acrescenta pouco aos números; fica pela leitura ("GUARDA ABERTA" diz ao jogador que a perfeita
+  "carregou" a habilidade) e pelas quebras de postura a mais. Precisa de playtest (`docs/PLAYTEST-1.4.4.md`, R1–R3).
+
+### Partidas inteiras (E1–E3) — mantidas como registro
+
+`BalanceBot`, andares 1–30, perfil Equilibrado, 40 seeds por linha; "soma" = soma das medianas das seis lutas de chefe.
+Dados: `docs/balanceamento-1.4.4-ressonancias-partidas.csv`.
+
+| Experimento | Variante | Vitórias | Soma das durações (s) | Soma do dano | Dano das habilidades |
+|---|---|---|---|---|---|
+| E1 (1001–1040), habilidade 0,55 | regra 1.4.3 / sem habilidades | 36 / 31 | 257 / 256 | 833 / 782 | 3,6% / 0% |
+| E1, habilidade 0,70 | regra 1.4.3 / sem habilidades | 38 / 39 | 255 / 257 | 747 / 778 | 4,5% / 0% |
+| E1, habilidade 0,85 | regra 1.4.3 / sem habilidades | 40 / 39 | 257 / 266 | 644 / 685 | 5,0% / 0% |
+| E2 (1001–1040), 0,55 | harmonizada / sem harmonização | 32 / 36 | 247 / 257 | 783 / 833 | 3,7% / 3,6% |
+| E2, 0,70 | harmonizada / sem harmonização | 39 / 38 | 252 / 255 | 696 / 747 | 4,5% / 4,5% |
+| E2, 0,85 | harmonizada / sem harmonização | 38 / 40 | 255 / 257 | 694 / 644 | 4,9% / 5,0% |
+| E2, 0,70 com maestria | harmonizada / sem harmonização | 38 / 37 | 247 / 255 | 751 / 767 | 5,9% / 6,0% |
+| E3 (1041–1080), 0,70 | harmonizada / sem harmonização | 35 / 38 | 248 / 251 | 691 / 797 | 4,6% / 4,6% |
+| E3, 0,70 com maestria | harmonizada / sem harmonização | 36 / 38 | 247 / 247 | 772 / 744 | 6,1% / 6,3% |
+| E3, 0,55 | harmonizada / sem habilidades | 32 / 33 | 245 / 256 | 776 / 839 | 3,9% / 0% |
+
+Leitura: com 40 partidas, uma partida = 2,5 pontos e o desvio da diferença entre duas variantes é ~2–3 vitórias. As
+mortes a mais em algumas linhas com a habilidade harmonizada foram em salas comuns e não se repetiram na arena controlada (mortes 33 ×
+33). Nenhuma linha muda a conclusão acima.
+
+### Auditoria das 14 categorias (§5)
+
+`src/test/java/dungeonzero/core/WeaponAudit.java` (ferramenta de desenvolvimento) mede 21 traços de cada categoria a
+partir do próprio código — DPS e alcance relativos à mediana da mesma raridade, área coberta pelo golpe, tempo
+comprometido, empurrão, postura por segundo, interrupção, perfuração, velocidade de passo, eficiência do bloqueio,
+recarga/dano/postura/abertura/avanço/defesa da habilidade da arma, afinidade de ressonância e (novo na 1.4.4) o tamanho
+da sequência e a área do golpe final. Os traços são padronizados (média 0, desvio 1) e comparados por distância
+euclidiana. Tabela completa: `docs/balanceamento-1.4.4-auditoria-armas.csv`.
+
+| Categoria | Papel (o que nenhuma outra faz igual) | Habilidade |
+|---|---|---|
+| Adaga | rapidíssima, curta, pune pelas costas | Investida entre inimigos (atravessa sem levar dano) |
+| Espada | equilibrada; sequência termina em estocada | Corte de abertura |
+| Sabre | rápida e móvel; **sequência termina em talho de 150°** | Corte em retirada (recua cortando em arco) |
+| Machado | arco largo, pesado, interrompe | Golpe de execução (dano alto em quem está fraco ou quebrado) |
+| Lança | alcance longo em linha | Estocada penetrante (atravessa a fila) |
+| Martelo | lento, empurrão e postura altíssimos, perfura armadura | Impacto sísmico (onda que interrompe todos) |
+| Foice | o maior alcance corpo a corpo em arco, lenta | Corte circular |
+| Lâminas duplas | o maior DPS, alterna os lados, curtíssimo | Sequência de lâminas |
+| Espadão | arco pesado, postura alta | Golpe devastador |
+| Rapier | estocada estreita de alvo único, perfura | Contra-ataque preciso (aparar e responder) |
+| Alabarda | varre em arco e estoca à distância | Varredura e estocada |
+| Mangual | giro quase circular, recuperação longa | Giro crescente |
+| Manoplas | alcance mínimo, sequência rápida, postura enorme no fim | Sequência de impactos |
+| Besta | à distância com virotes e recarga | Disparo carregado |
+
+**Pares mais próximos** (distância ÷ mediana de todos os pares; "mútuo" = um é o vizinho mais próximo do outro):
+
+| Par | antes da mudança | depois | mútuo? |
+|---|---|---|---|
+| Espada × Sabre | **0,46** | 0,50 | sim |
+| Espada × Lança | 0,54 | 0,54 | não |
+| Lança × Alabarda | 0,57 | 0,57 | não |
+| Alabarda × Mangual | 0,63 | 0,63 | não |
+| Machado × Foice | 0,75 | 0,75 | não |
+
+Só **Espada × Sabre** ficava abaixo de 0,5 e era par mútuo: o golpe básico já era parecido (frente, 34 × 40 px de
+largura, 0,12 × 0,15 s) e o golpe final do Sabre era uma estocada estreita como a da Espada. Correção mínima: o Talho
+virou arco de 150° com até 3 alvos (mesmo dano 1,25, postura 1,3 e avanço 8 — só a geometria). Alabarda × Mangual e
+Machado × Foice, que pareciam próximos contando só o primeiro golpe (0,55 e 0,63), se separam quando a sequência
+inteira entra na conta (0,63 e 0,75) e têm habilidades de papéis diferentes; não foram mexidos.
+
+**Força não mudou** (arena de armas, `WeaponArena`, mesmo ponto de partida, 40 seeds × andares 4 e 10, código antes e
+depois do Talho novo; `docs/balanceamento-1.4.4-sabre-antes.csv` e `-depois.csv`):
+
+| Andar 10 | dano recebido antes → depois | combate (s) | luta do chefe (s) |
+|---|---|---|---|
+| Sabre Carmesim | 126 → 131 | 53,6 → 53,4 | 33,2 → 33,0 |
+| Sabre de Cristal | 115 → 111 | 47,4 → 46,8 | 28,7 → 28,3 |
+| Espada amaldiçoada (referência) | 153 → 150 | 57,5 → 57,4 | 36,2 → 36,0 |
+| Espada de ferro (referência) | 146 → 146 | 58,9 → 58,7 | 37,8 → 37,7 |
+
+No andar 4 os números ficaram iguais (±0,3 s). Nenhuma morte em nenhuma das 800 jogadas. Os sabres já estavam entre as
+armas fortes desses andares; a mudança dá identidade sem deixar a categoria mais forte. Testes: WI01 (o Talho pega três
+inimigos à frente e dos lados; a Espada só o da frente) e WI02 (o par mais próximo não volta abaixo de 0,48).
+
 ## 1.4.3 — Ressonâncias defensivas (§7): investigação e ajuste pontual; nenhum multiplicador mudou
 
 **Simulação, não partidas humanas.** `BalanceBot`, andares 1–30, **60 seeds (1001–1060)** por perfil e variante,

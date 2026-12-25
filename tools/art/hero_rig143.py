@@ -81,21 +81,44 @@ def fill_gaps(img):
 
 
 class HeroRig:
-    def __init__(self, view, cell_img, hand):
+    def __init__(self, view, cell_img, hand, pad=PAD):
         self.view = view
         src = np.array(cell_img)[:, X0:X0 + 60]
         path = f'/tmp/hero143_{view}.png'
         Image.fromarray(src, 'RGBA').save(path)
-        self.rig = R.Rig(path, PARTS[view], pad=PAD, anchor=FEET)
+        self.rig = R.Rig(path, PARTS[view], pad=pad, anchor=FEET)
         self.hand = (hand[0] - X0, hand[1]) if hand else None
+
+    def back_arm(self, pose):
+        """1.4.4: braço de trás nas vistas de lado (a referência só desenha o da frente). Cópia do braço da frente,
+        mais escura, desenhada ATRÁS do corpo com a transformação pose['back_arm'] — só a mão aparece à frente do rosto."""
+        t = pose.get('back_arm')
+        if not t or 'arm_f' not in self.rig.parts:
+            return None
+        rig = self.rig
+        lay = rig.parts['arm_f']['layer'].copy()
+        m = lay[..., 3] > 0
+        lay[m, :3] = R.shade(lay[m, :3][None], -0.3, rig.pal)[0]
+        tmp = dict(pose)
+        tmp['arm_f'] = t
+        return rig._render(rig._up(('arm_back', 0), lay), rig.world(tmp, 'arm_f'))
 
     def frame(self, pose, extra=None):
         img = self.rig.frame(pose)
+        back = self.back_arm(pose)
+        if back is not None:
+            img = R.over(back, img)
         img = fill_gaps(img)
         img = fill_gaps(self.rig.outline(img))
         if extra:
             img = extra(img, pose)
         return Image.fromarray(img, 'RGBA')
+
+    def back_hand(self, pose):
+        """Ponto da mão do braço de trás (onde fica o frasco)."""
+        tmp = dict(pose)
+        tmp['arm_f'] = pose['back_arm']
+        return self.rig.point(tmp, 'arm_f', 38 if self.view == 'right' else 20, 56)
 
     def hand_at(self, pose):
         if self.hand is None:
@@ -212,42 +235,72 @@ def dodge_poses(view):
 
 
 def death_poses(view):
-    s = 1 if view in ('right', 'down') else -1          # de lado tomba para trás; de frente/costas, para um lado
+    """1.4.4: recua, cai de joelhos, tomba e fica deitado. O tronco nunca é achatado (a 1.4.3 usava sy 0,86–0,9 no
+    corpo inteiro); os joelhos dobram encurtando só as pernas, e o tombo gira o corpo inteiro em volta dos joelhos.
+    De lado tomba para trás; de frente e de costas, para um lado. Os quadros 2 e 3 são desenhados numa tela maior e
+    enquadrados na célula (deitado ele não cabe girando em volta dos pés: a 1.4.3 cortava a cabeça e a capa)."""
+    s = 1 if view in ('right', 'down') else -1
     back = -1 if view in ('right', 'left') else 1
     fall = back * s
     legs = ('leg_f', 'leg_b') if view in ('right', 'left') else ('leg_l', 'leg_r')
     arms = [p['name'] for p in PARTS[view] if p['name'].startswith('arm')]
-    out = [P(root=dict(ang=fall * 10, dx=-fall * 1), head=dict(ang=fall * 16)),
-           P(root=dict(dy=7, sy=0.86, ang=fall * 8), head=dict(ang=fall * 22, dy=1),
-             **{legs[0]: dict(ang=-25), legs[1]: dict(ang=20)}, **{a: dict(ang=25 if i else -25, dy=2) for i, a in enumerate(arms)}),
-           P(root=dict(dy=-2, sy=0.88, ang=fall * 50, dx=fall * 4), head=dict(ang=fall * 16),
-             **{a: dict(ang=fall * 24, dy=2) for a in arms}),
-           P(root=dict(dy=-11, sy=0.9, ang=fall * 82, dx=fall * 6), head=dict(ang=fall * 10),
-             **{a: dict(ang=fall * 30, dy=2) for a in arms})]
+    kneel = {legs[0]: dict(sy=0.55), legs[1]: dict(sy=0.55)}
+    out = [P(root=dict(ang=fall * 9, dx=-fall * 1), head=dict(ang=fall * 14),
+             **{a: dict(ang=(-18 if i == 0 else 18)) for i, a in enumerate(arms)}),
+           P(root=dict(dy=8, ang=-fall * 4), head=dict(ang=-fall * 10, dy=1), **kneel,
+             **{a: dict(ang=(8 if i == 0 else -8), dy=1) for i, a in enumerate(arms)}),
+           P(root=dict(dy=8, ang=fall * 48), head=dict(ang=fall * 14), **kneel,
+             **{a: dict(ang=fall * 22, dy=1) for a in arms}),
+           P(root=dict(ang=fall * 90), head=dict(ang=fall * 6),
+             **{a: dict(ang=fall * 14 + (6 if i else -6), dy=1) for i, a in enumerate(arms)})]
     if 'cape' in [p['name'] for p in PARTS[view]]:
         for i, p in enumerate(out):
-            p['cape'] = dict(ang=fall * 12 * i, sx=1 + 0.05 * i)
+            p['cape'] = dict(ang=fall * (6, 4, 14, 10)[i], sx=(1.0, 1.02, 1.06, 1.1)[i])
     return out
 
 
+BIG = (X0 + 48, 40, 128 - X0 - 60 + 48, 12)   # tela maior para o tombo (0,0 da célula = 48,40 da tela grande)
+
+
+def fit_cell(img, hand, ground=78):
+    """Enquadra o corpo caído (tela grande) numa célula 128 x 80: base no chão (y=78) e centro no meio da célula."""
+    a = np.asarray(img)
+    ys, xs = np.nonzero(a[..., 3] > 0)
+    cx = (xs.min() + xs.max()) / 2.0
+    x0 = int(round(cx - 64))
+    y0 = int(ys.max() - ground)
+    x0 = max(0, min(a.shape[1] - 128, x0))
+    y0 = max(0, min(a.shape[0] - 80, y0))
+    cell = img.crop((x0, y0, x0 + 128, y0 + 80))
+    h = (hand[0] - x0, hand[1] - y0) if hand else None
+    return cell, h
+
+
 def potion_poses(view):
-    """Poção: a mão livre vai ao cinto, sobe o frasco à boca (cabeça para trás) e baixa."""
+    """1.4.4: a mão livre pega o frasco no cinto, leva à boca e baixa. De frente e de costas o braço livre gira para
+    dentro, encurtado (o antebraço vem na direção da câmera); a 1.4.3 girava para fora e o frasco ficava longe da boca.
+    De lado entra o braço de trás (atrás do corpo) com o frasco à frente do rosto; o da frente segura a arma."""
     if view == 'down':
-        return [P(arm_r=dict(ang=20)), P(arm_r=dict(ang=-125, dx=-5, dy=2), head=dict(ang=-6, dy=-1)), P(arm_r=dict(ang=-50))]
+        return [P(arm_r=dict(ang=22)),
+                P(arm_r=dict(ang=135, sy=0.72, z=4), head=dict(ang=-4, dy=-1)),
+                P(arm_r=dict(ang=70, sy=0.85))]
     if view == 'up':
-        return [P(arm_l=dict(ang=-20)), P(arm_l=dict(ang=125, dx=5, dy=2), head=dict(dy=-1)), P(arm_l=dict(ang=50))]
+        return [P(arm_l=dict(ang=-22)),
+                P(arm_l=dict(ang=-147, sy=1.0, z=2), head=dict(dy=-1)),
+                P(arm_l=dict(ang=-80, sy=0.9))]
     s = SIGN[view]
-    return [P(head=dict(ang=0)), P(head=dict(ang=-s * 12, dy=-1), root=dict(ang=-s * 3)), P(head=dict(ang=-s * 4))]
+    return [P(back_arm=dict(ang=-s * 28, sy=0.95)),
+            P(back_arm=dict(ang=-s * 125, sy=0.74), head=dict(ang=-s * 12, dy=-1), root=dict(ang=-s * 3)),
+            P(back_arm=dict(ang=-s * 70, sy=0.86), head=dict(ang=-s * 4))]
 
 
 def potion_flask_pos(hr, view, pose, k):
-    """Onde fica o frasco em cada quadro (mão livre ou junto da boca nas vistas de lado)."""
+    """Onde fica o frasco em cada quadro: sempre na mão que bebe."""
     if view == 'down':
         return hr.point(pose, 'arm_r', 48, 56)
     if view == 'up':
         return hr.point(pose, 'arm_l', 9, 58)
-    hx, hy = hr.point(pose, 'head', 40 if view == 'right' else 16, 24)
-    return [(hx - 2 * SIGN[view], hy + 14), (hx + 4 * SIGN[view], hy - 1), (hx + 2 * SIGN[view], hy + 10)][k]
+    return hr.back_hand(pose)
 
 
 def cast_poses(view):
@@ -322,6 +375,7 @@ def build(frames, meta, hands):
     new_frames, new_meta, clips = {}, {}, {}
     for v in ('down', 'right', 'up', 'left'):
         hr = HeroRig(v, frames[f'idle_{v}'], hands.get(f'idle_{v}'))
+        big = HeroRig(v, frames[f'idle_{v}'], hands.get(f'idle_{v}'), pad=BIG)
         feet_ref = feet_x(frames[f'walk_{v}_1'])
         top_ref = top_x(frames[f'walk_{v}_1'])
         for k, pose in enumerate(run_poses(v)):
@@ -354,10 +408,14 @@ def build(frames, meta, hands):
                 elif kind == 'cast':
                     pts = cast_hands(hr, v, pose)
                     img = hr.frame(pose, lambda a, p, pts=pts, k=k: sparks(a, pts, k / 2))
+                elif kind == 'death' and k >= 2:
+                    img = big.frame(pose)
                 else:
                     img = hr.frame(pose)
-                new_frames[name] = img
                 hand = hr.hand_at(pose)
+                if kind == 'death' and k >= 2:
+                    img, hand = fit_cell(img, big.hand_at(pose))
+                new_frames[name] = img
                 if kind == 'death' and k == len(poses) - 1 and hand:
                     hand = (hand[0], min(hand[1], 75))     # a arma fica no chão, junto da mão
                 new_meta[name] = (hand, WEAPON_ANGLE[kind][v])

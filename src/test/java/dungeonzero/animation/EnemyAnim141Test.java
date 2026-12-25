@@ -129,11 +129,9 @@ class EnemyAnim141Test {
         for (String name : AnimationLibrary.ALL_SETS) {
             AnimationSet set = AnimationLibrary.get(name);
             BufferedImage raw = sheet(name);
-            // mesma conversão da carga (ARGB composto): só os semitransparentes mudam de arredondamento
-            BufferedImage s = new BufferedImage(raw.getWidth(), raw.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            java.awt.Graphics g = s.getGraphics();
-            g.drawImage(raw, 0, 0, null);
-            g.dispose();
+            // 1.4.4: a carga deixou de compor a folha numa cópia ARGB (SheetLoad144Test) — a referência passa a ser o
+            // próprio PNG, pixel a pixel (antes era a cópia composta, que arredondava os semitransparentes)
+            BufferedImage s = raw;
             sheetBytes += (long) s.getWidth() * s.getHeight() * 4;
             for (AnimationClip c : set.getClips().values()) {
                 for (int f = 0; f < c.frames(); f++) {

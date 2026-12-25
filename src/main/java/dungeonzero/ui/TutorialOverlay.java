@@ -41,7 +41,9 @@ public class TutorialOverlay {
             width = Math.max(width, PromptText.width(g, line));
         }
         int boxW = width + 32;
-        int boxH = 26 + lines.size() * 17;
+        // 1.4.4 (§9): a altura da linha acompanha a fonte — com texto 150% as linhas de 17 px se sobrepunham
+        int lh = lineHeight(fm);
+        int boxH = 26 + lines.size() * lh;
         int x = (HudFrame.width() - boxW) / 2;
         g.setColor(new Color(16, 11, 22, Math.min(alpha, 225)));
         g.fillRect(x, TOP, boxW, boxH);
@@ -53,14 +55,19 @@ public class TutorialOverlay {
         g.setFont(VisualComfort.font(FONT));
         for (int i = 0; i < lines.size(); i++) {
             if (lines.get(i).indexOf(PromptText.OPEN) >= 0) {
-                PromptText.draw(g, lines.get(i), x + 16, TOP + 30 + i * 17, HUDColors.withAlpha(Palette.UI_TEXT, alpha));
+                PromptText.draw(g, lines.get(i), x + 16, TOP + 30 + i * lh, HUDColors.withAlpha(Palette.UI_TEXT, alpha));
                 continue;
             }
             g.setColor(new Color(0, 0, 0, alpha));
-            g.drawString(lines.get(i), x + 17, TOP + 31 + i * 17);
+            g.drawString(lines.get(i), x + 17, TOP + 31 + i * lh);
             g.setColor(HUDColors.withAlpha(Palette.UI_TEXT, alpha));
-            g.drawString(lines.get(i), x + 16, TOP + 30 + i * 17);
+            g.drawString(lines.get(i), x + 16, TOP + 30 + i * lh);
         }
+    }
+
+    /** Altura de cada linha da dica: 17 px no texto normal, mais quando o texto está ampliado (1.4.4). */
+    static int lineHeight(FontMetrics fm) {
+        return Math.max(17, fm.getAscent() + fm.getDescent());
     }
 
     /** Quebra o texto em linhas que cabem na largura indicada. */

@@ -12,7 +12,7 @@ rem  nao existir, ela e gerada antes (scripts\package-windows.bat).
 rem ===================================================================
 set "PROJECT_DIR=%~dp0.."
 pushd "%PROJECT_DIR%" || (echo [ERRO] Pasta do projeto nao encontrada. & exit /b 1)
-set "APP_VERSION=1.4.3"
+set "APP_VERSION=1.4.4"
 
 echo [1/3] Procurando o Inno Setup...
 set "ISCC="

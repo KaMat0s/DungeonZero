@@ -1,3 +1,98 @@
+# Relatório de alterações — 1.4.3 → 1.4.4 "Maestria, Imersão e Qualidade de Combate"
+
+Testes em `docs/TESTES.md`; balanceamento em `docs/BALANCEAMENTO.md` (seção 1.4.4); desempenho em
+`docs/DESEMPENHO.md` (seção 1.4.4); roteiro de playtest em `docs/PLAYTEST-1.4.4.md`; relatório de aceite em
+`docs/RELATORIO-1.4.4.md`; imagens e GIFs em `docs/1.4.4/`. Os 30 andares, os três biomas, os seis chefes, a história,
+a identidade visual e os sistemas aprovados continuam; nenhuma vida, dano ou multiplicador alterado; nenhum teste
+removido.
+
+## §1 — Herói (Modelo D preservado)
+- `tools/art/hero_rig143.py`: **queda** refeita — ajoelhar sem achatar o corpo (só as pernas dobram), tombar e deitar
+  calculados numa tela maior e recortados na célula pelo chão, então o corpo deitado não é mais cortado na borda nem
+  comprimido; **poção** refeita — o braço sobe pelo ombro e leva o frasco até a boca (de frente, de costas e de lado);
+  de lado o braço de trás (`back_arm`, desenhado atrás do corpo) segura o frasco. Mesmas peças, paleta e proporções do
+  Modelo D; só as poses mudaram. Atlas regenerado (`hero_build.py`: 114 quadros, 496 clipes).
+- Teste novo `HeroAnim144Test` (HQ01–HQ03). No atlas da 1.4.3 ele falha: `death_down_3` cortado na borda, ajoelhar com
+  71 → 54 px de altura (achatado), braço da poção abrindo 38 → 56 px para o lado.
+
+## §2 — Chefes: animação × dano × efeito × área
+- `tools/art/boss144.py` (novo): investida do Cavaleiro Profanado em 6 quadros de preparação + 4 de avanço,
+  conjuração em 6 quadros e conjuração do Mantenedor Fúngico em 4, articulados a partir das poses desenhadas à mão (as
+  poses continuam sendo os quadros-chave). `DesecratedKnight`/`FungalKeeper.getSpriteKey` escolhem o quadro pelo
+  progresso real do aviso — a animação nunca se adianta ao golpe.
+- **Investida vertical** (achado nas capturas do renderizador real): para cima/para baixo o Cavaleiro mostrava o quadro
+  de perfil, com o rastro apontando para o lado. Agora usa a vista de costas/de frente (`boss_knight_chv_up/dn_0..3`) e
+  o renderizador desenha o rastro na direção travada da investida (`CavernBoss.setChargeDirection`, definida por
+  `BossBehavior.startCharge`; `WorldRenderer.drawChargeTrail`, sem estado). Malakar também investe de frente/de costas
+  na vertical.
+- `AnimationController`: um especial pedido nos 2 quadros seguintes ao impacto espera o impacto terminar (antes o
+  especial do Varkos começava em cima do quadro do golpe, que sumia da tela).
+- Testes `BossSync144Test` (BS01–BS05) e `AnimImpact144Test` (AI01–AI02).
+
+## §3 — Arenas
+- `ui/ArenaRenderer.java`: Keeper — três sarcófagos de cada lado com efígie e vela fria, teias; Cavaleiro — dois
+  estandartes grandes com o brasão da lâmina, pilares partidos nos cantos e braseiros; Mantenedor — touceiras de
+  cogumelos luminosos nos cantos e esporos junto às paredes; Malakar — aglomerados de cristal nos cantos e veios nas
+  paredes. As placas planas antigas do Keeper saíram. Varkos e Axioma mantêm a composição da 1.4.3 e só ganham brilhos. Tudo encostado nas paredes/cantos (o miolo continua livre).
+- Luz: `ArenaRenderer.glows` (até 12 brilhos por arena, a ≤ 3,5 tiles de uma parede, raio ≤ 80 px, opacidade ≤ 110)
+  desenhados pela camada de luz (`WorldRenderer`); luzes fixas revistas (≤ 12). Teste `Arena144Test` (AG01).
+
+## §4 — Ressonâncias: maestria
+- **Harmonia** (`ResonanceSystem`, `PlayerController.harmonize`, `CombatEventHandler.onHarmonizedOpening`): habilidade
+  formada com uma frequência estável (esquiva perfeita precisa ou bloqueio perfeito) abre a guarda dos inimigos
+  atingidos por 2,5 s (postura exposta, pressão em dobro — a mesma janela dos chefes); aviso "GUARDA ABERTA". Nenhum
+  dano novo. Duração em `ResonanceConfig.harmonyExposure` (0 desliga; usado só no experimento).
+- **Salvamento:** a configuração da ressonância deixou de ir ao salvo (`ResonanceSystem.config` e
+  `CombatActionTracker.config` agora `transient`). Antes, ao continuar, os números gravados substituíam os da versão (um
+  salvo feito antes de uma mudança de balanceamento ficava com os valores antigos). A marca de "frequência estável
+  ativa" passou a ser gravada (antes era um `EnumSet` que o salvamento ignorava).
+- Experimento controlado `ResonanceArena` (ferramenta de desenvolvimento): mesmo andar, mesma seed, três regras.
+  Resultado em `docs/BALANCEAMENTO.md` (1.4.4). Testes `Harmony144Test` (HM01–HM03) e PS04.
+
+## §5 — Armas
+- Auditoria `WeaponAudit` (21 traços, agora com a sequência inteira). Único par abaixo de 0,5 da distância mediana:
+  Espada × Sabre (0,46). **Sabre:** o golpe final (Talho) virou arco de 150° com até 3 alvos (`ComboSystem`); mesmo dano,
+  postura e avanço. Arena de armas antes × depois: força igual. Testes `WeaponIdentity144Test` (WI01–WI02).
+
+## §6 — Checkpoints, inventário, economia e persistência
+- `GameManager`: mudança de ouro grava em até 2 s (`GOLD_SAVE_SECONDS`) — antes um fechamento à força logo depois de
+  pegar ouro podia perder o ouro do salvo.
+- `FieldState`: campos `transient` não vão ao salvo; texto nulo volta nulo (antes voltava vazio e a gravação seguinte
+  já não era igual). `PlayerBehaviorTracker.seenIds` (ids de golpes já contados, só da sessão) virou `transient`.
+- Testes `Persistence144Test` (PS01–PS04): ida e volta em momentos aleatórios de partidas reais nos três biomas,
+  fechamento à força depois de pegar/descartar/ganhar ouro, arquivo temporário largado por uma queda, configuração e
+  frequência estável.
+
+## §7 — Desempenho
+- `AssetManager.readSheet`/`alphaBand`/`cropFrames`: folha usada como vem do PNG (sem cópia ARGB do tamanho da folha
+  inteira) e alfa lido por linha. Pico de memória da abertura pela metade, abertura ~18–25% mais rápida. Teste
+  `SheetLoad144Test` (SL01–SL02).
+- `DevDiagnostics --medir-fps`: média, P95, P99, memória, coletas de lixo, opções da JVM, trocas de sala e os 25 piores
+  picos com a causa (troca de sala / coleta de lixo / compilação JIT / outra).
+- Workflow: a medição do Windows usa as mesmas opções da JVM do jogo empacotado e repete o andar 23 com o padrão.
+
+## §8 — Som (sincronia; nenhum som novo)
+- `SoundCues`/`CombatEventHandler`: o som do golpe das armas com preparação toca na passagem preparação → golpe (antes
+  no começo da preparação); receber dano toca o impacto na carne; golpes pesados e de área dos chefes tocam o impacto
+  pesado. Teste `Audio144Test` (AU01–AU03). **Qualidade sonora não validada** — depende de escuta humana.
+
+## §9 — HUD e acessibilidade
+- `HUD`: o número da vida fica sempre dentro do painel (a barra encolhe o necessário e o número fica alinhado à
+  direita) — antes "195/195" passava da borda em todas as resoluções e piorava com texto 150%.
+- `TutorialOverlay`: a altura da linha acompanha o tamanho do texto (com texto 150% as linhas se sobrepunham).
+- Testes `HudLegibility144Test` (HL01, HL03) e `HudScale144Test` (HL02: menor texto do HUD ≥ 10 px na tela de
+  960×640 a 3840×2160).
+
+## §10 — Playtest
+- `docs/PLAYTEST-1.4.4.md`, `docs/playtest-1.4.4-roteiro.csv` (43 verificações; seções separadas para teclado e para
+  controle) e `docs/playtest-1.4.4-problemas.csv` (gravidade, passo a passo, frequência, máquina, entrada, vídeo e
+  `erros.log`). Nenhuma sessão foi feita.
+
+## Ajuste em teste antigo (sem esconder falha)
+- `EnemyAnim141Test` EA05: a referência imitava a cópia ARGB que a carga fazia ("mesma conversão da carga"); a carga não
+  faz mais a cópia, então a referência passou a ser o próprio PNG — comparação mais estrita (pixel exato).
+
+
 # Relatório de alterações — 1.4.2 → 1.4.3 "Identidade visual, animações e refinamento de combate"
 
 Testes em `docs/TESTES.md`; balanceamento em `docs/BALANCEAMENTO.md` (seção 1.4.3); desempenho em

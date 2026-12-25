@@ -179,10 +179,22 @@ final class ArenaRenderer {
         int h = room.getHeightPx();
         Random r = new Random(floor * 131L);
         switch (theme) {
-            case KEEPER -> keeper(g, w, h, r);
-            case KNIGHT -> knight(g, w, h, r);
-            case FUNGAL -> fungal(g, room, w, h, r);
-            case MALAKAR -> malakar(g, w, h, r);
+            case KEEPER -> {
+                keeper(g, w, h, r);
+                keeper144(g, room, w, h);
+            }
+            case KNIGHT -> {
+                knight(g, w, h, r);
+                knight144(g, room, w, h, r);
+            }
+            case FUNGAL -> {
+                fungal(g, room, w, h, r);
+                fungal144(g, room, w, h, r);
+            }
+            case MALAKAR -> {
+                malakar(g, w, h, r);
+                malakar144(g, room, w, h, r);
+            }
             case VARKOS -> varkos(g, w, h, r);
             case AXIOMA -> axioma(g, w, h, r);
         }
@@ -249,27 +261,39 @@ final class ArenaRenderer {
         switch (theme) {
             case KEEPER -> {
                 for (int i = 0; i < 4; i++) {
-                    out.add(new LightSource(nicheX(w, i) - 14, 52, 46 + f, 0.6));
-                    out.add(new LightSource(nicheX(w, i) + 14, 52, 46 - f, 0.6));
+                    out.add(new LightSource(nicheX(w, i), 52, 50 + f, 0.6));
+                }
+                for (int i = 0; i < SARCOPHAGI; i++) { // 1.4.4: vela fria na cabeceira de cada sarcófago
+                    out.add(new LightSource(52, sarcophagusY(h, i) - 6, 40 - f, 0.45));
+                    out.add(new LightSource(w - 52, sarcophagusY(h, i) - 6, 40 + f, 0.45));
                 }
             }
             case KNIGHT -> {
                 out.add(new LightSource(w / 2.0 - 70, 70, 80 + f, 0.6));
                 out.add(new LightSource(w / 2.0 + 70, 70, 80 - f, 0.6));
+                for (int[] c : braziers(w, h)) { // 1.4.4: braseiros dos quatro cantos
+                    out.add(new LightSource(c[0], c[1] - 8, 64 + f, 0.6));
+                }
             }
             case FUNGAL -> {
-                for (int i = 0; i < 6; i++) {
-                    double y = 120 + i * (h - 200) / 5.0;
-                    out.add(new LightSource(26, y, 44, 0.45));
-                    out.add(new LightSource(w - 26, y + 30, 44, 0.45));
+                for (int i = 0; i < 3; i++) {
+                    double y = 160 + i * (h - 320) / 2.0;
+                    out.add(new LightSource(26, y, 48, 0.45));
+                    out.add(new LightSource(w - 26, y + 30, 48, 0.45));
+                }
+                for (int[] c : corners(w, h, 58)) { // 1.4.4: touceiras luminosas dos cantos
+                    out.add(new LightSource(c[0], c[1], 64 + f, 0.55));
                 }
             }
             case MALAKAR -> {
                 out.add(new LightSource(w / 2.0, 46, 120 + f, 0.6));
-                for (int i = 0; i < 4; i++) {
-                    double y = 130 + i * (h - 220) / 3.0;
+                for (int i = 0; i < 3; i++) {
+                    double y = 150 + i * (h - 280) / 2.0;
                     out.add(new LightSource(18, y, 70, 0.5));
                     out.add(new LightSource(w - 18, y, 70, 0.5));
+                }
+                for (int[] c : corners(w, h, 54)) { // 1.4.4: aglomerados de cristal dos cantos
+                    out.add(new LightSource(c[0], c[1], 70 - f, 0.55));
                 }
             }
             case VARKOS -> {
@@ -318,17 +342,6 @@ final class ArenaRenderer {
                 px(g, new Color(214, 206, 180), vx - 1, 50, 3, 10);
                 px(g, new Color(255, 196, 96), vx - 1, 46, 3, 4);
                 px(g, new Color(255, 240, 180), vx, 47, 1, 2);
-            }
-        }
-        for (int i = 0; i < 2; i++) {                    // lajes no chão, rente às paredes (decalque plano)
-            int y = 160 + i * 260;
-            for (int side = 0; side < 2; side++) {
-                int x = side == 0 ? 34 : w - 34 - 30;
-                px(g, new Color(0, 0, 0, 90), x + 2, y + 3, 30, 58);
-                px(g, stone, x, y, 30, 58);
-                px(g, edge, x, y, 30, 2);
-                px(g, new Color(52, 46, 62), x + 13, y + 8, 4, 40);
-                px(g, new Color(52, 46, 62), x + 7, y + 18, 16, 4);
             }
         }
     }
@@ -498,6 +511,251 @@ final class ArenaRenderer {
             px(g, brass, c[0], c[1], 28, 3);
             px(g, teal, c[0] + 12, c[1] + 6, 4, 12);
             px(g, teal, c[0] + 8, c[1] + 10, 12, 3);
+        }
+    }
+
+    // ============================================================================================================
+    // 1.4.4 — identidade das arenas: peças maiores e legíveis na escala do jogo, sempre rente às paredes e aos cantos
+    // (o miolo continua livre, AR03), com halos de cor pintados uma vez na imagem da sala (sem custo por quadro).
+    // Tudo desenhado aqui, com formas simples — nenhuma arte de terceiros.
+    // ============================================================================================================
+
+    static final int SARCOPHAGI = 3;
+
+    /** Brilho colorido de uma peça da arena, desenhado por cima da escuridão (cache de imagens do LightingRenderer). */
+    record Glow(double x, double y, double radius, Color color) {
+    }
+
+    /** No máximo 12 brilhos por arena; nenhum no miolo da sala (avisos de ataque continuam limpos). */
+    static final int MAX_GLOWS = 12;
+
+    static List<Glow> glows(Room room, int floor, double time) {
+        Theme theme = themeOf(room, floor);
+        List<Glow> out = new ArrayList<>();
+        if (theme == null) {
+            return out;
+        }
+        int w = room.getWidthPx();
+        int h = room.getHeightPx();
+        double f = Math.sin(time * 5.0) * 2;
+        switch (theme) {
+            case KEEPER -> {
+                for (int i = 0; i < SARCOPHAGI; i++) {
+                    out.add(new Glow(52, sarcophagusY(h, i) - 14, 30 + f, new Color(120, 160, 255, 95)));
+                    out.add(new Glow(w - 52, sarcophagusY(h, i) - 14, 30 - f, new Color(120, 160, 255, 95)));
+                }
+                for (int i = 0; i < 4; i++) {
+                    out.add(new Glow(nicheX(w, i), 48, 26 + f, new Color(255, 190, 110, 70)));
+                }
+            }
+            case KNIGHT -> {
+                for (int[] b : braziers(w, h)) {
+                    out.add(new Glow(b[0], b[1] - 12, 46 + f, new Color(255, 110, 60, 105)));
+                }
+                out.add(new Glow(w / 2.0 + 9, 24, 40, new Color(190, 120, 255, 85)));
+            }
+            case FUNGAL -> {
+                for (int[] c : corners(w, h, 58)) {
+                    out.add(new Glow(c[0], c[1], 56 + f, new Color(200, 90, 240, 91)));
+                }
+                for (int i = 0; i < 3; i++) {
+                    double y = 160 + i * (h - 320) / 2.0;
+                    out.add(new Glow(42, y, 28, new Color(200, 90, 240, 69)));
+                    out.add(new Glow(w - 42, y + 30, 28, new Color(200, 90, 240, 69)));
+                }
+            }
+            case MALAKAR -> {
+                for (int[] c : corners(w, h, 54)) {
+                    out.add(new Glow(c[0], c[1] - 12, 58 - f, new Color(170, 90, 255, 97)));
+                }
+                out.add(new Glow(w / 2.0, 30, 72 + f, new Color(190, 120, 255, 85)));
+            }
+            case VARKOS -> {
+                for (int i = 0; i < 4; i++) {
+                    out.add(new Glow(w * (0.2 + 0.2 * i), 50, 40 + f, new Color(255, 140, 50, 87)));
+                }
+            }
+            case AXIOMA -> {
+                int[][] corners = {{70, 90}, {w - 70, 90}, {70, h - 70}, {w - 70, h - 70}};
+                for (int[] c : corners) {
+                    out.add(new Glow(c[0], c[1], 48 + f, new Color(60, 200, 190, 87)));
+                }
+            }
+        }
+        return out;
+    }
+
+    static int sarcophagusY(int h, int i) {
+        return 120 + i * (h - 260) / (SARCOPHAGI - 1);
+    }
+
+    /** Centros dos quatro cantos, recuados {@code inset} px das paredes (dentro do chão). */
+    static int[][] corners(int w, int h, int inset) {
+        return new int[][]{{inset, 64 + inset / 2}, {w - inset, 64 + inset / 2}, {inset, h - inset}, {w - inset, h - inset}};
+    }
+
+    static int[][] braziers(int w, int h) {
+        return corners(w, h, 60);
+    }
+
+    /** Halo de cor (luz da peça sobre o chão e a parede): gradiente radial suave. */
+    private static void halo(Graphics2D g, double x, double y, double radius, Color c, int alpha) {
+        g.setPaint(new RadialGradientPaint((float) x, (float) y, (float) radius, new float[]{0f, 1f},
+                new Color[]{new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha),
+                        new Color(c.getRed(), c.getGreen(), c.getBlue(), 0)}, MultipleGradientPaint.CycleMethod.NO_CYCLE));
+        g.fill(new Ellipse2D.Double(x - radius, y - radius, radius * 2, radius * 2));
+    }
+
+    /** Keeper: três sarcófagos com efígie em cada lateral, vela fria na cabeceira e teias nos cantos de cima. */
+    private static void keeper144(Graphics2D g, Room room, int w, int h) {
+        Color base = new Color(54, 50, 66);
+        Color lid = new Color(88, 84, 104);
+        Color lip = new Color(132, 126, 150);
+        Color carve = new Color(40, 36, 50);
+        Color cold = new Color(120, 160, 255);
+        for (int i = 0; i < SARCOPHAGI; i++) {
+            int y = sarcophagusY(h, i);
+            for (int side = 0; side < 2; side++) {
+                int x = side == 0 ? 36 : w - 36 - 34;
+                halo(g, x + 17, y - 4, 46, cold, 46);
+                px(g, new Color(0, 0, 0, 100), x + 3, y + 4, 34, 66);
+                px(g, base, x, y, 34, 66);                  // caixa
+                px(g, lid, x + 2, y + 2, 30, 58);           // tampa
+                px(g, lip, x + 2, y + 2, 30, 2);
+                px(g, lip, x + 2, y + 2, 2, 58);
+                px(g, carve, x + 12, y + 8, 10, 9);         // efígie: cabeça
+                px(g, lid, x + 14, y + 10, 6, 5);
+                px(g, carve, x + 10, y + 18, 14, 30);       // corpo
+                px(g, new Color(100, 96, 118), x + 12, y + 20, 10, 26);
+                px(g, carve, x + 9, y + 28, 16, 3);         // braços cruzados
+                px(g, carve, x + 16, y + 48, 2, 8);         // pés
+                px(g, new Color(30, 26, 38), x + 26, y + 40, 2, 12); // racha
+                px(g, new Color(30, 26, 38), x + 24, y + 51, 3, 2);
+                int vx = side == 0 ? x + 15 : x + 17;        // vela fria na cabeceira
+                px(g, new Color(200, 204, 220), vx, y - 12, 3, 8);
+                px(g, new Color(150, 190, 255), vx, y - 16, 3, 4);
+                px(g, new Color(230, 240, 255), vx + 1, y - 15, 1, 2);
+            }
+        }
+        Color web = new Color(200, 200, 215, 110);           // teias nos cantos de cima
+        for (int side = 0; side < 2; side++) {
+            int x0 = side == 0 ? 32 : w - 32;
+            int dir = side == 0 ? 1 : -1;
+            for (int k = 0; k < 5; k++) {
+                g.setColor(web);
+                g.drawLine(x0, 64, x0 + dir * (10 + k * 7), 64 + 34 - k * 7);
+            }
+            for (int ring = 1; ring <= 3; ring++) {
+                g.drawLine(x0 + dir * ring * 8, 64, x0, 64 + ring * 8);
+            }
+        }
+    }
+
+    /** Cavaleiro: estandartes grandes com o brasão da lâmina, pilares partidos e braseiros nos quatro cantos. */
+    private static void knight144(Graphics2D g, Room room, int w, int h, Random r) {
+        Color cloth = new Color(124, 24, 38);
+        Color clothDark = new Color(70, 12, 24);
+        Color gold = new Color(196, 160, 96);
+        for (int i = 0; i < 2; i++) {                        // dois estandartes grandes nas pontas da parede de cima
+            int x = i == 0 ? 92 : w - 92 - 34;
+            px(g, gold, x - 3, 6, 40, 3);
+            px(g, cloth, x, 9, 34, 60);
+            px(g, clothDark, x, 9, 4, 60);
+            px(g, clothDark, x + 30, 9, 4, 60);
+            for (int k = 0; k < 34; k += 6) {                // franja rasgada
+                px(g, cloth, x + k, 69, 4, 4 + (k * 5) % 7);
+            }
+            px(g, gold, x + 16, 18, 2, 30);                  // brasão: lâmina e guarda
+            px(g, gold, x + 11, 40, 12, 2);
+            px(g, gold, x + 15, 15, 4, 3);
+        }
+        for (int[] c : corners(w, h, 92)) {                  // pilares partidos (tocos com entulho)
+            int x = c[0] - 14;
+            int y = c[1] - 18;
+            px(g, new Color(0, 0, 0, 90), x + 3, y + 26, 30, 6);
+            px(g, new Color(64, 58, 76), x, y + 6, 28, 22);
+            px(g, new Color(96, 90, 110), x, y + 6, 28, 3);
+            px(g, new Color(64, 58, 76), x + 4, y, 8, 6);     // ponta quebrada
+            px(g, new Color(64, 58, 76), x + 16, y + 2, 6, 4);
+            px(g, new Color(36, 30, 44), x + 12, y + 10, 2, 16);
+            for (int k = 0; k < 5; k++) {                    // entulho
+                px(g, new Color(80, 74, 92), x - 6 + r.nextInt(40), y + 28 + r.nextInt(6), 3, 2);
+            }
+        }
+        for (int[] b : braziers(w, h)) {                     // braseiros: bacia de ferro e chama vermelha
+            int x = b[0];
+            int y = b[1];
+            halo(g, x, y - 8, 58, new Color(255, 110, 60), 58);
+            px(g, new Color(0, 0, 0, 100), x - 9, y + 8, 20, 4);
+            px(g, new Color(46, 40, 50), x - 2, y - 2, 4, 10);   // pé
+            px(g, new Color(60, 52, 60), x - 9, y - 6, 18, 5);   // bacia
+            px(g, new Color(110, 96, 90), x - 9, y - 6, 18, 1);
+            px(g, new Color(220, 60, 40), x - 6, y - 13, 12, 7);  // chama
+            px(g, new Color(255, 150, 70), x - 4, y - 17, 8, 6);
+            px(g, new Color(255, 230, 150), x - 1, y - 15, 3, 4);
+        }
+    }
+
+    /** Mantenedor: touceiras de cogumelos luminosos nos cantos e esporos parados no ar perto das paredes. */
+    private static void fungal144(Graphics2D g, Room room, int w, int h, Random r) {
+        Color stem = new Color(140, 116, 100);
+        Color cap = new Color(170, 64, 196);
+        Color capLight = new Color(236, 150, 250);
+        Color spot = new Color(250, 220, 255);
+        int[][] sizes = {{-14, 4, 22}, {8, 0, 28}, {-2, 14, 16}};
+        for (int[] c : corners(w, h, 58)) {
+            halo(g, c[0], c[1], 64, new Color(200, 90, 240), 54);
+            for (int[] m : sizes) {
+                int x = c[0] + m[0];
+                int y = c[1] + m[1];
+                int sz = m[2];
+                px(g, new Color(0, 0, 0, 90), x - sz / 2 + 2, y + sz / 2 + 2, sz, 4);
+                px(g, stem, x - sz / 8, y, Math.max(3, sz / 4), sz / 2 + 2);
+                px(g, cap, x - sz / 2, y - sz / 3, sz, sz / 3 + 2);
+                px(g, capLight, x - sz / 2 + 2, y - sz / 3, sz - 4, 2);
+                px(g, spot, x - sz / 4, y - sz / 4, 2, 2);
+                px(g, spot, x + sz / 6, y - sz / 5, 2, 2);
+            }
+        }
+        Color mote = new Color(230, 170, 255, 170);
+        for (int i = 0; i < 40; i++) {                       // esporos parados no ar, só perto das paredes
+            boolean left = r.nextBoolean();
+            int x = left ? 30 + r.nextInt(70) : w - 30 - r.nextInt(70);
+            int y = 80 + r.nextInt(h - 140);
+            px(g, mote, x, y, 1 + r.nextInt(2), 1 + r.nextInt(2));
+        }
+    }
+
+    /** Malakar: aglomerados de cristal nos cantos e veios de cristal subindo pelas paredes laterais. */
+    private static void malakar144(Graphics2D g, Room room, int w, int h, Random r) {
+        Color c1 = new Color(124, 52, 190);
+        Color c2 = new Color(200, 140, 255);
+        Color c3 = new Color(58, 22, 92);
+        int[][] shards = {{-16, 30, 9}, {-4, 44, 11}, {10, 34, 9}, {20, 20, 7}, {-24, 16, 6}};
+        for (int[] c : corners(w, h, 54)) {
+            halo(g, c[0], c[1] - 10, 66, new Color(170, 90, 255), 60);
+            px(g, new Color(0, 0, 0, 100), c[0] - 26, c[1] + 2, 52, 5);
+            for (int[] s : shards) {
+                Path2D.Double p = new Path2D.Double();
+                p.moveTo(c[0] + s[0] - s[2], c[1] + 2);
+                p.lineTo(c[0] + s[0] + (s[0] > 0 ? 3 : -3), c[1] + 2 - s[1]);
+                p.lineTo(c[0] + s[0] + s[2], c[1] + 2);
+                p.closePath();
+                g.setColor(c1);
+                g.fill(p);
+                px(g, c2, c[0] + s[0] - 1, c[1] + 2 - s[1] + 5, 2, Math.max(2, s[1] - 10));
+                px(g, c3, c[0] + s[0] + s[2] - 3, c[1] - 6, 3, 8);
+            }
+        }
+        Color vein = new Color(190, 120, 255, 150);
+        for (int side = 0; side < 2; side++) {                // veios nas paredes laterais (parede, não chão)
+            int x = side == 0 ? 10 : w - 12;
+            for (int i = 0; i < 7; i++) {
+                int y = 90 + i * (h - 160) / 6 + r.nextInt(20);
+                for (int k = 0; k < 14; k++) {
+                    px(g, vein, x + (int) Math.round(Math.sin(k * 0.7 + i) * 2), y + k * 2, 2, 2);
+                }
+            }
         }
     }
 

@@ -887,6 +887,23 @@ public class WorldRenderer {
         g.setStroke(old);
     }
 
+    private static final float[] CHARGE_TRAIL_ALPHA = {0.32f, 0.2f, 0.1f};
+    private static final int CHARGE_TRAIL_STEP = 13;
+
+    /**
+     * 1.4.4: rastro da investida vertical — cópias translúcidas do quadro atual para trás, ao longo da direção
+     * travada da investida (a mesma da linha de aviso). Sem estado: nada a guardar nem a limpar.
+     */
+    private static void drawChargeTrail(Graphics2D g, BufferedImage sprite, int x, int y, double dx, double dy) {
+        Composite old = g.getComposite();
+        for (int k = CHARGE_TRAIL_ALPHA.length; k >= 1; k--) {
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, CHARGE_TRAIL_ALPHA[k - 1]));
+            g.drawImage(sprite, x - (int) Math.round(dx * CHARGE_TRAIL_STEP * k),
+                    y - (int) Math.round(dy * CHARGE_TRAIL_STEP * k), null);
+        }
+        g.setComposite(old);
+    }
+
     /** Cor do rastro de cada família de arma (metal claro, impacto quente, haste azulada). */
     private static Color abilityColor(WeaponCategory c) {
         return switch (c) {
@@ -959,6 +976,10 @@ public class WorldRenderer {
         }
         if (enemy.isWindingUp()) {
             drawX += (int) Math.round(Math.sin(enemy.getCenterX() + System.nanoTime() / 2.0e7));
+        }
+        if (enemy instanceof dungeonzero.entities.caverns.CavernBoss cb && cb.getPose()
+                == dungeonzero.entities.caverns.CavernBoss.Pose.CHARGING && cb.isVerticalCharge()) {
+            drawChargeTrail(g, sprite, drawX, drawY, cb.getChargeDirX(), cb.getChargeDirY());
         }
         if (enemy.isElite()) {
             drawEliteUnder(g, enemy, sprite, drawX, drawY);
@@ -1346,6 +1367,10 @@ public class WorldRenderer {
                 lighting.renderGlow(g, decoration.getX() + light.offsetX(), decoration.getY() + light.offsetY(),
                         light.radius() * 0.45, new Color(c.getRed(), c.getGreen(), c.getBlue(), 55));
             }
+        }
+        // 1.4.4: brilho colorido das peças da arena (velas frias, braseiros, cogumelos, cristais), sobre a escuridão
+        for (ArenaRenderer.Glow glow : ArenaRenderer.glows(room, cachedFloor, time)) {
+            lighting.renderGlow(g, glow.x(), glow.y(), glow.radius(), glow.color());
         }
         for (ItemDrop drop : room.getItems()) {
             lighting.renderGlow(g, drop.getCenterX(), drop.getCenterY(), 26 + drop.getGlow() * 6,

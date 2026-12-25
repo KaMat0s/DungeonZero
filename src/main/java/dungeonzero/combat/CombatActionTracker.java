@@ -19,7 +19,8 @@ public class CombatActionTracker {
     /** Quantos ids de ataques já contados são lembrados (suficiente para qualquer combate). */
     private static final int REMEMBERED_IDS = 128;
 
-    private final ResonanceConfig config;
+    /** Balanceamento, não estado da partida (1.4.4: não vai mais ao salvo). */
+    private final transient ResonanceConfig config;
     private int attackStreak;
     private double sinceLastValidAttack;
     private final Deque<Double> blockAges = new ArrayDeque<>();

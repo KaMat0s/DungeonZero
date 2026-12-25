@@ -106,7 +106,9 @@ public final class AssetManager {
         for (String name : dungeonzero.animation.AnimationLibrary.ALL_SETS) {
             dungeonzero.animation.AnimationSet set = dungeonzero.animation.AnimationLibrary.get(name);
             try {
-                BufferedImage sheet = readPng(dungeonzero.animation.AnimationLibrary.sheetPath(name));
+                // 1.4.4: a folha decodificada é usada direto (sem a cópia ARGB do tamanho da folha inteira): a do
+                // Axioma tem 5328 x 3312 e a cópia dobrava o pico de memória (~70 MB a mais) e o tempo de abertura
+                BufferedImage sheet = readSheet(dungeonzero.animation.AnimationLibrary.sheetPath(name));
                 int rows = set.getClips().values().stream().mapToInt(c -> c.row() + 1).max().orElse(0);
                 if (sheet.getWidth() < set.columns() * set.getCellWidth() || sheet.getHeight() < rows * set.getCellHeight()) {
                     throw new IllegalStateException("Folha de animação menor que os clipes: " + name);
@@ -118,8 +120,45 @@ public final class AssetManager {
         }
     }
 
+    /**
+     * Lê uma folha de animação como o PNG vem (RGBA de 4 bytes): só converte para ARGB se o arquivo não tiver o canal
+     * alfa como banda (PNG com paleta), para o recorte continuar lendo o alfa direto da imagem.
+     */
+    static BufferedImage readSheet(String path) throws IOException {
+        try (InputStream in = AssetManager.class.getResourceAsStream(path)) {
+            if (in == null) {
+                throw new IllegalStateException("Asset ausente: " + path);
+            }
+            BufferedImage read = ImageIO.read(in);
+            if (read == null) {
+                throw new IllegalStateException("Arquivo não é uma imagem: " + path);
+            }
+            if (alphaBand(read) >= 0) {
+                return read;
+            }
+            BufferedImage argb = new BufferedImage(read.getWidth(), read.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics g = argb.getGraphics();
+            g.drawImage(read, 0, 0, null);
+            g.dispose();
+            return argb;
+        }
+    }
+
+    /** Banda do alfa no raster (RGBA de 4 bytes ou ARGB inteiro), ou -1 se o alfa não for uma banda. */
+    static int alphaBand(BufferedImage img) {
+        java.awt.image.ColorModel cm = img.getColorModel();
+        if (!cm.hasAlpha() || cm instanceof java.awt.image.IndexColorModel
+                || img.getRaster().getNumBands() != cm.getNumComponents()) {
+            return -1;
+        }
+        return cm.getNumComponents() - 1;
+    }
+
     /** Recorta cada quadro declarado da folha no conteúdo (pixels com alfa) e guarda com o deslocamento. */
     private void cropFrames(dungeonzero.animation.AnimationSet set, BufferedImage sheet) {
+        java.awt.image.Raster raster = sheet.getRaster();
+        int band = alphaBand(sheet);
+        int[] alpha = new int[set.getCellWidth()];
         for (dungeonzero.animation.AnimationClip clip : set.getClips().values()) {
             for (int col = 0; col < clip.frames(); col++) {
                 int x0 = col * set.getCellWidth();
@@ -129,8 +168,16 @@ public final class AssetManager {
                 int maxX = -1;
                 int maxY = -1;
                 for (int y = 0; y < set.getCellHeight(); y++) {
+                    // 1.4.4: alfa lido por linha direto do raster (antes um getRGB por pixel, ~3x mais lento)
+                    if (band >= 0) {
+                        raster.getSamples(x0, y0 + y, set.getCellWidth(), 1, band, alpha);
+                    } else {
+                        for (int x = 0; x < set.getCellWidth(); x++) {
+                            alpha[x] = sheet.getRGB(x0 + x, y0 + y) >>> 24;
+                        }
+                    }
                     for (int x = 0; x < set.getCellWidth(); x++) {
-                        if ((sheet.getRGB(x0 + x, y0 + y) >>> 24) != 0) {
+                        if (alpha[x] != 0) {
                             minX = Math.min(minX, x);
                             maxX = Math.max(maxX, x);
                             minY = Math.min(minY, y);

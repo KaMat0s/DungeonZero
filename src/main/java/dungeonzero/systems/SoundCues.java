@@ -34,6 +34,7 @@ public final class SoundCues {
     private double lastY = Double.NaN;
     private double walked;
     private boolean dodging;
+    private boolean playerWinding;
     private int cues;
     private final Map<Enemy, Integer> synthesis = new IdentityHashMap<>();
 
@@ -78,6 +79,13 @@ public final class SoundCues {
         if (d && !dodging) {
             play(sound, SoundSystem.Sound.DODGE_ROLL);
         }
+        // 1.4.4 (§8): golpe com preparação soa no quadro em que a arma desce (fim da preparação)
+        boolean winding = player.isAttackWindingUp();
+        if (playerWinding && !winding && player.isStrikeActive() && player.isAlive()) {
+            dungeonzero.items.Weapon weapon = player.getWeapon();
+            play(sound, SoundSystem.swingFor(weapon == null ? null : weapon.getWeaponCategory()));
+        }
+        playerWinding = winding;
         dodging = d;
         lastX = player.getCenterX();
         lastY = player.getCenterY();

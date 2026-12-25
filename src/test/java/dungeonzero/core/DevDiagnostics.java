@@ -185,10 +185,7 @@ public final class DevDiagnostics {
                 }
             }
         }
-        int capacity = (int) ((seconds + WARMUP_SECONDS + 5) * 240);
-        long[] interval = new long[capacity];
-        long[] work = new long[capacity];
-        int[] count = {0};
+        FrameStats stats = new FrameStats((int) ((seconds + WARMUP_SECONDS + 5) * 240));
         long[] start = {0};
         long warmupNanos = (long) (WARMUP_SECONDS * 1e9);
         long totalNanos = warmupNanos + seconds * 1_000_000_000L;
@@ -200,14 +197,14 @@ public final class DevDiagnostics {
                 start[0] = now;
             }
             long t = now - start[0];
-            if (t >= warmupNanos && count[0] < capacity) {
-                interval[count[0]] = dt;
-                work[count[0]] = w;
-                count[0]++;
+            if (t >= warmupNanos) {
+                stats.frame(dt, w, game, (t - warmupNanos) / 1e9);
+            } else {
+                stats.baseline(game);
             }
             if (t >= totalNanos) {
-                report(prepared.summary(), interval, work, count[0], (t - warmupNanos) / 1e9, enemiesSeen[0], out);
-                Runtime.getRuntime().halt(count[0] > 0 ? 0 : 2);
+                report(prepared.summary(), stats, (t - warmupNanos) / 1e9, enemiesSeen[0], out);
+                Runtime.getRuntime().halt(stats.n > 0 ? 0 : 2);
             }
         };
         Runnable perFrame = () -> {
@@ -226,7 +223,118 @@ public final class DevDiagnostics {
                 + prepared.summary(), perFrame, observer);
     }
 
-    static void report(String summary, long[] interval, long[] work, int n, double seconds, int enemies, Path out) {
+    /**
+     * Quadros medidos (1.4.4): intervalo, trabalho, memória e coleta de lixo, e o contexto de cada pico (troca de
+     * sala, coleta de lixo no quadro, quantidade de inimigos/projéteis/perigos) para achar a causa.
+     */
+    static final class FrameStats {
+        final long[] interval;
+        final long[] work;
+        int n;
+        long gcCount0 = -1;
+        long gcTime0;
+        long lastGcCount;
+        long lastGcTime;
+        long heapMax;
+        long heapStart = -1;
+        Object lastRoom;
+        int roomChanges;
+        /** Os piores picos (trabalho), no máximo 25, com o texto da linha. */
+        final java.util.TreeMap<Long, String> spikes = new java.util.TreeMap<>();
+        int spikeCount;
+        long lastJit = -1;
+        final java.util.Map<String, Integer> causes = new java.util.TreeMap<>();
+        static final long SPIKE_NANOS = 25_000_000L;
+
+        FrameStats(int capacity) {
+            interval = new long[capacity];
+            work = new long[capacity];
+        }
+
+        static long[] gc() {
+            long c = 0;
+            long t = 0;
+            for (java.lang.management.GarbageCollectorMXBean b
+                    : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+                c += Math.max(0, b.getCollectionCount());
+                t += Math.max(0, b.getCollectionTime());
+            }
+            return new long[]{c, t};
+        }
+
+        /** Tempo total de compilação do JIT (ms) ou -1 se a JVM não informa. */
+        static long jitMillis() {
+            java.lang.management.CompilationMXBean c = java.lang.management.ManagementFactory.getCompilationMXBean();
+            return c != null && c.isCompilationTimeMonitoringSupported() ? c.getTotalCompilationTime() : -1;
+        }
+
+        static long heapUsed() {
+            return java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+        }
+
+        void baseline(GameManager game) {
+            long[] g = gc();
+            gcCount0 = g[0];
+            gcTime0 = g[1];
+            lastGcCount = g[0];
+            lastGcTime = g[1];
+            lastRoom = game.getCurrentRoom();
+        }
+
+        void frame(long dt, long w, GameManager game, double t) {
+            if (gcCount0 < 0) {
+                baseline(game);
+            }
+            long[] g = gc();
+            long gcFrames = g[0] - lastGcCount;
+            long gcMs = g[1] - lastGcTime;
+            lastGcCount = g[0];
+            lastGcTime = g[1];
+            long jit = jitMillis();
+            long jitMs = lastJit < 0 || jit < 0 ? 0 : jit - lastJit;
+            lastJit = jit;
+            Object roomNow = game.getCurrentRoom();
+            boolean roomChanged = roomNow != lastRoom;
+            lastRoom = roomNow;
+            roomChanges += roomChanged ? 1 : 0;
+            if (n % 30 == 0) {
+                long used = heapUsed();
+                heapMax = Math.max(heapMax, used);
+                if (heapStart < 0) {
+                    heapStart = used;
+                }
+            }
+            if (n < interval.length) {
+                interval[n] = dt;
+                work[n] = w;
+                n++;
+            }
+            if (dt > SPIKE_NANOS || w > SPIKE_NANOS) {
+                spikeCount++;
+                // 1.4.4: compilação do JIT no mesmo intervalo também é causa provável (as threads do compilador
+                // disputam os núcleos com o jogo nas primeiras dezenas de segundos)
+                String cause = roomChanged ? "troca de sala" : gcFrames > 0 ? "coleta de lixo (" + gcMs + " ms)"
+                        : jitMs >= 5 ? "compilação JIT (" + jitMs + " ms)" : "outra";
+                causes.merge(cause.replaceAll(" \\(.*", ""), 1, Integer::sum);
+                long key = Math.max(dt, w) * 1000 + spikeCount % 1000;
+                if (spikes.size() < 25 || key > spikes.firstKey()) {
+                    Room r = game.getCurrentRoom();
+                    spikes.put(key, String.format(Locale.ROOT,
+                            "  %.2f s · intervalo %.1f ms · trabalho %.1f ms · %s · inimigos %d · projéteis %d · perigos %d",
+                            t, dt / 1e6, w / 1e6, cause, r == null ? 0 : r.getEnemies().size(),
+                            r == null ? 0 : r.getProjectiles().size(), r == null ? 0 : r.getHazards().size()));
+                    if (spikes.size() > 25) {
+                        spikes.pollFirstEntry();
+                    }
+                }
+            }
+        }
+    }
+
+    static void report(String summary, FrameStats st, double seconds, int enemies, Path out) {
+        int n = st.n;
+        long[] interval = st.interval;
+        long[] work = st.work;
         StringBuilder sb = new StringBuilder();
         java.awt.Rectangle screen = java.awt.GraphicsEnvironment.isHeadless() ? null
                 : java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
@@ -236,12 +344,25 @@ public final class DevDiagnostics {
         sb.append("Sistema: ").append(System.getProperty("os.name")).append(' ').append(System.getProperty("os.version"))
                 .append(" · Java ").append(System.getProperty("java.version"))
                 .append(" · núcleos ").append(Runtime.getRuntime().availableProcessors())
-                .append(" · tela ").append(screen == null ? "?" : screen.width + "x" + screen.height).append('\n');
+                .append(" · tela ").append(screen == null ? "?" : screen.width + "x" + screen.height)
+                .append(" · heap máx. ").append(Runtime.getRuntime().maxMemory() / (1024 * 1024)).append(" MB\n");
+        // 1.4.4: opções da JVM e coletor — o pior quadro depende delas (o jogo empacotado usa pausa-alvo de 8 ms)
+        java.util.List<String> jvm = java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .filter(a -> a.startsWith("-X")).toList();
+        StringBuilder collectors = new StringBuilder();
+        for (java.lang.management.GarbageCollectorMXBean b
+                : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+            collectors.append(collectors.length() == 0 ? "" : ", ").append(b.getName());
+        }
+        sb.append("Opções da JVM: ").append(jvm.isEmpty() ? "padrão" : String.join(" ", jvm)).append(" · coletor: ")
+                .append(collectors).append('\n');
         sb.append(String.format(Locale.ROOT, "Quadros medidos: %d em %.1f s (após %.0f s de aquecimento) -> %.1f FPS%n",
                 n, seconds, WARMUP_SECONDS, n / Math.max(1e-9, seconds)));
         if (n > 0) {
             long[] iv = java.util.Arrays.copyOf(interval, n);
             long[] wk = java.util.Arrays.copyOf(work, n);
+            double meanIv = java.util.Arrays.stream(iv).average().orElse(0) / 1e6;
+            double meanWk = java.util.Arrays.stream(wk).average().orElse(0) / 1e6;
             java.util.Arrays.sort(iv);
             java.util.Arrays.sort(wk);
             int over17 = 0;
@@ -252,12 +373,24 @@ public final class DevDiagnostics {
                 over25 += v > 25_000_000L ? 1 : 0;
                 over33 += v > 33_400_000L ? 1 : 0;
             }
-            sb.append(String.format(Locale.ROOT, "Intervalo entre quadros (ms): mediana %.2f · p95 %.2f · p99 %.2f · pior %.2f%n",
-                    pct(iv, 0.5), pct(iv, 0.95), pct(iv, 0.99), iv[n - 1] / 1e6));
-            sb.append(String.format(Locale.ROOT, "Trabalho por quadro, atualizar + desenhar (ms): mediana %.2f · p95 %.2f · p99 %.2f · pior %.2f%n",
-                    pct(wk, 0.5), pct(wk, 0.95), pct(wk, 0.99), wk[n - 1] / 1e6));
+            sb.append(String.format(Locale.ROOT, "Intervalo entre quadros (ms): média %.2f · mediana %.2f · p95 %.2f · p99 %.2f · pior %.2f%n",
+                    meanIv, pct(iv, 0.5), pct(iv, 0.95), pct(iv, 0.99), iv[n - 1] / 1e6));
+            sb.append(String.format(Locale.ROOT, "Trabalho por quadro, atualizar + desenhar (ms): média %.2f · mediana %.2f · p95 %.2f · p99 %.2f · pior %.2f%n",
+                    meanWk, pct(wk, 0.5), pct(wk, 0.95), pct(wk, 0.99), wk[n - 1] / 1e6));
             sb.append(String.format(Locale.ROOT, "Quadros acima de 17,5 ms: %.2f%% · acima de 25 ms: %.2f%% · acima de 33,4 ms: %.2f%%%n",
                     100.0 * over17 / n, 100.0 * over25 / n, 100.0 * over33 / n));
+        }
+        sb.append(String.format(Locale.ROOT, "Memória (heap usado): início %.0f MB · máximo %.0f MB%n",
+                st.heapStart / 1048576.0, st.heapMax / 1048576.0));
+        sb.append(String.format(Locale.ROOT, "Coleta de lixo durante a medição: %d coletas, %d ms no total%n",
+                st.lastGcCount - st.gcCount0, st.lastGcTime - st.gcTime0));
+        sb.append("Trocas de sala: ").append(st.roomChanges).append(" · picos (> 25 ms): ").append(st.spikeCount)
+                .append(" ").append(st.causes).append('\n');
+        if (!st.spikes.isEmpty()) {
+            sb.append("Os piores picos (até 25, do maior para o menor):\n");
+        }
+        for (String sp : st.spikes.descendingMap().values()) {
+            sb.append(sp).append('\n');
         }
         System.out.print(sb);
         System.out.flush();

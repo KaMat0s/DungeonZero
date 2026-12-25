@@ -1,5 +1,77 @@
 # Desempenho
 
+## 1.4.4 — Picos de quadro, carga das folhas e coleta de lixo (§7)
+
+**Onde foi medido:** contêiner Linux, 2 vCPUs, OpenJDK 21, tela virtual Xvfb, renderização por software. **Não vale como
+medição de Windows** — a do Windows sai do passo "Medição de quadros no Windows" do workflow (seção "Pipeline" do
+relatório da versão). Nenhuma afirmação de "60 FPS no Windows" é feita aqui.
+
+### O pico de 106 ms da Fundição (andar 23, Windows, 1.4.3)
+
+A ferramenta de medição (`DevDiagnostics --medir-fps`) passou a registrar, além de média, mediana, P95, P99 e pior
+quadro: memória (início e pico), número e tempo das coletas de lixo, trocas de sala, opções da JVM e coletor, e os **25
+piores** picos (> 25 ms) com a causa provável de cada um — troca de sala, coleta de lixo, compilação do JIT (tempo do
+compilador no mesmo intervalo) ou "outra".
+
+Medição local (30 s por cena depois de 3 s de aquecimento, 1024×768, perfil Equilibrado):
+
+| Cena | Opções da JVM | FPS | média / P95 / P99 (ms) | pior quadro | coletas (tempo) | heap máx. |
+|---|---|---|---|---|---|---|
+| Andar 23 (Fundição) | padrão (G1, pausa-alvo 200 ms) | 59,6 | 16,8 / 16,7 / 20,0 | 58 ms | 2 (75 ms) | 427 MB |
+| Andar 23 | **as do jogo empacotado** (`-XX:MaxGCPauseMillis=8 -Xms256m`) | 59,4 | 16,8 / 17,0 / 21,0 | 52 ms | 18 (115 ms) | 334 MB |
+| Arena do Cavaleiro (10) | padrão | 58,5 | 17,1 / 19,0 / 21,9 | 72 ms | 2 (84 ms) | 345 MB |
+| Arena do Cavaleiro (10) | as do jogo empacotado | 58,2 | 17,2 / 19,5 / 22,4 | 39 ms | 19 (105 ms) | 192 MB |
+| Andar 8 (Cavernas) | padrão | 59,5 | 16,8 / 16,7 / 19,8 | 67 ms | 1 (53 ms) | 472 MB |
+| Andar 8 | as do jogo empacotado | 59,6 | 16,8 / 16,7 / 20,3 | 53 ms | 13 (72 ms) | 235 MB |
+
+**Causa principal dos piores quadros:** coleta de lixo. Com as opções padrão da JVM cada coleta jovem levou 34–53 ms e
+o quadro em que ela cai é o pior da medição (o seguinte herda o atraso); o resto dos picos são compilação do JIT
+(10–55 ms de compilador no intervalo) e casos isolados sem causa registrada. **Nenhuma troca de sala** aconteceu nas
+janelas de 30 s.
+
+**Achado:** o jogo empacotado (instalador e portátil, `scripts/package-windows.bat`) roda com
+`-XX:MaxGCPauseMillis=8 -Xms256m` desde a 1.4.1, mas a medição do Windows da 1.4.3 rodava o JAR de desenvolvimento com
+o **padrão** da JVM — o pior quadro medido (106 ms) não era o do jogo instalado. O passo do workflow agora mede as
+quatro cenas com as mesmas opções do jogo empacotado e repete o andar 23 com o padrão (quem abre o `DungeonZero.jar`
+com o próprio Java). O número do Windows vem do pipeline; até lá, a hipótese "coleta de lixo" está confirmada só no
+Linux.
+
+**Troca de sala** (ferramenta `RoomSwitch144`, todas as salas do andar 23, 1920×1080): o primeiro quadro numa sala nova
+custa em média 31–42 ms (pior 46–75 ms) contra 12–17 ms dos seguintes — imagem estática da sala e luzes. Igual na
+1.4.3 (32–36 ms, pior 59–63 ms). É um quadro a mais na passagem pela porta, não os 106 ms.
+
+### Carga das folhas (Axioma)
+
+`AssetManager.readSheet` usa a folha como o PNG vem (RGBA de 4 bytes) em vez de compô-la numa cópia ARGB do tamanho da
+folha inteira (a do Axioma tem 3312×5328), e o recorte lê o alfa por linha direto do raster. Os quadros recortados são
+os mesmos pixels do PNG (SL02; e o EA05 agora compara com o próprio PNG, mais estrito que antes).
+
+`new AssetManager()` (todas as folhas e sprites), 6 cargas na mesma JVM, duas rodadas por versão:
+
+| | 1.4.3 | 1.4.4 |
+|---|---|---|
+| Primeira carga | 4967 / 4041 ms | 3579 / 3571 ms |
+| Mediana das cargas 2–6 | 3946 / 3019 ms | 2993 / 2479 ms |
+| Pico de heap acima da base durante a carga | 617–882 MB | 283–407 MB |
+
+O pico de memória da abertura caiu pela metade; o tempo, ~18–25%.
+
+### Custo de desenho (sem regressão mensurável)
+
+`Bench142` (300 quadros de `renderFrame` em 1920×1080), 1.4.3 e 1.4.4 alternados no mesmo contêiner. Mediana em ms:
+
+| Cena | 1.4.3 (rodadas) | 1.4.4 (rodadas) |
+|---|---|---|
+| Andar 8 | 10,65 · 9,15 | 13,12 · 8,27 |
+| Andar 23 | 12,18 · 11,18 | 10,91 · 9,15 |
+| Arena do Cavaleiro (10) | 13,24 · 10,88 · 16,21 · 14,76 · 14,49 | 14,93 · 15,31 · 17,97 · 13,02 · 10,30 |
+| Arena de Malakar (20) | 15,38 · 13,85 · 10,85 | 16,03 · 10,24 · 10,88 |
+| Arena do Axioma (30) | 13,15 · 10,80 | 12,80 · 14,49 |
+
+A variação entre rodadas da mesma versão (até 6 ms) é maior que qualquer diferença entre versões. Custos novos por
+quadro: até 12 brilhos de arena (só nas salas de chefe), o rastro da investida vertical (3 cópias do quadro, só durante
+a investida) e o número da vida medido a cada quadro.
+
 ## 1.4.3 — Identidade visual, animações e refinamento de combate
 
 ### Windows (janela real) — medição nova

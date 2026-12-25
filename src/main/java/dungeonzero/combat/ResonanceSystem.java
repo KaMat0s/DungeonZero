@@ -17,7 +17,8 @@ import java.util.List;
  */
 public class ResonanceSystem {
 
-    private final ResonanceConfig config;
+    /** Balanceamento, não estado da partida: transient para um salvo antigo não trazer números antigos (1.4.4). */
+    private final transient ResonanceConfig config;
     private final ResonanceState state = new ResonanceState();
     private final CombatActionTracker tracker;
     private final ResonanceListener listener;
@@ -27,8 +28,38 @@ public class ResonanceSystem {
     private double potionFrequencyFraction;
     private ResonanceLoadout loadout = new ResonanceLoadout();
 
-    /** Habilidade preparada consumida, com a modificação fixada na preparação. */
-    public record PreparedAbility(ResonanceCombination combination, ResonanceModifier modifier) {
+    /**
+     * Habilidade preparada consumida, com a modificação fixada na preparação. {@code harmonized} (1.4.4): formada com
+     * pelo menos uma frequência estável (esquiva perfeita precisa ou bloqueio perfeito) — ao acertar, abre a guarda do
+     * alvo por {@link ResonanceConfig#harmonyExposure()} segundos (postura exposta: os golpes pressionam em dobro, a
+     * mesma exposição das janelas de quebra dos chefes; nenhum multiplicador de dano mudou). Ver docs/BALANCEAMENTO.md,
+     * seção 1.4.4.
+     */
+    public record PreparedAbility(ResonanceCombination combination, ResonanceModifier modifier, boolean harmonized) {
+
+        public PreparedAbility(ResonanceCombination combination, ResonanceModifier modifier) {
+            this(combination, modifier, false);
+        }
+    }
+
+    /** Frequências ativas geradas por uma ação perfeita (estáveis). */
+    /** Frequências ativas estáveis, um bit por tipo (inteiro para ir ao salvo; antes um EnumSet que não era gravado). */
+    private int stableActive;
+    private boolean preparedHarmonized;
+
+    private static int bit(ResonanceType type) {
+        return 1 << type.ordinal();
+    }
+    private int harmonizedPrepared;
+
+    /** Habilidade preparada agora é harmonizada (1.4.4). */
+    public boolean isPreparedHarmonized() {
+        return state.getPrepared() != null && preparedHarmonized;
+    }
+
+    /** Habilidades harmonizadas preparadas na partida (medição). */
+    public int getHarmonizedPrepared() {
+        return harmonizedPrepared;
     }
 
     public ResonanceSystem(ResonanceConfig config, ResonanceListener listener) {
@@ -52,6 +83,7 @@ public class ResonanceSystem {
         }
         for (ResonanceType type : expired) {
             state.remove(type);
+            stableActive &= ~bit(type);
             listener.onFrequencyExpired(type);
         }
         ResonanceCombination prepared = state.getPrepared();
@@ -59,6 +91,7 @@ public class ResonanceSystem {
             double remaining = state.getPreparedRemaining() - deltaSeconds;
             if (remaining <= 0) {
                 state.clearPrepared();
+                preparedHarmonized = false;
                 listener.onAbilityExpired(prepared);
             } else {
                 state.setPreparedRemaining(remaining);
@@ -170,9 +203,11 @@ public class ResonanceSystem {
             return null;
         }
         ResonanceModifier modifier = state.getPreparedModifier();
+        boolean harmonized = preparedHarmonized;
         state.clearPrepared();
+        preparedHarmonized = false;
         listener.onAbilityConsumed(prepared);
-        return new PreparedAbility(prepared, modifier);
+        return new PreparedAbility(prepared, modifier, harmonized);
     }
 
     /** Modificações e encantamento usados nas próximas preparações (as já preparadas não mudam). */
@@ -222,6 +257,8 @@ public class ResonanceSystem {
         state.clear();
         tracker.resetAll();
         stableNext = false;
+        stableActive = 0;
+        preparedHarmonized = false;
     }
 
     /**
@@ -271,13 +308,23 @@ public class ResonanceSystem {
             // o caminho defensivo: o próximo bloqueio forma o Véu. A esquiva perfeita comum continua formando a
             // Ruptura e o bloqueio perfeito continua formando o Colapso (docs/BALANCEAMENTO.md, seção 1.4.3).
             state.remove(ResonanceType.RED);
+            stableActive &= ~bit(ResonanceType.RED);
             defensivePriorities++;
         }
         state.activate(type, duration);
+        if (stable) {
+            stableActive |= bit(type);
+        } else if (!renewed) {
+            stableActive &= ~bit(type);
+        }
         listener.onFrequencyGenerated(type, renewed);
         for (ResonanceType other : ResonanceType.values()) {
             if (other != type && state.isActive(other)) {
                 ResonanceCombination combination = ResonanceCombination.of(type, other);
+                preparedHarmonized = (stableActive & (bit(type) | bit(other))) != 0;
+                harmonizedPrepared += preparedHarmonized ? 1 : 0;
+                stableActive &= ~bit(type);
+                stableActive &= ~bit(other);
                 state.remove(type);
                 state.remove(other);
                 state.prepare(combination, abilityDuration(), loadout.modifierFor(combination));

@@ -43,7 +43,10 @@ public final class ComboSystem {
         MOVESETS.put(WeaponCategory.SABER, List.of(
                 step("Corte", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
                 step("Corte cruzado", 1.05, 1.05, 1.2, null, 0, 0.95, 0.95, 1.05, 1.0, 4, 0),
-                step("Talho", 1.25, 1.1, 1.3, null, 0, 1.05, 1.4, 1.3, 1.3, 8, 2))); // 1.4: 1,35 → 1,25
+                // 1.4.4 (§5): o golpe final do Sabre é um talho curvo em arco de 150° (até 3 alvos) — antes uma cópia
+                // estreita do golpe final da Espada (a auditoria mostrou o par mais parecido das 14 categorias). Mesmo
+                // dano, mesma postura, mesmo avanço: muda a geometria, não os números.
+                step("Talho", 1.25, 1.1, 150 / 360.0, HitboxShape.ARC, 0, 1.05, 1.4, 1.3, 1.3, 8, 3))); // 1.4: 1,35 → 1,25
         MOVESETS.put(WeaponCategory.AXE, List.of(
                 step("Talho", 1.0, 1.0, 1.0, null, 0, 1.0, 1.0, 1.0, 1.0, 0, 0),
                 step("Machadada", 1.5, 1.05, 0.55, HitboxShape.FRONT, 0.08, 1.1, 1.35, 1.6, 1.4, 6, 1))); // 1.4: recuperação 1,5 → 1,35

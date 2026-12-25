@@ -77,6 +77,31 @@ public abstract class CavernBoss extends Enemy {
         return pose;
     }
 
+    /** Direção travada da investida em andamento (1.4.4: o quadro e o rastro seguem a direção real). */
+    private double chargeDirX = 1;
+    private double chargeDirY;
+
+    public void setChargeDirection(double dx, double dy) {
+        double len = Math.hypot(dx, dy);
+        if (len > 1e-6) {
+            chargeDirX = dx / len;
+            chargeDirY = dy / len;
+        }
+    }
+
+    public double getChargeDirX() {
+        return chargeDirX;
+    }
+
+    public double getChargeDirY() {
+        return chargeDirY;
+    }
+
+    /** Investida mais vertical que horizontal: os quadros de perfil não servem (rastro de lado). */
+    public boolean isVerticalCharge() {
+        return Math.abs(chargeDirY) > Math.abs(chargeDirX) * 1.2;
+    }
+
     public double getPoseProgress() {
         return poseProgress;
     }

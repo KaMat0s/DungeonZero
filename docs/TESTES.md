@@ -1,3 +1,42 @@
+# Relatório de testes — Dungeon Zero 1.4.4 "Maestria, Imersão e Qualidade de Combate"
+
+Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, sem tela (`java.awt.headless=true`), JNA 5.14.0 no
+classpath, executor compatível com JUnit 5 (o `mvn verify` roda no workflow do GitHub Actions, no Windows, depois do
+envio). Capturas, GIFs e medições de quadro foram feitos com o renderizador do jogo numa tela virtual (Xvfb). **Nenhum
+teste com pessoas foi feito** — roteiro em `docs/PLAYTEST-1.4.4.md`.
+
+**Resultado: 803 testes automatizados, 803 aprovados, 0 falhas** (os 775 da 1.4.3 continuam lá; 28
+novos). Verificação de dependências entre pacotes e subpacotes (`cycles.py`): nenhum ciclo.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Herói (§1) | HQ01–HQ03 | `HeroAnim144Test` | quadros da queda nas 4 direções não encostam na borda da célula e o deitado é mais largo que 1,6× a altura; ajoelhar entre 4 e 11 px mais baixo que parado (sem achatar); frasco da poção na altura da cabeça e braço sem abrir mais de 12 px para o lado. Falha no atlas da 1.4.3 |
+| Chefes (§2) | BS01–BS05 | `BossSync144Test` | os seis chefes: todo golpe corpo a corpo é resolvido com o quadro do impacto na tela (lutas de 60 s, projéteis separados); investida do Cavaleiro: preparação percorre os 6 quadros em ordem e só então avança, contato só com quadro de avanço; conjurações do Cavaleiro e do Mantenedor sobem até o pico e os cristais só brotam depois dele; quadros novos com espelho e clarão; investida para baixo de frente, para cima de costas, de lado de perfil, conferido pelo movimento real |
+| Impacto (§2) | AI01–AI02 | `AnimImpact144Test` | habilidade pedida no impacto espera: o impacto e o seguimento aparecem e só depois a habilidade toca; clipe nomeado (troca de fase) também espera, e um golpe novo cancela o pedido |
+| Arenas (§3) | AG01 | `Arena144Test` | brilhos só nas salas de chefe dos andares 5–30, ≤ 12, perto das paredes, raio ≤ 80 px, opacidade ≤ 110; luzes fixas ≤ 12 |
+| Ressonâncias (§4) | HM01–HM03 | `Harmony144Test` | esquiva precisa + sequência forma habilidade harmonizada, esquiva comum não; bloqueio perfeito com Fúria forma Colapso harmonizado; estabilidade não sobrevive à frequência que expira; no jogo, a Ruptura harmonizada abre a guarda de quem acerta, sem dano a mais |
+| Persistência (§6) | PS01–PS04 | `Persistence144Test` | ida e volta (gravar, abrir numa pasta nova, gravar de novo) em momentos aleatórios de partidas reais nos andares 3, 12 e 23; fechamento à força depois de pegar, descartar e ganhar ouro; temporário largado por uma queda é ignorado; configuração da ressonância não vai ao salvo e um salvo com números antigos abre com os da versão; frequência estável sobrevive ao continuar |
+| Armas (§5) | WI01–WI02 | `WeaponIdentity144Test` | o Talho do Sabre pega três inimigos à frente e dos lados e a Espada só o da frente, com dano/postura/avanço iguais aos de antes; o par de categorias mais parecido não volta abaixo de 0,48 da distância mediana |
+| Desempenho (§7) | SL01–SL02 | `SheetLoad144Test` | a folha do Axioma é usada como vem do PNG (sem cópia ARGB); quadros recortados iguais aos do método antigo (opacos idênticos, semitransparentes dentro do arredondamento da cópia antiga) |
+| Som (§8) | AU01–AU03 | `Audio144Test` | golpe com preparação (martelo) soa quando a arma desce, não no aperto do botão; sem preparação (espada) soa na hora; herói ferido tem som de impacto no mesmo quadro do dano; golpe pesado e golpe no chão de chefe soam no impacto, golpe comum não repete o estrondo |
+| HUD (§9) | HL01–HL03 | `HudLegibility144Test`, `HudScale144Test` | número da vida dentro do painel com 195/195 e 1240/1240, texto 100%, 130% e 150%; menor texto do HUD ≥ 10 px na tela em 960×640…3840×2160 (escala do próprio jogo); linhas da dica do tutorial sem sobreposição com texto ampliado |
+
+Conferido que falham sem a correção: HQ01–HQ03 (atlas da 1.4.3), PS04 (configuração sem `transient`), WI01 (Talho
+antigo), BS05 (investida vertical com o quadro de perfil, observada nas capturas antes da correção), HL01 (número da
+vida passando da borda, visto nas capturas).
+
+Ajuste intencional em teste antigo (sem esconder falha):
+
+- `EnemyAnim141Test` EA05 "Quadros recortados…": a referência era a folha composta numa cópia ARGB ("mesma conversão da
+  carga"), porque a carga fazia essa cópia. A 1.4.4 deixou de fazer a cópia (SL01), e o recorte passou a sair com os
+  pixels exatos do PNG; a referência agora é o próprio PNG — a comparação ficou mais estrita.
+- Nenhum teste foi removido.
+
+Ferramentas de desenvolvimento (ficam nos testes; fora do JAR do jogo, conferido no D14): `ResonanceArena` (mesmo andar
+jogado três vezes do mesmo ponto com regras diferentes), `WeaponAudit` (distância entre as 14 categorias),
+`DevDiagnostics --medir-fps` (piores picos com causa, coletas de lixo, opções da JVM).
+
+
 # Relatório de testes — Dungeon Zero 1.4.3 "Identidade visual, animações e refinamento de combate"
 
 Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, sem tela (`java.awt.headless=true`), JNA 5.14.0 no

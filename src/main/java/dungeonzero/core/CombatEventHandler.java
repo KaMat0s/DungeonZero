@@ -311,6 +311,7 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     @Override
     public void onPlayerDamaged(int damage, double x, double y) {
         ai.onPlayerDamaged(damage);
+        sound.play(SoundSystem.Sound.HIT_FLESH); // 1.4.4 (§8): o herói ferido não tinha som — só o número e o sangue
         effects.spawn("-" + damage, x, y - 24, EffectSystem.Kind.PLAYER_DAMAGE);
         particles.burst(x, y + 4, 8, 40, 120, 0.35, 2, Palette.FX_BLOOD, 160);
         resonance.onUnblockedDamage();
@@ -358,6 +359,9 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
      */
     void bossImpact(Enemy boss, Enemy.StrikeKind kind) {
         boolean heavy = kind == Enemy.StrikeKind.SLAM || kind == Enemy.StrikeKind.HEAVY;
+        if (heavy) {
+            sound.play(SoundSystem.Sound.HIT_HEAVY); // 1.4.4 (§8): o golpe pesado do chefe tremia a tela em silêncio
+        }
         double size = Math.min(1.6, boss.getVisualHeight() / 80.0);
         boolean major = floorNumber.getAsInt() % 10 == 0;
         double amp = (heavy ? 3.0 : 1.6) * size * (major ? 1.25 : 1.0);
@@ -494,7 +498,12 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     /** Golpe comum iniciado (estatística da arma mais usada). */
     void onWeaponSwing(Player player) {
         dungeonzero.items.Weapon weapon = player.getWeapon();
-        sound.play(SoundSystem.swingFor(weapon == null ? null : weapon.getWeaponCategory()));
+        // 1.4.4 (§8): golpe com preparação (martelo, machado, espadão, mangual, alabarda, foice, lança, besta, combos)
+        // soa quando a arma desce de verdade (SoundCues, fim da preparação); antes o sopro tocava no aperto do botão,
+        // 0,10–0,30 s antes do golpe aparecer
+        if (!player.isAttackWindingUp()) {
+            sound.play(SoundSystem.swingFor(weapon == null ? null : weapon.getWeaponCategory()));
+        }
         statistics.get().recordWeaponSwing(weapon == null ? "Mãos nuas" : weapon.getName());
     }
 
@@ -519,6 +528,12 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     }
 
     /** Habilidade disparada (registra a modificação, se houver). */
+    /** 1.4.4: habilidade harmonizada abriu a guarda de {@code opened} inimigos (texto curto acima do herói). */
+    void onHarmonizedOpening(Player player, int opened) {
+        effects.spawn("GUARDA ABERTA", player.getCenterX(), player.getY() - 28, EffectSystem.Kind.PERFECT);
+        effects.hitstop(0.04);
+    }
+
     void onModifierUsed(dungeonzero.combat.ResonanceModifier modifier) {
         if (modifier != null) {
             statistics.get().recordModifierUse(modifier);

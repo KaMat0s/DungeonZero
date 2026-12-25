@@ -134,11 +134,15 @@ public class Malakar extends CavernBoss {
 
     @Override
     public String getSpriteKey() {
+        boolean charge = getPose() == Pose.CHARGING || getPose() == Pose.CHARGE_WINDUP;
+        if (charge && isVerticalCharge()) {
+            // 1.4.4: investida vertical de frente/de costas, na direção travada (antes o perfil para baixo)
+            return getChargeDirY() < 0 ? "boss_malakar_back" : "boss_malakar_front";
+        }
         if (getFacingY() < -0.6) {
             return "boss_malakar_back";
         }
-        if (getPose() == Pose.CHARGING || getPose() == Pose.CHARGE_WINDUP || Math.abs(getFacingX()) > 0.85
-                && isMoving()) {
+        if (charge || Math.abs(getFacingX()) > 0.85 && isMoving()) {
             return "boss_malakar_side";
         }
         return "boss_malakar_front";

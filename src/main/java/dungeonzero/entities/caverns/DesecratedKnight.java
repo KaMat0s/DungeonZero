@@ -167,6 +167,17 @@ public class DesecratedKnight extends CavernBoss {
         return "Cavaleiro Profanado";
     }
 
+    /** Quadros da investida (preparação e avanço) e da conjuração (1.4.4, tools/art/boss144.py). */
+    public static final int CHARGE_WINDUP_FRAMES = 6;
+    public static final int CHARGE_FRAMES = 4;
+    public static final double CHARGE_FRAME_SECONDS = 0.06;
+    public static final int CAST_FRAMES = 6;
+
+    /** Quadro de um clipe de n quadros pelo progresso 0..1 da ação (o último só no fim). */
+    static int frameOf(double progress, int n) {
+        return Math.max(0, Math.min(n - 1, (int) Math.floor(progress * n)));
+    }
+
     /** Quadro conforme a ação: investida, conjuração, golpe pesado ou normal (preparação e impacto) e caminhada. */
     @Override
     public String poseSpriteOverride() {
@@ -182,11 +193,21 @@ public class DesecratedKnight extends CavernBoss {
     public String getSpriteKey() {
         switch (getPose()) {
             case CHARGE_WINDUP:
-                return "boss_knight_ch_" + (getPoseProgress() < 0.5 ? 0 : 1);
-            case CHARGING:
-                return "boss_knight_ch_2";
+                // 1.4.4: 6 quadros pelo progresso real da preparação (a espada recua, a energia acende)
+                return "boss_knight_chw_" + frameOf(getPoseProgress(), CHARGE_WINDUP_FRAMES);
+            case CHARGING: {
+                // avanço em laço de 4 quadros (o rastro pulsa); o dano de contato vale o avanço inteiro. 1.4.4: na
+                // investida vertical, vista de frente (para baixo) ou de costas (para cima) — o rastro de perfil
+                // apontava para o lado; o rastro na direção real vem do renderizador
+                int f = (int) (getAnimationTime() / CHARGE_FRAME_SECONDS) % CHARGE_FRAMES;
+                if (isVerticalCharge()) {
+                    return (getChargeDirY() > 0 ? "boss_knight_chv_dn_" : "boss_knight_chv_up_") + f;
+                }
+                return "boss_knight_chg_" + f;
+            }
             case CAST:
-                return "boss_knight_co_" + (getPoseProgress() < 0.5 ? 0 : 1);
+                // 6 quadros pelo progresso real da conjuração: o último é o pico, logo antes dos cristais
+                return "boss_knight_cast_" + frameOf(getPoseProgress(), CAST_FRAMES);
             default:
                 break;
         }

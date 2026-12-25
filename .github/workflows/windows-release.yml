@@ -192,9 +192,19 @@ jobs:
           $normal = Join-Path $env:APPDATA 'DungeonZero'
           $before = if (Test-Path $normal) { Get-ChildItem $normal -File | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } } else { @() }
           if (Test-Path fps-windows.txt) { Remove-Item fps-windows.txt }
-          $cenas = @('--andar=8', '--andar=10 --chefe', '--andar=23', '--andar=30 --chefe')
-          foreach ($cena in $cenas) {
-            $argList = @('-jar', 'target\DungeonZero-DEV-diagnostico.jar') + $cena.Split(' ') + @('--perfil=HIGH_RARITY', '--medir-fps=30', '--saida=fps-windows.txt')
+          # 1.4.4 (§7): as mesmas opções da JVM do jogo empacotado (scripts/package-windows.bat) — na 1.4.3 a medição
+          # rodava com o padrão da JVM (pausa-alvo da coleta de lixo de 200 ms) e o pior quadro não era o do jogo
+          # instalado; a última cena repete o andar 23 com o padrão (quem abre o DungeonZero.jar com o próprio Java)
+          $opcoesJogo = @('-XX:MaxGCPauseMillis=8', '-Xms256m')
+          $cenas = @(
+            @{ jvm = $opcoesJogo; cena = '--andar=8' },
+            @{ jvm = $opcoesJogo; cena = '--andar=10 --chefe' },
+            @{ jvm = $opcoesJogo; cena = '--andar=23' },
+            @{ jvm = $opcoesJogo; cena = '--andar=30 --chefe' },
+            @{ jvm = @(); cena = '--andar=23' })
+          foreach ($c in $cenas) {
+            $cena = $c.cena
+            $argList = @($c.jvm) + @('-jar', 'target\DungeonZero-DEV-diagnostico.jar') + $cena.Split(' ') + @('--perfil=HIGH_RARITY', '--medir-fps=30', '--saida=fps-windows.txt')
             $p = Start-Process -FilePath java -ArgumentList $argList -RedirectStandardOutput fps-log.txt -PassThru -NoNewWindow
             $null = $p.Handle  # sem isso o ExitCode volta vazio quando não se usa -Wait
             if (-not $p.WaitForExit(900000)) { $p.Kill(); throw "Medição travou: $cena" }

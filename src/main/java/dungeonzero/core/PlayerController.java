@@ -171,7 +171,8 @@ final class PlayerController {
             return;
         }
         player.beginAttack(true);
-        ResonanceModifier modifier = resonance.consumePrepared(CombatAction.ATTACK).modifier();
+        ResonanceSystem.PreparedAbility used = resonance.consumePrepared(CombatAction.ATTACK);
+        ResonanceModifier modifier = used.modifier();
         events.onModifierUsed(modifier);
         ResonanceAbilities.Result result;
         if (prepared == ResonanceCombination.CRIMSON_RUPTURE) {
@@ -208,7 +209,42 @@ final class PlayerController {
             particles.burst(result.startX(), result.startY(), 26, 80, 220, 0.6, 3, Palette.FX_RED, 60);
             particles.burst(result.startX(), result.startY(), 20, 60, 200, 0.6, 2, Palette.FX_SILVER, 60);
         }
+        if (used.harmonized()) {
+            harmonize(result, player);
+        }
         events.onAbilityResult(result);
+    }
+
+    /**
+     * 1.4.4 (§7): habilidade harmonizada (preparada com uma frequência estável) abre a guarda de cada inimigo
+     * atingido — postura exposta por {@link dungeonzero.combat.ResonanceConfig#harmonyExposure()} segundos: os golpes seguintes
+     * pressionam a postura em dobro (a mesma janela de quebra dos chefes). Nenhum dano a mais.
+     */
+    private void harmonize(ResonanceAbilities.Result result, Player player) {
+        double seconds = resonance.getConfig().harmonyExposure();
+        if (seconds <= 0) {
+            return;
+        }
+        int opened = 0;
+        for (ResonanceAbilities.Hit hit : result.hits()) {
+            if (hit.enemy().isAlive() && hit.enemy().hasPosture()) {
+                hit.enemy().exposePosture(seconds);
+                opened++;
+                particles.burst(hit.enemy().getCenterX(), hit.enemy().getCenterY() - 10, 10, 40, 120, 0.5, 2,
+                        Palette.FX_GOLD, 0);
+            }
+        }
+        if (opened > 0) {
+            harmonizedOpenings++;
+            events.onHarmonizedOpening(player, opened);
+        }
+    }
+
+    private int harmonizedOpenings;
+
+    /** Aberturas de guarda por habilidades harmonizadas nesta partida (medição e testes). */
+    public int getHarmonizedOpenings() {
+        return harmonizedOpenings;
     }
 
     private void emitAfterimages(double dt, Player player) {

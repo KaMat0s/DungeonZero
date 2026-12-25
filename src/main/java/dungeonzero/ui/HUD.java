@@ -34,6 +34,16 @@ public class HUD {
     private static final int LEFT_PANEL_WIDTH = 252;
     private static final int RIGHT_PANEL_WIDTH = 232;
     private static final int BAR_WIDTH = 170;
+    /** 1.4.4: margem direita do número da vida dentro do painel e largura mínima da barra. */
+    static final int HP_TEXT_PAD = 8;
+    static final int MIN_BAR_WIDTH = 110;
+    /** Última disposição da vida (barra x, largura, texto x, largura) — testes de legibilidade. */
+    int[] lastHpLayout;
+
+    /** Largura do painel de vida (testes). */
+    static int leftPanelWidth() {
+        return LEFT_PANEL_WIDTH;
+    }
     private static final int BAR_HEIGHT = 12;
 
     private final AssetManager assets;
@@ -153,17 +163,24 @@ public class HUD {
         g.drawImage(assets.get("icon_heart"), x + 10, y + 8, null);
         int barX = x + 30;
         int barY = y + 8;
+        // 1.4.4 (§9): o número da vida cabe sempre no painel — antes "195/195" passava da borda (e o texto grande
+        // da acessibilidade piorava); a barra encolhe o necessário e o número fica alinhado à direita
+        g.setFont(VisualComfort.font(FONT_SMALL));
+        String hpText = player.getHp() + "/" + player.getMaxHp();
+        int textW = g.getFontMetrics().stringWidth(hpText);
+        int textX = x + LEFT_PANEL_WIDTH - HP_TEXT_PAD - textW;
+        int barW = Math.max(MIN_BAR_WIDTH, Math.min(BAR_WIDTH, textX - 8 - barX));
+        lastHpLayout = new int[]{barX, barW, textX, textW};
         g.setColor(Palette.UI_BORDER_DARK);
-        g.fillRect(barX - 2, barY - 2, BAR_WIDTH + 4, BAR_HEIGHT + 4);
+        g.fillRect(barX - 2, barY - 2, barW + 4, BAR_HEIGHT + 4);
         g.setColor(Palette.HP_BACKGROUND);
-        g.fillRect(barX, barY, BAR_WIDTH, BAR_HEIGHT);
-        int fill = (int) Math.round(BAR_WIDTH * (player.getHp() / (double) player.getMaxHp()));
+        g.fillRect(barX, barY, barW, BAR_HEIGHT);
+        int fill = (int) Math.round(barW * (player.getHp() / (double) player.getMaxHp()));
         if (fill > 0) {
             g.setPaint(new GradientPaint(0, barY, Palette.HP_FILL_TOP, 0, barY + BAR_HEIGHT, Palette.HP_FILL_BOTTOM));
             g.fillRect(barX, barY, fill, BAR_HEIGHT);
         }
-        g.setFont(VisualComfort.font(FONT_SMALL));
-        shadowText(g, player.getHp() + "/" + player.getMaxHp(), barX + BAR_WIDTH + 8, barY + 10, Palette.UI_TEXT);
+        shadowText(g, hpText, textX, barY + 10, Palette.UI_TEXT);
 
         int statsY = y + 26;
         g.drawImage(assets.get("icon_sword"), x + 10, statsY, null);

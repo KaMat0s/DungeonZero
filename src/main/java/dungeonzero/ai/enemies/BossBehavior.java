@@ -100,6 +100,7 @@ public abstract class BossBehavior extends BaseBehavior {
         }
         dirX = dx / len;
         dirY = dy / len;
+        boss.setChargeDirection(dirX, dirY);
         charging = true;
         castTimer = windup;
         castTotal = windup;

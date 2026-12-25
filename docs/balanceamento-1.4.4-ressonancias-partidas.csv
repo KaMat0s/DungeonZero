@@ -1,0 +1,21 @@
+experimento,variante,habilidade_bot,decisoes_maestria,partidas,vitorias,mortes,soma_tempo_chefes_s,soma_dano_chefes,parcela_dano_habilidades_pct,acertos_habilidade_em_chefe
+E1 ressonância 1.4.3 x habilidades neutralizadas (seeds 1001-1040),regra 1.4.3,0.55,nao,40,36,4,257,833,3.6,104
+E1 ressonância 1.4.3 x habilidades neutralizadas (seeds 1001-1040),sem_habilidades,0.55,nao,40,31,9,256,782,0.0,93
+E1 ressonância 1.4.3 x habilidades neutralizadas (seeds 1001-1040),regra 1.4.3,0.70,nao,40,38,1,255,747,4.5,129
+E1 ressonância 1.4.3 x habilidades neutralizadas (seeds 1001-1040),sem_habilidades,0.70,nao,40,39,1,257,778,0.0,135
+E1 ressonância 1.4.3 x habilidades neutralizadas (seeds 1001-1040),regra 1.4.3,0.85,nao,40,40,0,257,644,5.0,129
+E1 ressonância 1.4.3 x habilidades neutralizadas (seeds 1001-1040),sem_habilidades,0.85,nao,40,39,1,266,685,0.1,143
+E2 harmonia x sem harmonia (seeds 1001-1040),maestria_1.4.4 (com harmonia),0.55,nao,40,32,8,247,783,3.7,106
+E2 harmonia x sem harmonia (seeds 1001-1040),sem_harmonia (regra 1.4.3),0.55,nao,40,36,4,257,833,3.6,104
+E2 harmonia x sem harmonia (seeds 1001-1040),maestria_1.4.4 (com harmonia),0.70,nao,40,39,0,252,696,4.5,116
+E2 harmonia x sem harmonia (seeds 1001-1040),sem_harmonia (regra 1.4.3),0.70,nao,40,38,1,255,747,4.5,129
+E2 harmonia x sem harmonia (seeds 1001-1040),maestria_1.4.4 (com harmonia),0.85,nao,40,38,0,255,694,4.9,145
+E2 harmonia x sem harmonia (seeds 1001-1040),sem_harmonia (regra 1.4.3),0.85,nao,40,40,0,257,644,5.0,129
+E2 harmonia x sem harmonia (seeds 1001-1040),maestria_1.4.4 (com harmonia),0.70,sim,40,38,2,247,751,5.9,250
+E2 harmonia x sem harmonia (seeds 1001-1040),sem_harmonia (regra 1.4.3),0.70,sim,40,37,2,255,767,6.0,242
+E3 repetição com seeds novas (1041-1080),maestria_1.4.4 (com harmonia),0.70,nao,40,35,5,248,691,4.6,100
+E3 repetição com seeds novas (1041-1080),sem_harmonia (regra 1.4.3),0.70,nao,40,38,2,251,797,4.6,103
+E3 repetição com seeds novas (1041-1080),maestria_1.4.4 (com harmonia),0.70,sim,40,36,4,247,772,6.1,242
+E3 repetição com seeds novas (1041-1080),sem_harmonia (regra 1.4.3),0.70,sim,40,38,1,247,744,6.3,277
+E3 repetição com seeds novas (1041-1080),maestria_1.4.4 (com harmonia),0.55,nao,40,32,8,245,776,3.9,82
+E3 repetição com seeds novas (1041-1080),sem_habilidades,0.55,nao,40,33,7,256,839,0.0,88

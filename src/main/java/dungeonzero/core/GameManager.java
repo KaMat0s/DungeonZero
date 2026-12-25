@@ -220,6 +220,9 @@ public class GameManager implements GameView {
     public static final int AID_AFTER_DEFEATS = 2;
     /** Intervalo máximo entre gravações automáticas (o jogo também grava ao limpar sala, pausar, descer e fechar). */
     public static final double AUTOSAVE_SECONDS = 15.0;
+    /** 1.4.4: ouro ganho é gravado em até este tempo (sem gravar a cada moeda). */
+    public static final double GOLD_SAVE_SECONDS = 2.0;
+    private int lastSavedGold = Integer.MIN_VALUE;
     private Runnable exitHandler = () -> { };
     private java.util.function.Consumer<Boolean> displayHandler;
     /** Tamanho da janela no modo janela (1.3). */
@@ -507,6 +510,7 @@ public class GameManager implements GameView {
             return false;
         }
         long t0 = System.nanoTime();
+        lastSavedGold = player.getGold();
         java.util.Properties data = captureRun();
         lastCaptureNanos = System.nanoTime() - t0;
         saveCount++;
@@ -1066,6 +1070,13 @@ public class GameManager implements GameView {
         }
         if (saveRequested) {
             saveRequested = false;
+            saveNow(false);
+            return;
+        }
+        // 1.4.4 (§6): ouro ganho no meio do andar (baús, inimigos, chão) também vai para o disco, no máximo a cada
+        // GOLD_SAVE_SECONDS. Antes só compra/venda/forja pediam gravação; uma queda do jogo perdia até 15 s de ouro.
+        if (player.getGold() != lastSavedGold && autosaveTimer >= GOLD_SAVE_SECONDS && state == GameState.PLAYING
+                && transitionTimer <= 0) {
             saveNow(false);
             return;
         }
@@ -2663,6 +2674,16 @@ public class GameManager implements GameView {
     /** Visualizações da IA no diagnóstico (F4 alterna enquanto o F3 estiver aberto). */
     public boolean isAIOverlayVisible() {
         return aiOverlayVisible;
+    }
+
+    /** Eventos de combate (pacote: testes de som e de efeitos, 1.4.4). */
+    CombatEventHandler getCombatEvents() {
+        return events;
+    }
+
+    /** Aberturas de guarda por habilidades harmonizadas nesta partida (pacote: arena de ressonância, 1.4.4). */
+    int harmonizedOpenings() {
+        return controller.getHarmonizedOpenings();
     }
 
     public SoundSystem getSound() {

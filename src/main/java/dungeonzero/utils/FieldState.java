@@ -104,8 +104,8 @@ public final class FieldState {
         for (Class<?> c = type; c != null && c.getName().startsWith("dungeonzero."); c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 int mod = f.getModifiers();
-                if (Modifier.isStatic(mod) || f.isSynthetic()) {
-                    continue;
+                if (Modifier.isStatic(mod) || f.isSynthetic() || Modifier.isTransient(mod)) {
+                    continue; // 1.4.4: transient = estado só da sessão (ex.: ids de golpes já contados), não vai ao disco
                 }
                 if (Modifier.isFinal(mod) && !Map.class.isAssignableFrom(f.getType()) && !f.getType().isArray()
                         && !f.getType().getName().startsWith("dungeonzero.")) {
@@ -205,7 +205,9 @@ public final class FieldState {
         } else if (t == boolean.class || t == Boolean.class) {
             f.set(target, Boolean.parseBoolean(text));
         } else if (t == String.class) {
-            f.set(target, text.startsWith("s:") ? text.substring(2) : text);
+            // 1.4.4: texto nulo é gravado vazio e o texto vazio de verdade como "s:" — antes o nulo voltava como "" e a
+            // gravação seguinte já não era igual à anterior (achado na ida e volta do Persistence144Test)
+            f.set(target, text.startsWith("s:") ? text.substring(2) : text.isEmpty() ? null : text);
         } else if (t.isEnum()) {
             f.set(target, "-".equals(text) ? null : Enum.valueOf((Class<Enum>) t, text));
         } else if (t.isRecord() && text.startsWith("r:")) {

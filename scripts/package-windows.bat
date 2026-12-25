@@ -10,7 +10,7 @@ rem ===================================================================
 set "PROJECT_DIR=%~dp0.."
 pushd "%PROJECT_DIR%" || (echo [ERRO] Pasta do projeto nao encontrada. & exit /b 1)
 set "APP_NAME=DungeonZero"
-set "APP_VERSION=1.4.3"
+set "APP_VERSION=1.4.4"
 
 echo [1/5] Verificando JDK e jpackage...
 where jpackage >nul 2>nul

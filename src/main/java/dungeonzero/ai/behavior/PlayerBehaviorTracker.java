@@ -42,7 +42,8 @@ public class PlayerBehaviorTracker {
 
     private final AIConfig config;
     private final PatternDetector patterns;
-    private final Map<BehaviorEvent.Type, Set<Long>> seenIds = new EnumMap<>(BehaviorEvent.Type.class);
+    /** Ids de golpes já contados (só na sessão: evita contar o mesmo golpe duas vezes; não vai ao disco). */
+    private final transient Map<BehaviorEvent.Type, Set<Long>> seenIds = new EnumMap<>(BehaviorEvent.Type.class);
     private final Deque<Long> idOrder = new ArrayDeque<>();
     private final Deque<BehaviorEvent.Type> idTypes = new ArrayDeque<>();
 
