@@ -9,8 +9,18 @@ O workflow do GitHub Actions ganhou o passo **"Medição de quadros no Windows"*
 por segundo, o mesmo da versão comercial), deixa o bot lutar na sala e cronometra **cada quadro** pelo próprio loop
 (`GameLoop.FrameObserver`, desligado no jogo normal). Descarta os 3 primeiros segundos e mede 30 s em quatro cenas:
 andar 8 (sala comum das Cavernas), arena do Cavaleiro (10), andar 23 (sala comum da Fundição) e arena do Axioma (30).
-O resultado vai para o artefato **DungeonZero-fps-windows** (`fps-windows.txt`). Os números da execução estão em
-`docs/RELATORIO-1.4.3.md` (seção "Desempenho medido").
+O resultado vai para o artefato **DungeonZero-fps-windows** (`fps-windows.txt`).
+
+Execução 51701789596 (Windows Server 2025, Java 21.0.13, 4 núcleos, **tela do runner 1024×768**):
+
+| Cena | FPS obtido | Intervalo mediana / p99 / pior (ms) | Trabalho por quadro mediana / p95 / p99 / pior (ms) | Quadros > 33,4 ms |
+|---|---|---|---|---|
+| Andar 8, sala comum (5 inimigos) | 60,0 | 16,67 / 16,67 / 16,82 | 6,69 / 8,17 / 10,95 / 12,82 | 0,00% |
+| Arena do Cavaleiro (10) | 59,8 | 16,67 / 16,69 / 53,03 | 9,25 / 11,60 / 15,12 / 53,03 | 0,11% |
+| Andar 23, sala comum (5 inimigos) | 59,8 | 16,67 / 16,69 / 106,14 | 8,72 / 10,11 / 14,40 / 106,13 | 0,11% |
+| Arena do Axioma (30) | 59,9 | 16,67 / 16,73 / 35,05 | 9,61 / 11,86 / 15,53 / 35,05 | 0,06% |
+
+Nessa máquina e nessa resolução o jogo ficou em ~60 quadros por segundo nas quatro cenas; picos raros de até 106 ms.
 
 Limites desta medição: é a máquina virtual do GitHub (sem placa de vídeo dedicada, tela do runner), não o computador
 de um jogador; vale como piso de referência e para comparar versões. A verificação numa máquina real continua no

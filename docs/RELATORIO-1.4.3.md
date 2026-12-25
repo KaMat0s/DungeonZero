@@ -24,7 +24,7 @@ arte original do projeto (sem serviços externos de IA, sem arte de outros jogos
 | Checkpoints funcionando | concluído | sem mudança de formato | CK01–CK03 + CP01–CP19, SV01–SV23 (existentes) | não |
 | Ressonâncias investigadas e refinadas com evidência | **concluído com ressalva** | prioridade da esquiva precisa | RD01–RD04; 720 partidas simuladas (60 seeds × 4 perfis × 3 variantes) | não |
 | Testes passando sem remoção injustificada | concluído | — | **775/775** (753 antigos + 22 novos); 10 testes antigos ajustados com motivo (`docs/TESTES.md`) | — |
-| Pipeline do Windows com sucesso e executáveis baixáveis | ver seção 9 | — | — | — |
+| Pipeline do Windows com sucesso e executáveis baixáveis | concluído | — | execução 51701789596 verde (775/775 no Windows, D01–D14, medição de quadros); links na seção 9 | download e instalação por pessoas: não |
 
 Ressalvas:
 - **Herói:** as referências "Animações D — Parte 2A/2B" não vieram anexadas. As direcionais foram montadas a partir das
@@ -73,7 +73,7 @@ GIFs reais (renderizador do jogo, IA de verdade, 15 quadros por segundo, tela vi
 ## 4. Testes
 
 775 testes, 775 aprovados, 0 falhas no Linux (detalhes e ajustes em `docs/TESTES.md`). Nenhum ciclo entre pacotes.
-O resultado no Windows está na seção 9.
+No Windows (execução 51701789596): `Tests run: 775, Failures: 0, Errors: 0, Skipped: 0`.
 
 ## 5. Simulações (ressonâncias)
 
@@ -94,8 +94,8 @@ parcial.**
 
 - Linux (contêiner, software, só referência): renderização por quadro da 1.4.3 igual à da 1.4.2 dentro da variação
   do ambiente (`docs/DESEMPENHO.md`).
-- Windows: ver seção 9 (passo "Medição de quadros no Windows" do workflow). **Não se afirma 60 FPS** além do que a
-  medição mostrar, e ela é da máquina virtual do GitHub, não de um computador de jogador.
+- Windows (máquina virtual do GitHub, 1024×768, janela real): ~60 quadros por segundo nas quatro cenas medidas, trabalho
+  por quadro com p99 ≤ 15,5 ms (seção 9). Não vale para outras máquinas nem resoluções maiores.
 
 ## 7. Problemas conhecidos
 
@@ -116,4 +116,43 @@ parcial.**
 
 ## 9. Pipeline e artefatos
 
-Preenchido depois da execução do workflow (seção atualizada no commit seguinte, só documentação).
+Execução **51701789596** do GitHub Actions para o commit `b091e53`: **toda verde** no Windows (job `windows` com
+sucesso; job `release` pulado — **nenhuma Release foi publicada**). Página: https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596
+
+| Verificação no Windows | Resultado no registro da execução |
+|---|---|
+| D01/D02 `mvn verify` | `Tests run: 775, Failures: 0, Errors: 0, Skipped: 0` |
+| D03/D04, D05–D10, D11 | JAR inicia e fecha; portátil com runtime próprio; `DungeonZero.exe` sem Java no PATH e em pasta com espaços; atalho abre o jogo |
+| D12 (EXE real) | `SAVE CHECK VERIFY: OK` — fechar pela janela salva e "Continuar" volta à partida |
+| D13 | instalador sem administrador, atalhos, jogo abre, desinstala |
+| D14 | "O JAR do jogo e o da versão portátil não contêm a ferramenta de diagnóstico."; `DIAGNOSTICO OK: andar 10 (chefe)…`; "Pasta normal intocada" |
+| Medição de quadros | sucesso nas 4 cenas; pasta normal intocada (tabela abaixo) |
+
+Artefatos (expiram em 25/03/2027; baixar exige estar logado no GitHub):
+
+| Artefato | Link |
+|---|---|
+| Instalador `DungeonZero-Setup` | https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596/artifacts/17816325819 |
+| Portátil `DungeonZero-Windows-x64-Portable` (com `DungeonZero.exe`) | https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596/artifacts/17816765342 |
+| `DungeonZero-jar` | https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596/artifacts/17815818334 |
+| `DungeonZero-DEV-diagnostico` (só desenvolvimento) | https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596/artifacts/17815717689 |
+| `DungeonZero-test-reports` | https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596/artifacts/17814653606 |
+| `DungeonZero-fps-windows` | https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596/artifacts/17816071520 |
+| `DungeonZero-ai-benchmark` | https://github.com/KaMat0s/DungeonZero/actions/runs/51701789596/artifacts/17815333956 |
+
+### Desempenho medido no Windows (máquina virtual do GitHub)
+
+Windows Server 2025, Java 21.0.13, 4 núcleos, **tela do runner 1024×768** (tela cheia nessa resolução), loop normal do
+jogo com alvo de 60 quadros por segundo, bot lutando, 30 s medidos depois de 3 s de aquecimento:
+
+| Cena | Quadros em 30 s | FPS obtido | Intervalo mediana / p95 / p99 / pior (ms) | Trabalho por quadro mediana / p95 / p99 / pior (ms) | Quadros > 33,4 ms |
+|---|---|---|---|---|---|
+| Andar 8, sala comum (5 inimigos) | 1.801 | 60,0 | 16,67 / 16,67 / 16,67 / 16,82 | 6,69 / 8,17 / 10,95 / 12,82 | 0,00% |
+| Arena do Cavaleiro (10) | 1.795 | 59,8 | 16,67 / 16,67 / 16,69 / 53,03 | 9,25 / 11,60 / 15,12 / 53,03 | 0,11% |
+| Andar 23, sala comum (5 inimigos) | 1.793 | 59,8 | 16,67 / 16,67 / 16,69 / 106,14 | 8,72 / 10,11 / 14,40 / 106,13 | 0,11% |
+| Arena do Axioma (30) | 1.799 | 59,9 | 16,67 / 16,67 / 16,73 / 35,05 | 9,61 / 11,86 / 15,53 / 35,05 | 0,06% |
+
+Leitura honesta: **nessa máquina e nessa resolução** o jogo ficou em ~60 quadros por segundo nas quatro cenas, com o
+trabalho de cada quadro abaixo de 16 ms em 99% dos quadros e picos raros (até 106 ms, ≤ 0,11% dos quadros). Isso não
+prova 60 FPS em outros computadores nem em 1920×1080 ou mais (a imagem ampliada custa mais); a medição numa máquina
+real fica no roteiro (`docs/PLAYTEST-1.4.3.md`, K1).
