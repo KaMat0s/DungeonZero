@@ -17,12 +17,12 @@ original do projeto; nenhum teste removido; ferramentas de diagnóstico só no J
 
 | Critério | Situação | Implementado | Testado automaticamente | Validado por pessoas |
 |---|---|---|---|---|
-| Testes passando | concluído | — | **803/803** no Linux (775 antigos + 28 novos; 1 teste antigo ajustado com motivo, `docs/TESTES.md`); Windows: seção 9 | — |
+| Testes passando | concluído | — | **803/803** no Linux e no Windows (775 antigos + 28 novos; 1 teste antigo ajustado com motivo, `docs/TESTES.md`) | — |
 | Nenhum defeito crítico conhecido sem tratamento | concluído | defeitos achados nesta versão corrigidos (seção 2) | testes de regressão para cada um | não |
 | Checkpoints íntegros | concluído | ouro gravado em até 2 s; configuração fora do salvo; frequência estável gravada | PS01–PS04 + CP/SV/CK antigos | não |
 | Animações sincronizadas | concluído com ressalva | investida/conjuração do Cavaleiro e do Mantenedor, investida vertical, especial depois do impacto | BS01–BS05, AI01–AI02; capturas do renderizador real | não |
 | Ressonâncias com benefício demonstrável | **concluído (simulação)** | habilidade harmonizada; correção do salvo | HM01–HM03, PS04; arena controlada: 4 perfis × 720 andares × 3 regras | não |
-| Pipeline do Windows aprovado | ver seção 9 | — | — | download e instalação por pessoas: não |
+| Pipeline do Windows aprovado | concluído | — | execução 51843990290 verde (803/803 no Windows, D01–D14, medição de quadros); a primeira (51842714103) falhou num teste novo dependente da fonte, corrigido — seção 9 | download e instalação por pessoas: não |
 
 Ressalvas:
 - **Investida vertical:** a preparação continua de perfil (não existe desenho de frente/de costas da espada recuando);
@@ -63,7 +63,8 @@ GIFs (renderizador do jogo, IA de verdade, 30 quadros por segundo): `docs/1.4.4/
 
 ## 4. Testes
 
-803 testes, 803 aprovados, 0 falhas no Linux; nenhum ciclo entre pacotes. Windows: seção 9.
+803 testes, 803 aprovados, 0 falhas no Linux; nenhum ciclo entre pacotes. No Windows (execução 51843990290):
+`Tests run: 803, Failures: 0, Errors: 0, Skipped: 0`.
 
 ## 5. Simulações
 
@@ -87,7 +88,8 @@ maestria dá vantagem real e moderada; usar a habilidade assim que fica pronta q
   JVM); com as opções do jogo empacotado as coletas caem para 5–17 ms e o pior quadro para 39–52 ms. Troca de sala custa
   um quadro a mais (31–42 ms em média a 1920×1080, igual à 1.4.3). Abertura: pico de memória 617–882 → 283–407 MB,
   tempo ~18–25% menor. Desenho por quadro igual à 1.4.3 dentro da variação.
-- Windows: seção 9.
+- Windows (máquina virtual do GitHub, 1024×768): ~60 quadros por segundo nas quatro cenas; pior quadro do andar 23
+  106 ms (1.4.3) → 48–50 ms; picos por coleta de lixo e compilação do JIT (seção 9).
 
 ## 7. Problemas conhecidos
 
@@ -108,4 +110,54 @@ maestria dá vantagem real e moderada; usar a habilidade assim que fica pronta q
 
 ## 9. Pipeline e artefatos
 
-Pendente: preenchido depois da execução do workflow no GitHub Actions (sem publicação de Release definitiva).
+Primeira execução (**51842714103**, commit `3f42c1f`): **falhou** no D01/D02 — 803 testes, 1 falha: o HL03 (teste novo)
+exigia linha de 17 px no texto normal, mas no Windows a fonte monoespaçada negrito 13 tem 18 px. O jogo estava certo
+(a linha segue a fonte); o teste foi corrigido (`docs/TESTES.md`) e reenviado.
+
+Segunda execução (**51843990290**, commit `e47600c`): **toda verde** no Windows (job `windows` com sucesso; job `release`
+pulado — **nenhuma Release foi publicada**). Página: https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290
+
+| Verificação no Windows | Resultado no registro da execução |
+|---|---|
+| D01/D02 `mvn verify` | `Tests run: 803, Failures: 0, Errors: 0, Skipped: 0` |
+| D03/D04 | `DUNGEON ZERO SMOKE TEST: OK` (JAR inicia, carrega os assets e fecha) |
+| D05–D11 | portátil com runtime próprio; `DungeonZero.exe` sem Java no PATH, fora do código-fonte e em pasta com espaços; sem arquivos de desenvolvimento; atalho abre o jogo |
+| D12 (EXE real) | `SAVE CHECK VERIFY: OK` — fechar pela janela salva e "Continuar" volta à partida |
+| D13 | instalador sem administrador, atalhos, jogo abre, desinstala |
+| D14 | "O JAR do jogo e o da versão portátil não contêm a ferramenta de diagnóstico."; `DIAGNOSTICO OK: andar 10 (chefe)…`; "Pasta normal intocada" |
+| Medição de quadros | sucesso nas 5 medições; pasta normal intocada (tabela abaixo) |
+
+Artefatos (expiram em 25/03/2027; baixar exige estar logado no GitHub):
+
+| Artefato | Link |
+|---|---|
+| Instalador `DungeonZero-Setup` | https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290/artifacts/17871649090 |
+| Portátil `DungeonZero-Windows-x64-Portable` (com `DungeonZero.exe`) | https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290/artifacts/17872286032 |
+| `DungeonZero-jar` | https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290/artifacts/17871721928 |
+| `DungeonZero-DEV-diagnostico` (só desenvolvimento, separado do jogo) | https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290/artifacts/17871677716 |
+| `DungeonZero-test-reports` | https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290/artifacts/17871910390 |
+| `DungeonZero-fps-windows` | https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290/artifacts/17871204434 |
+| `DungeonZero-ai-benchmark` | https://github.com/KaMat0s/DungeonZero/actions/runs/51843990290/artifacts/17872385304 |
+
+### Desempenho medido no Windows (máquina virtual do GitHub)
+
+Windows Server 2025, Java 21.0.13, 4 núcleos, **tela do runner 1024×768**, loop normal do jogo com alvo de 60 quadros por
+segundo, bot lutando, 30 s medidos depois de 3 s de aquecimento. As quatro primeiras linhas usam as opções da JVM do
+jogo empacotado (`-XX:MaxGCPauseMillis=8 -Xms256m`); a última repete o andar 23 com o padrão da JVM.
+
+| Cena | Quadros em 30 s | FPS | Intervalo mediana / p95 / p99 / pior (ms) | Trabalho por quadro média / p95 / p99 / pior (ms) | > 33,4 ms | Coletas de lixo | Heap máx. |
+|---|---|---|---|---|---|---|---|
+| Andar 8, sala comum (5 inimigos) | 1.801 | 60,0 | 16,67 / 16,67 / 16,67 / 18,77 | 7,06 / 8,79 / 11,65 / 18,59 | 0,00% | 10 (30 ms) | 326 MB |
+| Arena do Cavaleiro (10) | 1.798 | 59,9 | 16,67 / 16,67 / 16,71 / 35,85 | 9,97 / 12,38 / 15,44 / 34,39 | 0,06% | 21 (64 ms) | 212 MB |
+| Andar 23, sala comum (5 inimigos) | 1.798 | 59,9 | 16,67 / 16,67 / 16,68 / 48,30 | 8,55 / 10,84 / 14,44 / 30,93 | 0,06% | 26 (88 ms) | 269 MB |
+| Arena do Axioma (30) | 1.799 | 60,0 | 16,67 / 16,67 / 16,69 / 22,93 | 9,95 / 12,33 / 15,65 / 22,46 | 0,00% | 16 (52 ms) | 269 MB |
+| Andar 23, **padrão da JVM** | 1.797 | 59,9 | 16,67 / 16,67 / 16,68 / 50,48 | 8,67 / 10,67 / 14,89 / 41,80 | 0,11% | 2 (54 ms) | 388 MB |
+
+Causas registradas dos picos (> 25 ms): coleta de lixo e compilação do JIT; nenhuma troca de sala. No andar 23 o pior
+quadro foi de **106 ms na 1.4.3** (padrão da JVM) e de **48–50 ms** nesta execução; com as opções do jogo empacotado
+cada coleta levou ~3–6 ms, com o padrão ~27 ms.
+
+Leitura honesta: **nessa máquina e nessa resolução** o jogo ficou em ~60 quadros por segundo nas quatro cenas, com o
+trabalho de cada quadro abaixo de 16 ms em 99% dos quadros e picos raros (≤ 0,11% dos quadros). É uma execução de
+cada cena; não prova 60 FPS em outros computadores nem em 1920×1080 ou mais. A medição numa máquina real fica no
+roteiro (`docs/PLAYTEST-1.4.4.md`, K1).

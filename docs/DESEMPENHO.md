@@ -30,15 +30,20 @@ o quadro em que ela cai é o pior da medição (o seguinte herda o atraso); o re
 janelas de 30 s.
 
 **Achado:** o jogo empacotado (instalador e portátil, `scripts/package-windows.bat`) roda com
-`-XX:MaxGCPauseMillis=8 -Xms256m` desde a 1.4.1, mas a medição do Windows da 1.4.3 rodava o JAR de desenvolvimento com
+`-XX:MaxGCPauseMillis=8 -Xms256m` desde a 1.3.0, mas a medição do Windows da 1.4.3 rodava o JAR de desenvolvimento com
 o **padrão** da JVM — o pior quadro medido (106 ms) não era o do jogo instalado. O passo do workflow agora mede as
 quatro cenas com as mesmas opções do jogo empacotado e repete o andar 23 com o padrão (quem abre o `DungeonZero.jar`
-com o próprio Java). O número do Windows vem do pipeline; até lá, a hipótese "coleta de lixo" está confirmada só no
-Linux.
+com o próprio Java). Resultado do Windows logo abaixo.
 
 **Troca de sala** (ferramenta `RoomSwitch144`, todas as salas do andar 23, 1920×1080): o primeiro quadro numa sala nova
 custa em média 31–42 ms (pior 46–75 ms) contra 12–17 ms dos seguintes — imagem estática da sala e luzes. Igual na
 1.4.3 (32–36 ms, pior 59–63 ms). É um quadro a mais na passagem pela porta, não os 106 ms.
+
+**Windows** (execução 51843990290, máquina virtual do GitHub, 1024×768, opções do jogo empacotado): andar 8 60,0 FPS
+(pior 18,8 ms), Cavaleiro 59,9 (pior 35,9 ms), andar 23 59,9 (pior 48,3 ms), Axioma 60,0 (pior 22,9 ms); andar 23 com o
+padrão da JVM 59,9 (pior 50,5 ms). Os picos registrados foram coleta de lixo e compilação do JIT; cada coleta levou
+~3–6 ms com as opções do jogo e ~27 ms com o padrão. O pior quadro do andar 23 caiu de 106 ms (1.4.3) para 48–50 ms
+nesta execução (uma execução por cena). Tabela completa em `docs/RELATORIO-1.4.4.md`, seção 9.
 
 ### Carga das folhas (Axioma)
 
