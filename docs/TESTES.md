@@ -1,3 +1,36 @@
+# Relatório de testes — Dungeon Zero 1.4.3 "Identidade visual, animações e refinamento de combate"
+
+Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, sem tela (`java.awt.headless=true`), JNA 5.14.0 no
+classpath, executor compatível com JUnit 5 (o `mvn verify` roda no workflow do GitHub Actions, no Windows, depois do
+envio). Capturas, GIFs e a conferência da ferramenta de medição foram feitos com o renderizador do jogo numa tela
+virtual (Xvfb). **Nenhum teste com pessoas foi feito** — roteiro em `docs/PLAYTEST-1.4.3.md`.
+
+**Resultado: 775 testes automatizados, 775 aprovados, 0 falhas** (os 753 da 1.4.2 continuam lá; 22 novos).
+Verificação de dependências entre pacotes e subpacotes (`cycles.py`): nenhum ciclo.
+
+| Grupo | IDs | Classe | O que cobre |
+|---|---|---|---|
+| Herói (§3) | HD01–HD04 | `HeroAnim143Test` | esquiva (4), queda (4), poção (3) e ressonância (3) nas 4 direções com quadros próprios, sem repetição e sem espelho; corrida de 6 quadros próprios em todas as direções e grupos de arma; o animador percorre os quadros na direção do herói; a queda chega ao quadro deitado e fica nele |
+| Derrota (§3) | DF01–DF02 | `Defeat143Test` | a tela de derrota espera a queda (0,9 s) e ignora teclas até lá; o relógio da queda anda com o da partida parado e leva ao quadro deitado |
+| Golpes e corpos (§2/§4) | CB01–CB05 | `Combat143Test` | golpe frontal (atinge frente e lados, não atrás; esquerda, direita e baixo); golpe circular continua em volta; área atingível do corpo desenhado (Keeper: o tronco recebe golpe, a base continua nos pés, mesma largura); os 18 inimigos com os 8 estados, morte ≥ 6 quadros e preparação ≥ 3; os 6 chefes com entrada, fase e derrota (≥ 16 quadros), núcleo exposto de Malakar, alturas desenhadas |
+| Arenas, leitura e interface (§5/§6/§8) | AR01–AR04 | `Arena143Test` | composição só nas salas de chefe dos andares 5–30 (uma por chefe); escuridão com a mesma opacidade e ≤ 12 luzes fixas fracas; ≤ 8% do miolo da sala pintado pelas estruturas; vulnerabilidade só com a janela aberta; limite das luzes de projéteis e contorno discreto |
+| Ressonâncias (§7) | RD01–RD04 | `ResonanceDefense143Test` | esquiva perfeita precisa com vermelho ativo guarda o azul e o bloqueio forma o Véu; esquiva perfeita comum ainda forma a Ruptura; bloqueio perfeito ainda forma o Colapso; sem vermelho nada é descartado |
+| Checkpoints (§10) | CK01–CK03 | `Checkpoint143Test` | progressão real do bot até o andar 7: morrer e retomar devolve inventário, equipamento, atributos e ouro do começo do andar, sem retomar duas vezes; gravar, fechar e abrir num gerenciador novo dá o mesmo retrato; retomar o Cavaleiro com vida cheia e a folha nova |
+
+Ajustes intencionais em testes antigos (sem esconder falha):
+
+- `AssetManagerTest` "Esquerda tem quadros próprios…": comparava o espelho exato de `dodge_1`, quadro que deixou de
+  existir porque a esquiva ganhou quadros próprios em cada direção. Agora confere que golpes, esquiva, queda, poção e
+  ressonância à esquerda usam corpos da vista esquerda e nenhum é espelhado.
+- `CheckpointTest` (CP06, CP08, CP12, CP14 pelo `die()`), `MenuTest` M12 e M15, `ResonanceIntegrationTest` R31,
+  `VerticalSliceTest` T14, `InventoryIntegrationTest` I25/I26: escolhiam uma opção da tela de derrota no quadro
+  seguinte à morte; com a queda do herói antes da tela (decisão do §3, DF01) eles esperam a tela aparecer
+  (`DefeatReveal.await`, até 0,9 s de jogo) e continuam conferindo exatamente o mesmo resultado.
+- Nenhum teste foi removido.
+
+Ferramentas de desenvolvimento (fora do JAR do jogo, conferido no D14): `BalanceBot.drive()` decide as teclas de um
+quadro sem avançar o jogo; `DevDiagnostics --medir-fps` mede os quadros na janela real.
+
 # Relatório de testes — Dungeon Zero 1.4.2 "Polimento Final e Playtest"
 
 Ambiente: Linux x86-64, OpenJDK 21, `javac --release 17`, **sem tela** (`java.awt.headless=true`), JNA 5.14.0 no

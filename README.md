@@ -9,6 +9,16 @@ esquivas perfeitas e bloqueios) gera energia que se combina em habilidades espec
 E a masmorra **aprende**: os inimigos observam como você luta e se adaptam, de forma limitada e justa. O
 **Dungeon Keeper**, no 5º andar, usa tudo o que a masmorra aprendeu.
 
+> **1.4.3 — Identidade visual, animações e refinamento de combate:** os **18 inimigos** das Cavernas e da Fundição
+> com animações articuladas (preparação, golpe, recuperação, dano, atordoamento e morte) e **golpe frontal** (quem está
+> atrás não leva dano); golpes do herói acertam o **corpo desenhado** dos inimigos altos; **seis chefes** com entrada,
+> troca de fase, vulnerabilidade e derrota próprias, impacto proporcional ao tamanho e **arenas com composição
+> própria**; herói com **esquiva, queda, poção e ressonância nas 4 direções** e corrida de 6 quadros (a queda agora
+> aparece antes da tela de derrota); leitura de obstáculos, perigos e projéteis; esquiva perfeita precisa abre o
+> caminho do **Véu Glacial**; **medição de quadros numa janela real do Windows** no workflow. Nenhuma vida, dano ou
+> multiplicador mudou. ![inimigos](docs/1.4.3/inimigos-cavernas-1.4.3.gif) ![herói](docs/1.4.3/heroi-direcionais-1.4.3.gif)
+> Detalhes em `docs/ALTERACOES.md`, `docs/RELATORIO-1.4.3.md` e `docs/PLAYTEST-1.4.3.md`.
+>
 > **1.4.2 — Polimento Final e Playtest:** golpes do herói à esquerda **sem espelho** (a armadura assimétrica do
 > Modelo D fica do lado certo) e corrida com quadros próprios; o herói pisca translúcido com a arma ao levar dano;
 > troca de fase dos chefes **na barra do chefe** (sem faixas grandes no meio da luta) e barra sem textos sobrepostos;
@@ -650,12 +660,22 @@ roda em `windows-latest` a cada push, PR, tag `v*` ou manualmente (*Actions → 
 | **Expansão** | **20 andares, Cavernas da Corrupção, 10 inimigos, elites, corrupção, 3 chefes novos, XP e níveis, postura, forja, raridade Épica, HUD novo, balanceamento por simulação (1.0.0)** | ✅ |
 | **1.2.0** | **Fundição das Frequências (21–30), 8 inimigos, Varkos e Axioma, circuitos, ecos, eventos, checkpoints e modos, Legado do Zero, música adaptativa** | ✅ (validação sem tela; ver `docs/RELATORIO-1.2.0.md`) |
 | **1.3.0** | **Checkpoint em todo andar, arsenal (14 categorias, 20 armas), combos, habilidade [F], bloqueio perfeito, Cadência, builds e sinergias, IA que lê a arma, Keeper redesenhado, opções e troca de teclas, sons de combate** | ✅ (validação sem tela; ver `docs/RELATORIO-1.3.0.md`) |
+| **1.4.3** | **Identidade visual: 18 inimigos articulados e golpe frontal, seis chefes e arenas próprias, direcionais do herói, legibilidade, Véu Glacial alcançável, medição de quadros no Windows** | ✅ implementado e verificado por testes automáticos; **validação com pessoas pendente** (ver `docs/RELATORIO-1.4.3.md`) |
 | **1.4.2** | **Polimento: herói à esquerda sem espelho e corrida, interface de combate discreta, escala do Keeper, arenas, ressonâncias investigadas, roteiro de playtest e ferramenta de diagnóstico (só dev)** | ✅ implementado e verificado por testes automáticos; **testes com pessoas pendentes** (ver `docs/RELATORIO-1.4.2.md`) |
 | **1.4.1** | **Herói Modelo D, chefes sem aumento de vida, 8 salas, mercadores, áudio e controle refinados, quadros recortados** | ✅ (validação sem tela e sem controle físico; ver `docs/RELATORIO-1.4.1.md`) |
 | **1.4.0** | **Salvamentos duráveis e auxílio da forja, arena de armas e rebalanceamento das 14 categorias, besta e adagas, chefes revisados, herói quadro a quadro, Criptas animadas, cenário dos 3 biomas, áudio 44,1 kHz estéreo, controle XInput, acessibilidade** | ✅ (validação sem tela; ver `docs/RELATORIO-1.4.0.md`) |
 | M6 | Validação final em jogo real, desempenho no Windows, playtest com pessoas | pendente (ver limitações) |
 
 ## Limitações conhecidas
+- **1.4.3:**
+  - **nenhum teste com pessoas**; roteiro em `docs/PLAYTEST-1.4.3.md`;
+  - herói: as direcionais (esquiva, queda, poção, ressonância) e a corrida foram montadas a partir das vistas aprovadas
+    do Modelo D por um esqueleto de partes, sem as referências "Animações D — Parte 2A/2B"; trocar pelas referências
+    quando chegarem;
+  - chefes: a investida e a conjuração do Cavaleiro e a conjuração do Mantenedor ainda usam poses fixas;
+  - ressonâncias: a maestria quase dobra o acerto das habilidades em chefes, mas no bot ainda não encurta as lutas nem
+    aumenta as vitórias (`docs/BALANCEAMENTO.md`, 1.4.3);
+  - desempenho no Windows medido só na máquina virtual do GitHub Actions; som sem mudança e sem escuta real.
 - **1.4.2:**
   - **nenhum teste com pessoas** foi feito; o roteiro e as planilhas estão em `docs/PLAYTEST-1.4.2.md`;
   - herói: esquiva, queda, poção e conjuração ainda espelhados à esquerda (aguardam a referência "Animações D —

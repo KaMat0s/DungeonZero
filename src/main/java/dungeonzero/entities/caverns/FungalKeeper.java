@@ -17,6 +17,8 @@ public class FungalKeeper extends CavernBoss {
 
     public FungalKeeper(double x, double y) {
         super(x, y, 28, 20, BASE_HP, BASE_ATTACK, 70, 1.6, 0.6, 22, 0.50);
+        setVisualHeight(113); // 1.4.3: corpo desenhado atingível (getHurtBounds)
+        useAnimation("boss_fungal"); // 1.4.3: folha articulada
     }
 
     @Override
@@ -78,6 +80,12 @@ public class FungalKeeper extends CavernBoss {
     @Override
     public String getName() {
         return "Mantenedor Fúngico";
+    }
+
+    @Override
+    public String poseSpriteOverride() {
+        // preparação e golpe continuam com as poses desenhadas à mão
+        return isAlive() && (getPose() == Pose.CAST || isWindingUp() || isShowingStrike()) ? getSpriteKey() : null;
     }
 
     @Override

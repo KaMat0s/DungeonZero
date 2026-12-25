@@ -170,7 +170,7 @@ public class ResonanceAbilities {
         List<Enemy> killed = new ArrayList<>();
         int total = 0;
         for (Enemy enemy : room.getEnemies()) {
-            if (!enemy.isAlive() || !area.intersects(enemy.getBounds())
+            if (!enemy.isAlive() || !area.intersects(enemy.getHurtBounds())
                     || !LineOfSight.isClear(room, startX, startY, enemy.getCenterX(), enemy.getCenterY())) {
                 continue;
             }

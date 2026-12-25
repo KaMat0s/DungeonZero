@@ -58,6 +58,7 @@ class CheckpointTest {
             manager.update(DT);
         }
         assertEquals(GameState.GAME_OVER, manager.getState());
+        DefeatReveal.await(manager); // 1.4.3: a queda do herói antes da tela de derrota
     }
 
     private int potions() {

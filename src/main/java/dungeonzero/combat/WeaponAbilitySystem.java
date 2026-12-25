@@ -217,7 +217,7 @@ public final class WeaponAbilitySystem {
         }
         Attack probe = abilityAttack(player.getFacing(), WeaponCategory.CROSSBOW, BASH_REACH, HitboxShape.FRONT, 34, 2);
         for (Enemy e : room.getEnemies()) {
-            if (e.isAlive() && !e.isStructure() && probe.touches(player, e.getBounds())) {
+            if (e.isAlive() && !e.isStructure() && probe.touches(player, e.getHurtBounds())) {
                 return true;
             }
         }
@@ -298,7 +298,7 @@ public final class WeaponAbilitySystem {
                     || combat.getCollision().overlapsSolid(b.x - 3, b.y - 3, 6, 6, room);
             if (!done) {
                 for (Enemy e : room.getEnemies()) {
-                    if (e.isAlive() && !b.attack.hasHit(e) && e.getBounds().intersects(b.x - 4, b.y - 4, 8, 8)) {
+                    if (e.isAlive() && !b.attack.hasHit(e) && e.getHurtBounds().intersects(b.x - 4, b.y - 4, 8, 8)) {
                         double falloff = b.travelled > BOLT_FALLOFF ? BOLT_FALLOFF_FACTOR : 1.0;
                         double pierced = b.hits > 0 ? dungeonzero.items.WeaponEffect.PIERCE_DAMAGE : 1.0;
                         combat.damageTargets(player, room, listener, b.attack, new CombatSystem.StrikeMods(

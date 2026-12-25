@@ -1,5 +1,77 @@
 # Balanceamento
 
+## 1.4.3 — Ressonâncias defensivas (§7): investigação e ajuste pontual; nenhum multiplicador mudou
+
+**Simulação, não partidas humanas.** `BalanceBot`, andares 1–30, **60 seeds (1001–1060)** por perfil e variante,
+mesmas seeds e mesmo equipamento inicial em todas as variantes. Com 60 partidas, uma partida = 1,7 ponto; diferenças de
+até ~3 vitórias entre variantes estão dentro do ruído. Contagens das ressonâncias vêm de uma cópia instrumentada das
+classes de combate (fora do repositório, só conta eventos; não muda nenhuma regra). Dados:
+`docs/balanceamento-1.4.3-ressonancias-antes.csv`, `-depois.csv` (uma linha por andar e partida) e `-resumo.csv`.
+
+Perfis: **Equilibrado** (`BALANCED`), **Equilibrado com maestria** (mesmos atributos e equipamento; só muda a decisão de
+combate: prefere bloquear para o cinza, espera o tempo perfeito, guarda a habilidade para o chefe —
+`-Dbot.res.combat=true`), **Defensivo** e **Ressonâncias intencionais** (`RESONANT`).
+
+### Por que as frequências defensivas eram raras (medido)
+
+| Equilibrado, 60 partidas (antes) | Quantidade |
+|---|---|
+| Frequência vermelha (golpes) gerada | 27.118 |
+| Esquivas perfeitas / bloqueios perfeitos | 1.728 / 562 |
+| Ruptura Carmesim (azul + vermelho) | 1.673 |
+| Colapso Titânico (cinza + vermelho) | 584 |
+| **Véu Glacial (azul + cinza)** | **17** (menos de 1 a cada 3 partidas) |
+
+1. **Oportunidades existem:** o bot faz ~29 esquivas perfeitas e ~9 bloqueios perfeitos por partida.
+2. **A causa é estrutural, não de recompensa:** o vermelho fica ativo quase o tempo todo (três golpes seguidos o
+   geram) e toda frequência nova combina **na hora** com a que estiver ativa. Uma esquiva perfeita vira Ruptura e um
+   bloqueio vira Colapso antes de existir a chance de juntar azul com cinza. O Véu só sai quando o jogador passa vários
+   segundos sem golpear — exatamente o contrário do que o combate pede.
+3. **Tempo para preparar:** a frequência dura o mesmo para todas; aumentar a duração só faria o vermelho esperar mais.
+4. **Utilidade contra chefes:** o Colapso é a habilidade que mais acerta chefes (contagem `dano_habilidade_em_chefe`);
+   o Véu (área que desacelera) quase não entra nas lutas porque quase nunca existe.
+
+### Variantes testadas (nenhuma mexe em multiplicador, duração ou janela)
+
+| Variante | Regra |
+|---|---|
+| antes | regra da 1.4.2 |
+| **adotada** | só a **esquiva perfeita precisa** (frequência azul estável) descarta o vermelho pendente; o próximo bloqueio forma o Véu. Esquiva perfeita comum continua formando a Ruptura; bloqueio perfeito continua formando o Colapso |
+| descartada | qualquer defesa perfeita estável (inclui o bloqueio perfeito) descarta o vermelho |
+
+| Perfil | Vitórias antes / adotada / descartada | Véu antes / adotada / descartada | Colapso antes / adotada / descartada | Acertos de habilidade em chefes antes / adotada / descartada | Dano das habilidades (% do total) antes / adotada / descartada |
+|---|---|---|---|---|---|
+| Equilibrado | 59 / 57 / 58 | 17 / **30** / 40 | 584 / 536 / 500 | 191 / 172 / 171 | 4,8 / 4,5 / 4,3 |
+| Equilibrado com maestria | 54 / 52 / 58 | 16 / **19** / 50 | 1.439 / 1.477 / 1.301 | 371 / 361 / 323 | 6,2 / 6,1 / 5,1 |
+| Defensivo | 57 / 60 / 56 | 19 / **42** / 60 | 798 / 800 / 715 | 248 / 232 / 242 | 5,4 / 5,5 / 4,8 |
+| Ressonâncias intencionais | 44 / 48 / 46 | 17 / **37** / 47 | 1.488 / 1.593 / 1.386 | 360 / 415 / 359 | 8,1 / 8,2 / 6,9 |
+| **Total (240 partidas)** | **214 / 217 / 218** | **69 / 128 / 197** | **4.309 / 4.406 / 3.902** | **1.170 / 1.180 / 1.095** | — |
+
+**Decisão:** adotada a regra da esquiva precisa (`ResonanceSystem.generate`, testes RD01–RD04). O Véu fica **1,9x mais
+frequente** sem tirar o Colapso (o caminho que mais acerta chefes, +2%) e sem mudar as vitórias além do ruído. A
+variante descartada deixa o Véu 2,9x mais frequente, mas corta 9% dos Colapsos e 6% dos acertos em chefes, porque o
+bloqueio perfeito passava a jogar fora o vermelho que viraria Colapso.
+
+Sem combos infinitos nem invulnerabilidade: a regra não cria frequência nova (só descarta uma), o Véu continua sendo
+uma área de lentidão com a duração da 1.4.2, e a esquiva precisa exige o mesmo tempo apertado de antes.
+
+### Atributos × decisões de combate (mesmas seeds, mesmo equipamento)
+
+- **Só decisões de combate** (Equilibrado → Equilibrado com maestria, 60 seeds): acertos de habilidade em chefes
+  **191 → 371 (1,9x)** e dano das habilidades **4,8% → 6,2%**; duração mediana das lutas contra os seis chefes
+  praticamente igual (25/34/40/49/35/66 s → 24/35/40/47/35/65 s) e **vitórias 59 → 54** (a diferença de 5 fica perto
+  de 2 desvios; as derrotas a mais foram em salas comuns, onde bloquear para gerar o cinza custa vida).
+- **Só escolha de atributos** (Ressonâncias intencionais com a escolha de nível/equipamento do perfil e o combate
+  padrão, 20 seeds, indicativo): 16/20 contra 19/20 do mesmo perfil só com as decisões de combate — escolher Harmonia
+  primeiro custa vitórias.
+
+**Conclusão honesta:** a maestria **aumenta o uso e o acerto das habilidades** (quase o dobro em chefes), mas, no bot,
+**ainda não encurta as lutas nem aumenta as vitórias**. O requisito "vantagem real baseada em habilidade" fica
+**parcial**: o bot reage sempre com a mesma probabilidade (0,70) e não mira as habilidades como uma pessoa; a
+verificação com pessoas está no roteiro (`docs/PLAYTEST-1.4.3.md`, itens R1–R4). Não foi feito outro aumento de
+multiplicador para forçar o número — o pedido proíbe aumentos indiscriminados, e os valores da 1.4.2 (Ruptura 300%,
+Colapso 260%) continuam.
+
 ## 1.4.2 — Polimento Final e Playtest (investigação das ressonâncias; nenhum valor de arma, armadura ou chefe mudou)
 
 **Simulação, não partidas humanas.** Mesmo bot e mesmo método da 1.4.1 (`BalanceBot`, andares 1–30, **20 seeds

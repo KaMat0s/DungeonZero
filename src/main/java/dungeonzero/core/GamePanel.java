@@ -70,6 +70,8 @@ public final class GamePanel extends JPanel {
 
     private final GameManager manager;
     private final WorldRenderer worldRenderer;
+    /** Esmaecer da tela de derrota depois da queda do herói (1.4.3). */
+    static final double DEFEAT_FADE_SECONDS = 0.35;
     private final HUD hud;
     private final DebugOverlay debugOverlay;
     private final GameOverScreen gameOverScreen;
@@ -399,7 +401,17 @@ public final class GamePanel extends JPanel {
             Graphics2D box = boxGraphics(g, layout);
             switch (manager.getState()) {
                 case PAUSED -> menuScreen.render(box, manager.getMenu(), manager.getResonanceConfig(), true);
-                case GAME_OVER -> gameOverScreen.render(box, manager);
+                case GAME_OVER -> {
+                    // 1.4.3: a tela de derrota entra depois da queda do herói, com um esmaecer curto
+                    double reveal = manager.getDeathSeconds() - GameManager.DEATH_REVEAL_SECONDS;
+                    if (reveal >= 0) {
+                        float alpha = (float) Math.min(1, reveal / DEFEAT_FADE_SECONDS + 0.25);
+                        java.awt.Composite old = box.getComposite();
+                        box.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha));
+                        gameOverScreen.render(box, manager);
+                        box.setComposite(old);
+                    }
+                }
                 case VICTORY -> victoryScreen.render(box, manager);
                 case INVENTORY -> inventoryScreen.render(box, manager);
                 case LEVEL_UP -> levelUpScreen.render(box, manager.getLevelUp(), manager.getPlayer());

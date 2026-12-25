@@ -21,7 +21,11 @@ public final class HeroAnimator {
 
     public static final double DEATH_FRAME_SECONDS = 0.16;
     public static final double WALK_FRAME_SECONDS = 0.14;
-    public static final double RUN_FRAME_SECONDS = 0.095;
+    public static final double RUN_FRAME_SECONDS = 0.07; // 1.4.3: 6 quadros próprios (ciclo de 0,42 s)
+    /** Quadros dos clipes direcionais da 1.4.3 (corrida, queda, poção e ressonância). */
+    public static final int RUN_FRAMES = 6;
+    public static final int DEATH_FRAMES = 4;
+    public static final int POSE_FRAMES = 3;
     public static final double IDLE_FRAME_SECONDS = 0.55;
     /** A partir desta razão de velocidade o herói corre (bônus de movimento). */
     public static final double RUN_SPEED_RATIO = 1.15;
@@ -70,7 +74,7 @@ public final class HeroAnimator {
         boolean attacking = p.isSwinging() || p.isUsingAbility();
         String v = view(attacking ? p.getAttackDirection() : p.getFacing());
         if (!p.isAlive()) {
-            return new Pick("death." + v, (int) Math.min(2, Math.max(0, deadSeconds) / DEATH_FRAME_SECONDS));
+            return new Pick("death." + v, (int) Math.min(DEATH_FRAMES - 1, Math.max(0, deadSeconds) / DEATH_FRAME_SECONDS));
         }
         if (p.isDodging()) {
             return new Pick("dodge." + v, frameOf(p.getDodgeElapsed() / GameConfig.DODGE_DURATION, 4));
@@ -103,10 +107,10 @@ public final class HeroAnimator {
             return new Pick("block." + g + "." + v, p.getBlockTime() < 0.08 ? 0 : 1);
         }
         if (p.isPotionPose()) {
-            return new Pick("potion." + v, frameOf(p.getPotionPoseProgress(), 2));
+            return new Pick("potion." + v, frameOf(p.getPotionPoseProgress(), POSE_FRAMES));
         }
         if (p.isCastPose()) {
-            return new Pick("cast." + v, frameOf(p.getCastPoseProgress(), 2));
+            return new Pick("cast." + v, frameOf(p.getCastPoseProgress(), POSE_FRAMES));
         }
         if (p.isRecoveryPose()) {
             return new Pick("atk." + c.name() + "." + v + ".recovery", frameOf(p.getRecoveryProgress(), 2));
@@ -117,7 +121,7 @@ public final class HeroAnimator {
         if (p.isMoving()) {
             boolean run = p.getSpeedRatio() >= RUN_SPEED_RATIO;
             double step = run ? RUN_FRAME_SECONDS : WALK_FRAME_SECONDS;
-            return new Pick((run ? "run." : "walk.") + g + "." + v, ((int) (p.getAnimationTime() / step)) % 4);
+            return new Pick((run ? "run." : "walk.") + g + "." + v, ((int) (p.getAnimationTime() / step)) % (run ? RUN_FRAMES : 4));
         }
         return new Pick("idle." + g + "." + v, ((int) (time / IDLE_FRAME_SECONDS)) % 2);
     }

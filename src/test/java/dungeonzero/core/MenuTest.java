@@ -329,6 +329,7 @@ class MenuTest {
         game.update(1 / 60.0);
         assertEquals(GameState.GAME_OVER, game.getState());
         assertEquals(1, game.getRecords().getDeaths());
+        DefeatReveal.await(game);
         tap(KeyEvent.VK_ESCAPE);
         assertEquals(GameState.MENU, game.getState());
         assertTrue(menu().isContinueAvailable(), "voltar ao menu não apaga o progresso");
@@ -337,6 +338,7 @@ class MenuTest {
         assertEquals(1, game.getRecords().getDeaths(), "a derrota já contada não conta de novo");
         game.getPlayer().takeDamage(10_000);
         game.update(1 / 60.0);
+        DefeatReveal.await(game);
         tap(KeyEvent.VK_ENTER); // Retentar andar
         assertEquals(GameState.PLAYING, game.getState());
         assertEquals(2, game.getRecords().getDeaths());
@@ -349,6 +351,7 @@ class MenuTest {
         tap(KeyEvent.VK_ENTER); // modo: Expedição
         game.getPlayer().takeDamage(10_000);
         game.update(1 / 60.0);
+        DefeatReveal.await(game);
         tap(KeyEvent.VK_ENTER);
         game.recordAbandonIfActive();
         game.recordAbandonIfActive(); // só uma vez

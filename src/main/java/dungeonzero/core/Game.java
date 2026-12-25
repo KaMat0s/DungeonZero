@@ -38,6 +38,11 @@ public final class Game {
     /** Verdadeiro enquanto a janela é recriada para trocar o modo (não pausar o jogo por isso). */
     private boolean switchingDisplay;
 
+    /** Medição de desempenho (1.4.3, só a ferramenta de diagnóstico): passo antes de cada atualização. */
+    private Runnable beforeUpdate;
+    /** Medição de desempenho (1.4.3): observador dos quadros do loop. */
+    private GameLoop.FrameObserver frameObserver;
+
     /** Já gravou a partida ao sair (evita gravar de novo no gancho de desligamento). */
     private volatile boolean exitHandled;
 
@@ -59,6 +64,22 @@ public final class Game {
         SwingUtilities.invokeLater(() -> {
             this.manager = prepared;
             this.input = preparedInput;
+            createAndShow(title);
+        });
+    }
+
+    /**
+     * Medição de quadros na janela de verdade (1.4.3, só {@code DevDiagnostics --medir-fps}): igual a
+     * {@link #startPrepared}, com um passo antes de cada atualização (o bot decide as teclas do quadro) e um
+     * observador que recebe o tempo de cada quadro do próprio loop do jogo.
+     */
+    void startMeasured(GameManager prepared, InputHandler preparedInput, String title, Runnable perFrame,
+                       GameLoop.FrameObserver observer) {
+        SwingUtilities.invokeLater(() -> {
+            this.manager = prepared;
+            this.input = preparedInput;
+            this.beforeUpdate = perFrame;
+            this.frameObserver = observer;
             createAndShow(title);
         });
     }
@@ -193,7 +214,12 @@ public final class Game {
                 manager.prepareExit();
             }
         }, "dungeonzero-save-on-exit"));
-        loop = new GameLoop(manager::update, panel::renderFrame, this::onFatalError);
+        Runnable pre = beforeUpdate;
+        loop = new GameLoop(pre == null ? manager::update : dt -> {
+            pre.run();
+            manager.update(dt);
+        }, panel::renderFrame, this::onFatalError);
+        loop.setFrameObserver(frameObserver);
         panel.setFpsSupplier(loop::getFps);
         loop.start();
     }

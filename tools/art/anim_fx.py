@@ -229,6 +229,9 @@ SPECIES = {
     'varkos': dict(heat=True, gears=[(0.16, 0.30, 6.0, 10), (0.84, 0.30, 6.0, 10)], steam=True, death='crumble',
                    debris=(120, 92, 60)),
     'axioma': dict(runes=True, gears=[(0.14, 0.42, 6.5, 12), (0.86, 0.42, 6.5, 12)], rings=TEAL, death='sparks'),
+    # Chefes das Cavernas (1.4.3, folhas articuladas): esporos do Mantenedor, brilho de cristal do Malakar
+    'fungal': dict(bubbles=SPORE, death='motes', mote=SPORE),
+    'malakar': dict(glint=True, embers=EMBER, death='shatter', shard=(220, 150, 255)),
 }
 
 

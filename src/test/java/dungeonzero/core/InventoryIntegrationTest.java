@@ -239,6 +239,7 @@ class InventoryIntegrationTest {
             game.update(DT);
         }
         assertEquals(GameState.GAME_OVER, game.getState());
+        DefeatReveal.await(game);
         press(KeyEvent.VK_ENTER);
         assertEquals(GameState.PLAYING, game.getState());
         Player fresh = game.getPlayer();

@@ -1,3 +1,91 @@
+# Relatório de alterações — 1.4.2 → 1.4.3 "Identidade visual, animações e refinamento de combate"
+
+Testes em `docs/TESTES.md`; balanceamento em `docs/BALANCEAMENTO.md` (seção 1.4.3); desempenho em
+`docs/DESEMPENHO.md`; roteiro de playtest em `docs/PLAYTEST-1.4.3.md`; relatório de aceite em
+`docs/RELATORIO-1.4.3.md`; imagens e GIFs em `docs/1.4.3/`. Sem andar além do 30, sem bioma, NPC ou história novos,
+sem sistema novo; nenhuma vida ou dano de chefe alterado; nenhum multiplicador de ressonância alterado.
+
+## §12 — Build de referência e pipeline
+- Antes de qualquer mudança: a 1.4.2 foi enviada (`cc92f45`) e a execução 51686927624 ficou verde no Windows
+  (753/753 testes, D01–D14, instalador, portátil, JAR, JAR de diagnóstico).
+- Workflow: passo novo **"Medição de quadros no Windows"** (janela real, loop do jogo, 4 cenas, 30 s cada; não reprova
+  a build) e artefato **DungeonZero-fps-windows**. D14 continua conferindo que a ferramenta não entra no jogo.
+
+## §2 — Inimigos
+- Os quatro aprovados (Esqueleto Corrompido, Golem Corrompido, Vigia de Bronze, Prensador de Ferro) integrados primeiro
+  e conferidos no jogo (o número de dano sai no quadro do impacto; as áreas do Golem/Vigia/Prensador batem com o
+  aviso); depois os outros 14 das Cavernas e da Fundição com o mesmo motor articulado (`tools/art/enemy143.py`):
+  idle, andar, correr, preparação, ataque, recuperação, dano, atordoamento, postura e morte próprios — partes
+  articuladas (pernas, braços, cabeça, arma, cauda), não giro/deformação do quadro inteiro.
+- Peso e personalidade por espécie (`weight`, `gait`): Golem lento e com tremor na preparação, Esqueleto ágil,
+  Inseto/Rastejante em várias pernas, Conjurador com orbe próprio, Sino balançando, Fole inflando.
+- **Sincronia golpe × dano:** a preparação segue o progresso real do aviso; o último quadro liga a caixa de dano; o
+  quadro 0 do ataque é o impacto e o dano. **Golpe frontal** (`Enemy.getStrikeArea` → área à frente travada no começo
+  da preparação, 6 px de sobra atrás, lados com 85% do alcance); a IA usa a mesma área para decidir se está ao
+  alcance. Golpes circulares (SLAM) continuam em volta.
+- **Área atingível do corpo desenhado** (`Enemy.getHurtBounds`): os golpes do herói, habilidades de arma e a Ruptura
+  passaram a acertar o corpo desenhado acima dos pés (85% da altura do desenho); antes só a caixa dos pés contava.
+
+## §3 — Herói Modelo D
+- Esquiva (4 quadros), queda (4), poção (3) e ativação de ressonância (3) em **cima, baixo, esquerda e direita**, com
+  quadros próprios (sem espelho), arma na mão em todos; corrida revista com **6 quadros próprios** (braços, pernas,
+  tronco inclinado e capa), pés no lugar do andar. Gerados por `tools/art/hero_rig143.py` a partir das vistas
+  aprovadas do Modelo D (as referências "Animações D — Parte 2A/2B" não vieram anexadas).
+- Atlas: 114 quadros, 496 clipes; frestas do tronco fechadas (HR03 ≤ 30 px); `HeroAnimator` com corrida de 6 quadros
+  (0,07 s), queda 4, poção/ressonância 3.
+- **Correção:** a queda do herói nunca aparecia — a tela de derrota entrava no mesmo quadro e o relógio da partida
+  parava. Agora a queda tem relógio próprio (`GameView.getDeathSeconds`) e a tela de derrota entra depois de 0,9 s
+  com esmaecer de 0,35 s; teclas da tela de derrota só valem depois da queda.
+
+## §4 — Chefes
+- Folhas articuladas novas para o Cavaleiro Profanado, o Mantenedor Fúngico e Malakar (`assets/enemies/bosses/anim/`)
+  e refeitas para o Keeper, Varkos e Axioma (`tools/art/boss143.py`): entrada, golpes com preparação legível,
+  **troca de fase** (tocada pela IA em toda mudança de fase), **núcleo exposto** (Malakar) e **derrota própria**
+  (16–20 quadros: ajoelhar e sumir, murchar, implodir em estilhaços).
+- Impacto proporcional ao tamanho: tremor e onda no chão a cada golpe de chefe, maiores nos golpes pesados/circulares
+  e nos chefes 10/20/30; derrota com pausa (0,22 s nos maiores) e tremor maiores.
+- Áreas atingíveis pela altura do desenho (Keeper 88 px, Cavaleiro 82, Mantenedor 113, Malakar 121); golpe frontal
+  vale também para os chefes. Nenhuma vida ou dano mudou.
+- Parcial: a investida e a conjuração do Cavaleiro e a conjuração do Mantenedor ainda usam as poses fixas da 1.4.1
+  (`poseSpriteOverride`).
+
+## §5 — Arenas
+- `ui/ArenaRenderer.java`: composição própria nas salas de chefe dos andares 5/10/15/20/25/30 — nichos de tumba e velas
+  (Keeper), estandartes, altar e espadas cravadas (Cavaleiro), raízes e micélio (Mantenedor), trono e pilares de
+  cristal (Malakar), chaminés, canais de metal e bigornas (Varkos), engrenagens, emissor e pilares de runas (Axioma);
+  luzes fixas próprias, tom de cor sobre o piso e escuridão com a cor do chefe **na mesma opacidade** do bioma. Tudo
+  rente às paredes (≤ 8% do miolo pintado, AR03), pintado uma vez na imagem da sala.
+
+## §6 — Legibilidade
+- Bordas dos obstáculos sólidos (aro claro em cima, base escura), contorno escuro de 2 px nas áreas de perigo (menos
+  a onda de choque), rastro curto e brilho (até 12) nos projéteis inimigos.
+
+## §7 — Ressonâncias
+- Investigação com 60 seeds (seção 1.4.3 de `BALANCEAMENTO.md`): o Véu Glacial era quase inalcançável porque o
+  vermelho, sempre ativo, combinava na hora com qualquer frequência defensiva.
+- Ajuste: **só a esquiva perfeita precisa** descarta o vermelho pendente e guarda o caminho defensivo (Véu 1,9x mais
+  frequente; Colapso, acertos em chefes e vitórias iguais dentro do ruído). Nenhum multiplicador mudou.
+
+## §8/§9 — Interface e sensação
+- Barra do chefe com marcas das trocas de fase e borda dourada pulsando quando o chefe está vulnerável; marcador sobre
+  o chefe vulnerável (`HUD.isVulnerable`).
+- Crítico com pausa curta extra (0,07 s); impacto dos chefes e derrota de chefe como acima. "Reduzir tremor" e as
+  opções de flashes/partículas continuam valendo para os efeitos novos.
+
+## §10/§11 — Checkpoints, áudio e desempenho
+- `Checkpoint143Test` (CK01–CK03) com progressão real do bot até o andar 7 e o Cavaleiro; nenhum formato de salvamento
+  mudou. Áudio sem mudança (só conferido pelos testes existentes). Medição de quadros no Windows (acima).
+
+## Arquivos
+- Código: `entities/Enemy.java`, `entities/caverns/{CavernBoss,DesecratedKnight,FungalKeeper,Malakar}.java`,
+  `ai/enemies/BossBehavior.java`, `animation/AnimationLibrary.java`, `combat/{CombatSystem,ResonanceSystem,
+  ResonanceAbilities,WeaponAbilitySystem}.java`, `core/{CombatEventHandler,Game,GameLoop,GameManager,GamePanel}.java`,
+  `ui/{ArenaRenderer,GameView,HUD,HeroAnimator,WorldRenderer}.java`.
+- Arte: 18 folhas de inimigos, 6 de chefes, atlas do herói; ferramentas `tools/art/enemy143.py`, `boss143.py`,
+  `hero_rig143.py`, ajustes em `rig142.py`, `anim_fx.py`, `hero_build.py`.
+- Desenvolvimento (fora do jogo): `DevDiagnostics --medir-fps`, `BalanceBot.drive()`.
+- Versão 1.4.3 em `pom.xml`, scripts de empacotamento, instalador e licenças.
+
 # Relatório de alterações — 1.4.1 → 1.4.2 "Polimento Final e Playtest"
 
 Testes em `docs/TESTES.md`; balanceamento em `docs/BALANCEAMENTO.md`; roteiro de playtest em

@@ -53,6 +53,8 @@ public class DesecratedKnight extends CavernBoss {
 
     public DesecratedKnight(double x, double y) {
         super(x, y, 30, 20, BASE_HP, BASE_ATTACK, 84, 1.2, 0.55, 28, 0.70, 0.35);
+        setVisualHeight(82); // 1.4.3: corpo desenhado atingível (getHurtBounds)
+        useAnimation("boss_dknight"); // 1.4.3: folha articulada (repouso, passos, dano, fase, derrota...)
     }
 
     @Override
@@ -166,6 +168,16 @@ public class DesecratedKnight extends CavernBoss {
     }
 
     /** Quadro conforme a ação: investida, conjuração, golpe pesado ou normal (preparação e impacto) e caminhada. */
+    @Override
+    public String poseSpriteOverride() {
+        // golpes, investida e conjuração continuam com as poses desenhadas à mão; o resto vem da folha
+        if (getPose() == Pose.CHARGE_WINDUP || getPose() == Pose.CHARGING || getPose() == Pose.CAST || isWindingUp()
+                || isShowingStrike()) {
+            return getSpriteKey();
+        }
+        return null;
+    }
+
     @Override
     public String getSpriteKey() {
         switch (getPose()) {

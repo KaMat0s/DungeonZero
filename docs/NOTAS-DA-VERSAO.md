@@ -1,3 +1,30 @@
+## Dungeon Zero 1.4.3 — Identidade visual, animações e refinamento de combate (versão de teste)
+
+**Downloads** (gerados pelo GitHub Actions no Windows; versão de teste, não é uma Release definitiva)
+- `DungeonZero-Setup.exe` — instalador para Windows (sem administrador).
+- `DungeonZero-Windows-x64-Portable.zip` — versão portátil: extraia e abra `DungeonZero.exe` (já traz o Java).
+- `DungeonZero.jar` — para quem tem Java 17 ou mais novo: `java -jar DungeonZero.jar`.
+- `DungeonZero-DEV-diagnostico.jar` — **só para a equipe de teste** (pular para andares e chefes, áudio, medição de
+  quadros); não faz parte do jogo.
+
+**Novidades**
+- **Inimigos:** os 18 inimigos das Cavernas e da Fundição se movem por partes — preparação que avisa, golpe, recuperação,
+  reação ao dano, atordoamento e morte próprios; o Golem pesa, o Esqueleto é ágil. O dano sai no quadro do golpe, e
+  quem está atrás de um golpe para a frente não leva dano.
+- **Acertos mais justos:** golpes no tronco de inimigos e chefes altos agora contam (antes só os pés).
+- **Chefes:** entrada, troca de fase, vulnerabilidade e derrota próprias; tremor e onda no chão proporcionais ao
+  tamanho; cada arena tem a sua cara (cripta, juramento, jardim, cristal, forja, motor). Nenhum chefe ganhou vida ou
+  dano.
+- **Herói:** esquiva, queda, poção e ressonância nas quatro direções; corrida nova; a queda aparece antes da tela de
+  derrota.
+- **Leitura:** obstáculos com borda, áreas de perigo contornadas, projéteis inimigos com rastro e brilho; barra do
+  chefe com as marcas das fases e aviso dourado quando ele está vulnerável.
+- **Ressonâncias:** com a Fúria ativa, uma esquiva perfeita **precisa** guarda a frequência defensiva — o próximo
+  bloqueio forma o Véu Glacial. O resto continua igual.
+
+**Conhecido:** ver `docs/RELATORIO-1.4.3.md` (o que foi validado por testes automáticos e o que ainda depende de
+pessoas jogando).
+
 ## Dungeon Zero 1.4.2 — Polimento Final e Playtest (versão de teste)
 
 **Downloads** (gerados pelo GitHub Actions no Windows, depois do envio autorizado; versão para playtest, não é uma

@@ -380,6 +380,7 @@ class ResonanceIntegrationTest {
         game.update(DT);
         assertEquals(GameState.GAME_OVER, game.getState());
         assertTrue(game.getStatistics().getValidAttacks() > 0, "Estatísticas visíveis no Game Over");
+        DefeatReveal.await(game);
         press(KeyEvent.VK_ENTER);
         assertEquals(GameState.PLAYING, game.getState());
         assertNull(state().getPrepared());

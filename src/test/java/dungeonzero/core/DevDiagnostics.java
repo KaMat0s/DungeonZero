@@ -37,7 +37,10 @@ import java.util.stream.Stream;
  *
  * <p>Uso: {@code java -jar DungeonZero-DEV-diagnostico.jar} (janela de escolha) ou com argumentos
  * {@code --andar=20 --chefe --perfil=BALANCED --categoria=CROSSBOW --seed=1001} ({@code --verificar} prepara sem abrir
- * a janela e sai — usado no workflow). {@code --audio} abre a avaliação de áudio ({@link AudioLab}).</p>
+ * a janela e sai — usado no workflow). {@code --audio} abre a avaliação de áudio ({@link AudioLab}).
+ * {@code --medir-fps=30 --saida=fps.txt} (1.4.3) abre a janela de verdade, deixa o bot lutar na sala escolhida
+ * (numa sala comum: a primeira sala de combate com inimigos) e mede o tempo de cada quadro do loop do jogo; descarta
+ * os 3 primeiros segundos (carregamento e compilação) e grava mediana, p95, p99, pior quadro e FPS obtido.</p>
  */
 public final class DevDiagnostics {
 
@@ -96,6 +99,11 @@ public final class DevDiagnostics {
             System.out.println("[diagnóstico] pasta de desenvolvimento: " + dir);
             Prepared prepared = prepare(choice, dir);
             System.out.println("[diagnóstico] " + prepared.summary());
+            int measure = intArg(args, "--medir-fps=", 0);
+            if (measure > 0) {
+                measure(prepared, measure, Path.of(stringArg(args, "--saida=", "fps-medicao.txt")));
+                return;
+            }
             if (java.util.Arrays.asList(args).contains("--verificar")) {
                 // workflow do Windows: prepara sem abrir janela e sai
                 System.out.println("DIAGNOSTICO OK: " + prepared.summary());
@@ -105,6 +113,11 @@ public final class DevDiagnostics {
             new Game().startPrepared(prepared.game(), prepared.bot().input(),
                     "Dungeon Zero — DIAGNÓSTICO (desenvolvimento) — " + prepared.summary());
         } catch (IllegalStateException e) {
+            if (java.util.Arrays.asList(args).contains("--verificar") || intArg(args, "--medir-fps=", 0) > 0) {
+                // workflow: sem janela de aviso (ninguém para fechá-la); a mensagem vai para o registro
+                System.out.println("DIAGNOSTICO FALHOU: " + e.getMessage());
+                System.exit(3);
+            }
             JOptionPane.showMessageDialog(null, e.getMessage(), "Dungeon Zero — diagnóstico",
                     JOptionPane.WARNING_MESSAGE);
         }
@@ -150,6 +163,128 @@ public final class DevDiagnostics {
                 game.getPlayer().getWeapon() == null ? "sem arma" : game.getPlayer().getWeapon().getName(),
                 choice.seed());
         return new Prepared(bot, game, summary);
+    }
+
+    /** Segundos iniciais descartados na medição (carregamento de folhas, compilação JIT, música). */
+    static final double WARMUP_SECONDS = 3;
+
+    /**
+     * Medição de quadros na janela de verdade (1.4.3). O loop do jogo é o mesmo da versão normal (60 quadros por
+     * segundo como alvo); o bot só aperta as teclas de cada quadro e a vida do herói é reposta para a luta não acabar.
+     * Sai do programa ao terminar (código 0; 2 se nenhum quadro foi medido).
+     */
+    static void measure(Prepared prepared, int seconds, Path out) {
+        GameManager game = prepared.game();
+        BalanceBot bot = prepared.bot();
+        Room room = game.getCurrentRoom();
+        if (room == null || room.getType() != dungeonzero.dungeon.RoomType.BOSS) {
+            for (Room r : game.getFloor().getRooms()) {
+                if (r.getType() == dungeonzero.dungeon.RoomType.COMBAT && !r.getEnemies().isEmpty()) {
+                    game.placePlayer(r, r.getSpawnTile().x * 32 + 4, r.getSpawnTile().y * 32 + 4);
+                    break;
+                }
+            }
+        }
+        int capacity = (int) ((seconds + WARMUP_SECONDS + 5) * 240);
+        long[] interval = new long[capacity];
+        long[] work = new long[capacity];
+        int[] count = {0};
+        long[] start = {0};
+        long warmupNanos = (long) (WARMUP_SECONDS * 1e9);
+        long totalNanos = warmupNanos + seconds * 1_000_000_000L;
+        int[] enemiesSeen = {0};
+        Game window = new Game();
+        GameLoop.FrameObserver observer = (dt, w) -> {
+            long now = System.nanoTime();
+            if (start[0] == 0) {
+                start[0] = now;
+            }
+            long t = now - start[0];
+            if (t >= warmupNanos && count[0] < capacity) {
+                interval[count[0]] = dt;
+                work[count[0]] = w;
+                count[0]++;
+            }
+            if (t >= totalNanos) {
+                report(prepared.summary(), interval, work, count[0], (t - warmupNanos) / 1e9, enemiesSeen[0], out);
+                Runtime.getRuntime().halt(count[0] > 0 ? 0 : 2);
+            }
+        };
+        Runnable perFrame = () -> {
+            if (game.getState() == GameState.PAUSED) {
+                game.forceState(GameState.PLAYING); // a janela do runner pode perder o foco: a medição segue lutando
+            }
+            game.getPlayer().heal(game.getPlayer().getMaxHp());
+            Room current = game.getCurrentRoom();
+            if (current != null) {
+                enemiesSeen[0] = Math.max(enemiesSeen[0], current.getEnemies().size());
+            }
+            bot.drive();
+        };
+        bot.releaseAll();
+        window.startMeasured(game, bot.input(), "Dungeon Zero — MEDIÇÃO DE QUADROS (desenvolvimento) — "
+                + prepared.summary(), perFrame, observer);
+    }
+
+    static void report(String summary, long[] interval, long[] work, int n, double seconds, int enemies, Path out) {
+        StringBuilder sb = new StringBuilder();
+        java.awt.Rectangle screen = java.awt.GraphicsEnvironment.isHeadless() ? null
+                : java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
+                .getDefaultConfiguration().getBounds();
+        sb.append("Medição de quadros — Dungeon Zero (ferramenta de desenvolvimento)\n");
+        sb.append("Cena: ").append(summary).append(" · inimigos na sala (máx.): ").append(enemies).append('\n');
+        sb.append("Sistema: ").append(System.getProperty("os.name")).append(' ').append(System.getProperty("os.version"))
+                .append(" · Java ").append(System.getProperty("java.version"))
+                .append(" · núcleos ").append(Runtime.getRuntime().availableProcessors())
+                .append(" · tela ").append(screen == null ? "?" : screen.width + "x" + screen.height).append('\n');
+        sb.append(String.format(Locale.ROOT, "Quadros medidos: %d em %.1f s (após %.0f s de aquecimento) -> %.1f FPS%n",
+                n, seconds, WARMUP_SECONDS, n / Math.max(1e-9, seconds)));
+        if (n > 0) {
+            long[] iv = java.util.Arrays.copyOf(interval, n);
+            long[] wk = java.util.Arrays.copyOf(work, n);
+            java.util.Arrays.sort(iv);
+            java.util.Arrays.sort(wk);
+            int over17 = 0;
+            int over25 = 0;
+            int over33 = 0;
+            for (long v : iv) {
+                over17 += v > 17_500_000L ? 1 : 0;
+                over25 += v > 25_000_000L ? 1 : 0;
+                over33 += v > 33_400_000L ? 1 : 0;
+            }
+            sb.append(String.format(Locale.ROOT, "Intervalo entre quadros (ms): mediana %.2f · p95 %.2f · p99 %.2f · pior %.2f%n",
+                    pct(iv, 0.5), pct(iv, 0.95), pct(iv, 0.99), iv[n - 1] / 1e6));
+            sb.append(String.format(Locale.ROOT, "Trabalho por quadro, atualizar + desenhar (ms): mediana %.2f · p95 %.2f · p99 %.2f · pior %.2f%n",
+                    pct(wk, 0.5), pct(wk, 0.95), pct(wk, 0.99), wk[n - 1] / 1e6));
+            sb.append(String.format(Locale.ROOT, "Quadros acima de 17,5 ms: %.2f%% · acima de 25 ms: %.2f%% · acima de 33,4 ms: %.2f%%%n",
+                    100.0 * over17 / n, 100.0 * over25 / n, 100.0 * over33 / n));
+        }
+        System.out.print(sb);
+        System.out.flush();
+        try {
+            Files.writeString(out, sb.toString(), java.nio.charset.StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            System.out.println("[medição] não gravou " + out + ": " + e.getMessage());
+        }
+    }
+
+    private static double pct(long[] sorted, double p) {
+        return sorted[Math.min(sorted.length - 1, (int) Math.floor(p * sorted.length))] / 1e6;
+    }
+
+    private static int intArg(String[] args, String prefix, int def) {
+        String v = stringArg(args, prefix, null);
+        return v == null ? def : Integer.parseInt(v);
+    }
+
+    private static String stringArg(String[] args, String prefix, String def) {
+        for (String a : args) {
+            if (a.startsWith(prefix)) {
+                return a.substring(prefix.length());
+            }
+        }
+        return def;
     }
 
     /** Pasta normal do jogador (só lida). */

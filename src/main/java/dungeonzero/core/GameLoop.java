@@ -21,6 +21,13 @@ public final class GameLoop implements Runnable {
 
     private volatile boolean running;
     private volatile int fps;
+    /** Observador opcional de cada quadro (1.4.3): só a medição das builds de desenvolvimento; null no jogo. */
+    private volatile FrameObserver observer;
+
+    /** Recebe o intervalo desde o quadro anterior e o tempo gasto em atualizar + desenhar o quadro (ns). */
+    public interface FrameObserver {
+        void onFrame(long intervalNanos, long workNanos);
+    }
     private Thread thread;
 
     public GameLoop(DoubleConsumer update, Runnable render, Consumer<Throwable> errorHandler) {
@@ -63,6 +70,11 @@ public final class GameLoop implements Runnable {
         return fps;
     }
 
+    /** Liga a medição de quadros (null desliga). Não cria thread nem timer: roda dentro do próprio loop. */
+    public void setFrameObserver(FrameObserver observer) {
+        this.observer = observer;
+    }
+
     /** Converte nanossegundos decorridos em segundos, limitado a [0, MAX_DELTA_SECONDS]. */
     public static double clampDelta(long elapsedNanos) {
         if (elapsedNanos <= 0) {
@@ -76,6 +88,7 @@ public final class GameLoop implements Runnable {
     public void run() {
         long last = System.nanoTime();
         long fpsWindowStart = last;
+        long previousStart = last;
         int frames = 0;
         while (running) {
             long frameStart = System.nanoTime();
@@ -89,6 +102,11 @@ public final class GameLoop implements Runnable {
                 errorHandler.accept(e);
                 return;
             }
+            FrameObserver o = observer;
+            if (o != null) {
+                o.onFrame(frameStart - previousStart, System.nanoTime() - frameStart);
+            }
+            previousStart = frameStart;
             frames++;
             if (frameStart - fpsWindowStart >= NANOS_PER_SECOND) {
                 fps = frames;

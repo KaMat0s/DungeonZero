@@ -105,7 +105,7 @@ public class HUD {
                 BOSS_BAR_WIDTH + 20, bossH)) {
             Composite old = HudFrame.fade(g, (HudFrame.width() - BOSS_BAR_WIDTH) / 2 - 10, BOSS_BAR_Y - 20,
                     BOSS_BAR_WIDTH + 20, bossH);
-            drawBossBar(g, view.getCurrentRoom(), view.getMessages());
+            drawBossBar(g, view.getCurrentRoom(), view.getMessages(), view.getPlayTimeSeconds());
             g.setComposite(old);
         }
         drawEventStatus(g, view.getEventStatus(), 62);
@@ -257,6 +257,17 @@ public class HUD {
         return new String[]{boss.getName(), phase, state};
     }
 
+    /** Chefe aberto a dano extra agora (núcleo exposto, postura quebrada/aberta, brecha do Keeper) — 1.4.3. */
+    public static boolean isVulnerable(Enemy boss) {
+        if (boss instanceof Malakar m) {
+            return m.isCoreExposed();
+        }
+        if (boss instanceof DungeonKeeper k && k.isOpen()) {
+            return true;
+        }
+        return boss.isPostureBroken() || boss.isPostureExposed();
+    }
+
     /** Janela de vulnerabilidade, no canto direito da linha de estado (null se não houver). */
     static String vulnerability(Enemy boss) {
         if (boss instanceof Malakar m) {
@@ -297,7 +308,7 @@ public class HUD {
         return t.stripTrailing() + "…";
     }
 
-    private void drawBossBar(Graphics2D g, Room room, MessageSystem messages) {
+    private void drawBossBar(Graphics2D g, Room room, MessageSystem messages, double time) {
         if (room == null) {
             return;
         }
@@ -339,9 +350,14 @@ public class HUD {
         g.fillRect(x, y, w, 10);
         g.setColor(Palette.BOSS_HP);
         g.fillRect(x, y, (int) Math.round(w * boss.getHpRatio()), 10);
+        if (isVulnerable(boss)) {
+            // 1.4.3: janela de vulnerabilidade — borda dourada pulsando em volta da vida (lida de relance)
+            int a = (int) (110 + 120 * VisualComfort.blink(time, 6));
+            g.setColor(new Color(255, 214, 92, a));
+            g.drawRect(x - 2, y - 2, w + 3, 13);
+        }
         g.setColor(Palette.UI_BORDER_GOLD);
-        double[] marks = boss instanceof CavernBoss cb2 && cb2.getPhaseCount() == 3 ? new double[]{0.70, 0.35}
-                : new double[]{0.50};
+        double[] marks = boss instanceof CavernBoss cb2 ? cb2.getThresholds() : new double[]{0.50}; // 1.4.3: as reais
         for (double m : marks) {
             int mx = x + (int) Math.round(w * m);
             g.fillRect(mx, y - 2, 2, 14);

@@ -48,6 +48,11 @@ public abstract class CavernBoss extends Enemy {
         return phase;
     }
 
+    /** Frações de vida em que cada nova fase começa (1.4.3: marcas na barra do chefe). */
+    public double[] getThresholds() {
+        return thresholds.clone();
+    }
+
     public int getPhaseCount() {
         return thresholds.length + 1;
     }

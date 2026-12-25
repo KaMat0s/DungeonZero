@@ -1,0 +1,13 @@
+variante,perfil,vitorias,partidas,dano_habilidades_pct,ruptura,veu,colapso,acertos_habilidade_em_chefe,prioridades_defensivas,perfect_dodges,perfect_blocks
+antes,BALANCED,59,60,4.8,1673,17,584,191,0,1728,562
+antes,BALANCED_MAESTRIA,54,60,6.2,1198,16,1439,371,0,1314,1500
+antes,DEFENSIVE,57,60,5.4,1797,19,798,248,0,1857,842
+antes,RESONANT,44,60,8.1,1146,17,1488,360,0,1262,1550
+depois,BALANCED,57,60,4.5,1513,30,536,172,557,1625,538
+depois,BALANCED_MAESTRIA,52,60,6.1,1220,19,1477,361,435,1401,1536
+depois,DEFENSIVE,60,60,5.5,1833,42,800,232,624,1978,886
+depois,RESONANT,48,60,8.2,1129,37,1593,415,415,1283,1665
+alternativa_descartada,BALANCED,58,60,4.3,1616,40,500,171,954,1772,534
+alternativa_descartada,BALANCED_MAESTRIA,58,60,5.1,1128,50,1301,323,1682,1363,1501
+alternativa_descartada,DEFENSIVE,56,60,4.8,1641,60,715,242,1226,1837,854
+alternativa_descartada,RESONANT,46,60,6.9,1016,47,1386,359,1734,1229,1558

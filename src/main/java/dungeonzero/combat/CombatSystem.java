@@ -370,7 +370,7 @@ public class CombatSystem {
                                              StrikeMods mods) {
         java.util.List<Enemy> candidates = new java.util.ArrayList<>();
         for (Enemy enemy : room.getEnemies()) {
-            if (!enemy.isAlive() || attack.hasHit(enemy) || !attack.touches(player, enemy.getBounds())) {
+            if (!enemy.isAlive() || attack.hasHit(enemy) || !attack.touches(player, enemy.getHurtBounds())) {
                 continue;
             }
             // Não atinge através de paredes ou pilares.

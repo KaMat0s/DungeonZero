@@ -216,6 +216,14 @@ public abstract class Enemy extends Entity {
         animation = new AnimationController(AnimationLibrary.get(setName));
     }
 
+    /**
+     * 1.4.3: pose desenhada à mão que substitui a folha de animação neste quadro (golpes do Cavaleiro e do
+     * Mantenedor); null = usa a folha.
+     */
+    public String poseSpriteOverride() {
+        return null;
+    }
+
     /** Controlador de animação, ou null para inimigos que usam só as poses fixas. */
     public AnimationController getAnimation() {
         return animation;
@@ -424,7 +432,58 @@ public abstract class Enemy extends Entity {
                     slamRadius * 2, slamRadius * 2);
         }
         double reach = kind == StrikeKind.HEAVY ? strikeReach * 1.6 : strikeReach;
-        return new Rectangle2D.Double(x - reach, y - reach, width + reach * 2, height + reach * 2);
+        return frontArea(reach);
+    }
+
+    /**
+     * 1.4.3: o golpe corpo a corpo cobre a FRENTE do inimigo (a direção travada no começo da preparação), não mais um
+     * quadrado em volta dele: quem está atrás não é atingido por um golpe que visualmente vai para o outro lado. A
+     * área cobre a caixa do inimigo, o alcance à frente, os lados com 85% do alcance e uma sobra de até 6 px atrás
+     * (encostado no corpo).
+     */
+    Rectangle2D.Double frontArea(double reach) {
+        double back = Math.min(STRIKE_BACK, reach * 0.3);
+        double side = reach * STRIKE_SIDE;
+        if (Math.abs(facingX) >= Math.abs(facingY)) {
+            double x0 = facingX >= 0 ? x - back : x - reach;
+            double x1 = facingX >= 0 ? x + width + reach : x + width + back;
+            return new Rectangle2D.Double(x0, y - side, x1 - x0, height + side * 2);
+        }
+        double y0 = facingY >= 0 ? y - back : y - reach;
+        double y1 = facingY >= 0 ? y + height + reach : y + height + back;
+        return new Rectangle2D.Double(x - side, y0, width + side * 2, y1 - y0);
+    }
+
+    /** Sobra atrás do corpo (px) e fração do alcance nos lados do golpe frontal (1.4.3). */
+    static final double STRIKE_BACK = 6;
+    static final double STRIKE_SIDE = 0.85;
+
+    /** Altura do desenho (px) para a área atingível; 0 = calculada (folha de animação ou 1,6 x a caixa). */
+    private double visualHeight;
+
+    /** Define a altura do desenho de inimigos sem folha de animação (chefes com poses fixas). */
+    protected final void setVisualHeight(double h) {
+        this.visualHeight = h;
+    }
+
+    public double getVisualHeight() {
+        if (visualHeight > 0) {
+            return visualHeight;
+        }
+        if (animation != null) {
+            return animation.getSet().getSourceHeight();
+        }
+        return height * 1.6;
+    }
+
+    /**
+     * Área atingível pelos golpes do jogador (1.4.3): a caixa dos pés mais o corpo desenhado acima dela (85% da
+     * altura do desenho), na largura da caixa. Antes só os pés contavam: num chefe alto (Keeper com ~88 px), acertar
+     * o tronco por cima não causava dano. A colisão com paredes e o movimento continuam usando só a caixa dos pés.
+     */
+    public Rectangle2D.Double getHurtBounds() {
+        double top = Math.min(y, y + height - getVisualHeight() * 0.85);
+        return new Rectangle2D.Double(x, top, width, y + height - top);
     }
 
     public double getStrikeReach() {

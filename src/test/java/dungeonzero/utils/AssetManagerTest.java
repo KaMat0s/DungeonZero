@@ -9,6 +9,7 @@ import java.awt.image.BufferedImage;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class AssetManagerTest {
@@ -39,15 +40,15 @@ class AssetManagerTest {
     }
 
     @Test
-    @DisplayName("Esquerda tem quadros próprios (armadura assimétrica da referência); golpes à esquerda sem espelho;"
-            + " quadros ainda espelhados são o espelho exato")
+    @DisplayName("Esquerda tem quadros próprios (armadura assimétrica da referência); golpes, esquiva, queda, poção e"
+            + " ressonância à esquerda sem espelho")
     void leftMirrorsRight() {
         // 1.4.1: a referência aprovada desenha a esquerda à parte (ombreira e cachecol trocam de lado),
         // então a caminhada à esquerda NÃO é o espelho.
-        // 1.4.2 (§3 do documento): os golpes à esquerda também deixaram de ser o espelho da direita (que trocava a
-        // armadura assimétrica de lado) e usam os corpos da vista esquerda; o espelho ficou só na esquiva, na queda,
-        // na poção e na conjuração (HeroAnim142Test HR01 cobre os golpes). Aqui: os quadros espelhados que restam
-        // continuam sendo o espelho exato.
+        // 1.4.2 (§3): os golpes à esquerda deixaram de ser o espelho da direita e usam os corpos da vista esquerda.
+        // 1.4.3 (§3): a esquiva, a queda, a poção e a ativação de ressonância ganharam quadros próprios nas quatro
+        // direções, então o atlas não tem mais nenhum quadro espelhado ("M:") — antes este teste comparava o espelho
+        // exato de dodge_1, quadro que deixou de existir.
         BufferedImage right = assets.hero("right", 0);
         BufferedImage left = assets.hero("left", 0);
         boolean same = right.getWidth() == left.getWidth() && right.getHeight() == left.getHeight();
@@ -62,16 +63,13 @@ class AssetManagerTest {
         }
         assertFalse(same, "esquerda desenhada à parte");
         HeroAtlas atlas = assets.heroAtlas();
-        for (HeroAtlas.Frame f : atlas.clip("atk.SWORD.left.strikeA")) {
-            assertFalse(f.body().startsWith("M:"), "golpe à esquerda sem espelho: " + f.body());
-        }
-        BufferedImage dodge = atlas.body("dodge_1").image();
-        BufferedImage mirrored = atlas.body("M:dodge_1").image();
-        int w = dodge.getWidth();
-        assertEquals(w, mirrored.getWidth());
-        for (int y = 0; y < dodge.getHeight(); y++) {
-            for (int x = 0; x < w; x++) {
-                assertEquals(dodge.getRGB(x, y), mirrored.getRGB(w - 1 - x, y));
+        for (String clip : new String[]{"atk.SWORD.left.strikeA", "dodge.left", "death.left", "potion.left",
+                "cast.left"}) {
+            HeroAtlas.Frame[] frames = atlas.clip(clip);
+            assertNotNull(frames, clip);
+            for (HeroAtlas.Frame f : frames) {
+                assertFalse(f.body().startsWith("M:"), clip + " sem espelho: " + f.body());
+                assertTrue(f.body().contains("left"), clip + " usa corpo da vista esquerda: " + f.body());
             }
         }
     }

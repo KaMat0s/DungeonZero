@@ -177,6 +177,11 @@ class Rig:
             if g > 0:
                 lay = layer.copy()
                 m = lay[..., 3] > 0
+                # 1.4.3: só os pixels claros da parte acendem (cristal, brasa, runa); o contorno e o fundo escuro do
+                # recorte continuam escuros — antes a parte inteira clareava e virava um bloco
+                lum = lay[..., :3].astype(np.int32).sum(2)
+                if m.any():
+                    m &= lum >= np.percentile(lum[m], 45)
                 lay[m, :3] = shade(lay[m, :3][None], min(g, 0.6), self.pal)[0]
                 layer, key = lay, (name, round(g, 2))
             out = over(out, self._render(self._up(key, layer), self.world(pose, name)))

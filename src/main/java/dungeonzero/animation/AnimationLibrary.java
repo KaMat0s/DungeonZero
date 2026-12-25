@@ -31,9 +31,16 @@ public final class AnimationLibrary {
     /** Espécies das Criptas (andares 1 a 5) com folha de animação, incluindo o Dungeon Keeper. */
     public static final List<String> CRYPT_SETS = List.of("crypt_slime", "crypt_skeleton", "crypt_goblin",
             "crypt_keeper");
+    /** Pasta das folhas dos chefes das Cavernas (1.4.3; prefixo {@code boss_}). */
+    public static final String BOSS_FOLDER = "/assets/enemies/bosses/anim/";
+    /**
+     * Chefes das Cavernas com folha articulada (1.4.3): Cavaleiro Profanado, Mantenedor Fúngico e Malakar. O Keeper,
+     * Varkos e Axioma continuam nas pastas do seu bioma.
+     */
+    public static final List<String> BOSS_SETS = List.of("boss_dknight", "boss_fungal", "boss_malakar");
     /** Todas as folhas empacotadas. */
-    public static final List<String> ALL_SETS = java.util.stream.Stream.of(CRYPT_SETS, CAVERN_SETS, FOUNDRY_SETS)
-            .flatMap(List::stream).toList();
+    public static final List<String> ALL_SETS = java.util.stream.Stream.of(CRYPT_SETS, CAVERN_SETS, FOUNDRY_SETS,
+            BOSS_SETS).flatMap(List::stream).toList();
 
     private static final Map<String, AnimationSet> CACHE = new HashMap<>();
 
@@ -46,6 +53,9 @@ public final class AnimationLibrary {
     }
 
     private static String folderOf(String name) {
+        if (name.startsWith("boss_")) {
+            return BOSS_FOLDER;
+        }
         return name.startsWith("fdy_") ? FOUNDRY_FOLDER : name.startsWith("crypt_") ? CRYPT_FOLDER : FOLDER;
     }
 

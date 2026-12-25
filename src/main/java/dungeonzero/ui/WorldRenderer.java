@@ -80,6 +80,8 @@ public class WorldRenderer {
     private dungeonzero.combat.ResonanceState currentResonance;
 
     private Room cachedRoom;
+    static final int MAX_PROJECTILE_LIGHTS = 12;
+    static final double PROJECTILE_LIGHT_RADIUS = 26;
     private int cachedFloor;
     private BufferedImage roomImage;
 
@@ -308,6 +310,9 @@ public class WorldRenderer {
         }
     }
 
+    private static final BasicStroke HAZARD_SEPARATION = new BasicStroke(2f);
+    static final Color HAZARD_SEPARATION_COLOR = new Color(0, 0, 0, 120);
+
     private void drawHazards(Graphics2D g, Room room, double time) {
         if (room.getHazards().isEmpty()) {
             return;
@@ -325,6 +330,14 @@ public class WorldRenderer {
             if (h.isSweep()) {
                 sweepCells.add(h); // desenhadas juntas, em colunas (ver drawSweeps)
                 continue;
+            }
+            if (h.getKind() != Hazard.Kind.SHOCKWAVE) {
+                // 1.4.3: contorno escuro por fora de toda área que fere (ou vai ferir): separa a ameaça do chão da
+                // mesma cor (mancha violeta no piso violeta das Cavernas). Efeitos só decorativos não ganham contorno.
+                g.setStroke(HAZARD_SEPARATION);
+                g.setColor(HAZARD_SEPARATION_COLOR);
+                g.draw(new java.awt.geom.Ellipse2D.Double(h.getX() - r - 2, h.getY() - ry - 2, r * 2 + 4, ry * 2 + 4));
+                g.setStroke(old);
             }
             switch (h.getKind()) {
                 case CRYSTAL_PATCH, POOL -> {
@@ -556,7 +569,9 @@ public class WorldRenderer {
             deathSeenAt = time;
         }
         // 1.4.1: herói "Modelo D" — quadro desenhado da referência aprovada + arma equipada na mão do quadro
-        HeroAnimator.Pick pick = HeroAnimator.pick(player, deathSeenAt < 0 ? 0 : time - deathSeenAt, time);
+        // 1.4.3: a queda usa o relógio da derrota (o da partida para quando o herói cai)
+        double dead = view.getDeathSeconds() > 0 ? view.getDeathSeconds() : deathSeenAt < 0 ? 0 : time - deathSeenAt;
+        HeroAnimator.Pick pick = HeroAnimator.pick(player, dead, time);
         dungeonzero.utils.HeroAtlas atlas = assets.heroAtlas();
         dungeonzero.utils.HeroAtlas.Frame[] clip = atlas.clip(pick.clip());
         if (clip == null) {
@@ -916,7 +931,8 @@ public class WorldRenderer {
         int sy;
         int drawX;
         int drawY;
-        if (anim != null) {
+        String pose = enemy.poseSpriteOverride(); // 1.4.3: golpes desenhados à mão dos chefes das Cavernas
+        if (anim != null && pose == null) {
             // Quadro da folha de animação: os pés ficam na âncora; as marcas (barras, alerta) usam a caixa do corpo.
             AnimationSet set = anim.getSet();
             boolean left = enemy.isFacingLeft();
@@ -933,7 +949,7 @@ public class WorldRenderer {
             sx = footX - size / 2;
             sy = footY - set.getSourceHeight();
         } else {
-            sprite = assets.enemy(enemy.getSpriteKey(), enemy.isFacingLeft(),
+            sprite = assets.enemy(pose != null ? pose : enemy.getSpriteKey(), enemy.isFacingLeft(),
                     enemy.isHurtFlashing() && !VisualComfort.isReduceFlashes());
             size = sprite.getWidth(); // 32 px nos inimigos comuns, 48 px no Guardião
             sx = ex + (enemy.getWidth() - size) / 2;
@@ -950,6 +966,9 @@ public class WorldRenderer {
             drawRim(g, sprite, drawX, drawY);
         }
         g.drawImage(sprite, drawX, drawY, null);
+        if (enemy.isBoss() && enemy.isAlive() && HUD.isVulnerable(enemy)) {
+            drawVulnerableMark(g, enemy.getCenterX(), sy - 8, ambientTime);
+        }
         if (enemy.isWarded()) {
             double pulse = 0.5 + 0.5 * Math.sin(enemy.getAnimationTime() * 8);
             g.setColor(new Color(150, 230, 255, (int) (70 + 80 * pulse)));
@@ -1027,6 +1046,24 @@ public class WorldRenderer {
         g.drawImage(rim, sx, sy + 1, null);
     }
 
+    /**
+     * 1.4.3: marca de vulnerabilidade sobre a cabeça do chefe (dois chevrons dourados pulsando): a informação mais
+     * importante da luta fica onde o jogador já está olhando, sem texto.
+     */
+    private static void drawVulnerableMark(Graphics2D g, double cx, double y, double time) {
+        double bob = Math.sin(time * 6) * 2;
+        int a = (int) (160 + 90 * VisualComfort.blink(time, 6));
+        int x = (int) Math.round(cx);
+        int top = (int) Math.round(y + bob);
+        for (int k = 0; k < 2; k++) {
+            int yy = top + k * 5;
+            g.setColor(new Color(0, 0, 0, a / 2));
+            g.fillPolygon(new int[]{x - 7, x, x + 7, x + 7, x, x - 7}, new int[]{yy + 1, yy + 6, yy + 1, yy + 4, yy + 9, yy + 4}, 6);
+            g.setColor(new Color(255, 214, 92, a));
+            g.fillPolygon(new int[]{x - 6, x, x + 6, x + 6, x, x - 6}, new int[]{yy, yy + 5, yy, yy + 2, yy + 7, yy + 2}, 6);
+        }
+    }
+
     /** Cores do contorno de leitura (ARGB com a opacidade embutida): frio nas Cavernas, quente na Fundição. */
     static final int RIM_CAVERNS = 0x4CCFC6E6;
     static final int RIM_FOUNDRY = 0x4CE6D6BE;
@@ -1086,6 +1123,9 @@ public class WorldRenderer {
     }
 
     private void drawProjectile(Graphics2D g, Projectile projectile) {
+        if (projectile.getOwner() != null) {
+            drawThreatTrail(g, projectile);
+        }
         if (projectile.isHarpoon() || projectile.isChain()) {
             foundry.drawProjectile(g, projectile);
             return;
@@ -1104,6 +1144,24 @@ public class WorldRenderer {
         g.rotate(projectile.getAngle());
         g.drawImage(arrow, -arrow.getWidth() / 2, -arrow.getHeight() / 2, null);
         g.setTransform(old);
+    }
+
+    /**
+     * 1.4.3: rastro curto atrás dos projéteis inimigos (três pontos que somem) e sombra escura embaixo: o projétil se
+     * destaca do chão e mostra a direção, sem brilho excessivo. Os do jogador não ganham rastro (não são ameaça).
+     */
+    private void drawThreatTrail(Graphics2D g, Projectile p) {
+        double a = p.getAngle();
+        double cx = p.getCenterX();
+        double cy = p.getCenterY();
+        g.setColor(new Color(0, 0, 0, 90));
+        g.fillOval((int) Math.round(cx - 4), (int) Math.round(cy + 3), 8, 3);
+        for (int k = 1; k <= 3; k++) {
+            int x = (int) Math.round(cx - Math.cos(a) * 5 * k);
+            int y = (int) Math.round(cy - Math.sin(a) * 5 * k);
+            g.setColor(new Color(255, 214, 150, 150 - 40 * k));
+            g.fillRect(x - 1, y - 1, 3 - (k > 1 ? 1 : 0), 3 - (k > 1 ? 1 : 0));
+        }
     }
 
     /** Estilhaço de cristal: losango violeta com brilho claro, girado na direção do voo. */
@@ -1263,6 +1321,13 @@ public class WorldRenderer {
                 }
             }
         }
+        lights.addAll(ArenaRenderer.lights(room, cachedFloor, time)); // 1.4.3: luzes das estruturas da arena
+        int shotLights = 0; // 1.4.3: projéteis inimigos acendem uma luz pequena (limitada a 12 por quadro)
+        for (Projectile shot : room.getProjectiles()) {
+            if (shot.isAlive() && shot.getOwner() != null && shotLights++ < MAX_PROJECTILE_LIGHTS) {
+                lights.add(new LightSource(shot.getCenterX(), shot.getCenterY(), PROJECTILE_LIGHT_RADIUS, 0.45));
+            }
+        }
         if (room.isSafeZone()) { // iluminação quente do Santuário: os balcões ficam sempre visíveis
             for (Merchant merchant : room.getMerchants()) {
                 lights.add(new LightSource(merchant.getCenterX(), merchant.getAnchorY() - 30, 170, 0.8));
@@ -1271,8 +1336,9 @@ public class WorldRenderer {
         }
         lighting.render(g, lights, room.getWidthPx(), room.getHeightPx(),
                 room.isSafeZone() ? Palette.SANCTUARY_DARKNESS
-                        : VisualComfort.darkness(cachedBiome == Biome.FOUNDRY ? Palette.FOUNDRY_DARKNESS
-                        : cavernTiles ? Palette.CAVERN_DARKNESS : Palette.AMBIENT_DARKNESS));
+                        : VisualComfort.darkness(ArenaRenderer.darkness(room, cachedFloor,
+                        cachedBiome == Biome.FOUNDRY ? Palette.FOUNDRY_DARKNESS
+                        : cavernTiles ? Palette.CAVERN_DARKNESS : Palette.AMBIENT_DARKNESS)));
         for (Decoration decoration : room.getDecorations()) {
             Decoration.Light light = decoration.getLight();
             if (light != null && light.glowRgb() != 0) {
@@ -1331,9 +1397,12 @@ public class WorldRenderer {
                 }
             }
             ArenaRenderer.paintFloor(g, room, cachedBiome, cachedFloor); // 1.4.2: arena gravada no piso
+            ArenaRenderer.paintGrade(g, room, cachedFloor); // 1.4.3: paleta da arena
+            ArenaRenderer.paintArchitecture(g, room, cachedFloor); // 1.4.3: composição própria de cada arena
             for (int row = 0; row < room.getRows(); row++) {
                 for (int col = 0; col < room.getCols(); col++) {
                     drawContactShadows(g, room, col, row);
+                    drawObstacleEdges(g, room, col, row);
                 }
             }
             for (Direction side : room.getDoors().keySet()) {
@@ -1439,6 +1508,32 @@ public class WorldRenderer {
             g.fillRect(x + 6, y, T - 12, 6);
         }
     }
+
+    /**
+     * 1.4.3: separação dos obstáculos sólidos (pilares e blocos no meio da sala): aresta de cima clara e base escura
+     * onde encostam no chão — lê como volume que bloqueia, não como desenho do piso.
+     */
+    private void drawObstacleEdges(Graphics2D g, Room room, int col, int row) {
+        Tile t = room.getTile(col, row);
+        if (t != Tile.PILLAR && t != Tile.BLOCKED) {
+            return;
+        }
+        int x = col * T;
+        int y = row * T;
+        if (!room.getTile(col, row - 1).isWall()) {
+            g.setColor(OBSTACLE_RIM);
+            g.fillRect(x + 1, y, T - 2, 1);
+        }
+        if (!room.getTile(col, row + 1).isWall()) {
+            g.setColor(OBSTACLE_BASE);
+            g.fillRect(x, y + T - 2, T, 2);
+            g.setColor(new Color(0, 0, 0, 60));
+            g.fillRect(x + 2, y + T, T - 4, 3);
+        }
+    }
+
+    static final Color OBSTACLE_RIM = new Color(255, 236, 210, 70);
+    static final Color OBSTACLE_BASE = new Color(0, 0, 0, 130);
 
     /** Variante de piso determinística por posição (maioria lisa, algumas rachadas ou com ossos). */
     private static int floorVariant(int col, int row) {

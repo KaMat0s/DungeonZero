@@ -1,5 +1,50 @@
 # Desempenho
 
+## 1.4.3 — Identidade visual, animações e refinamento de combate
+
+### Windows (janela real) — medição nova
+
+O workflow do GitHub Actions ganhou o passo **"Medição de quadros no Windows"**: a ferramenta de desenvolvimento abre a
+**janela de verdade do jogo** no runner Windows (`windows-latest`), com o **loop normal do jogo** (alvo de 60 quadros
+por segundo, o mesmo da versão comercial), deixa o bot lutar na sala e cronometra **cada quadro** pelo próprio loop
+(`GameLoop.FrameObserver`, desligado no jogo normal). Descarta os 3 primeiros segundos e mede 30 s em quatro cenas:
+andar 8 (sala comum das Cavernas), arena do Cavaleiro (10), andar 23 (sala comum da Fundição) e arena do Axioma (30).
+O resultado vai para o artefato **DungeonZero-fps-windows** (`fps-windows.txt`). Os números da execução estão em
+`docs/RELATORIO-1.4.3.md` (seção "Desempenho medido").
+
+Limites desta medição: é a máquina virtual do GitHub (sem placa de vídeo dedicada, tela do runner), não o computador
+de um jogador; vale como piso de referência e para comparar versões. A verificação numa máquina real continua no
+roteiro (`docs/PLAYTEST-1.4.3.md`, item K1, com a mesma ferramenta).
+
+### Linux (contêiner, só referência)
+
+Mesmo ambiente das versões anteriores (2 vCPUs, OpenJDK 21, Xvfb, renderização por software). **Não vale como
+medição de Windows.**
+
+`Bench142` (300 quadros de `GamePanel.renderFrame` em 1920×1080 depois de 120 de aquecimento, perfil "raridade
+elevada", semente 1001), **1.4.2 e 1.4.3 rodados em sequência no mesmo contêiner, duas rodadas cada**
+(mediana / p95 em ms):
+
+| Cena | 1.4.2 rodada 1 | 1.4.3 rodada 1 | 1.4.2 rodada 2 | 1.4.3 rodada 2 |
+|---|---|---|---|---|
+| Andar 8, sala comum (5 inimigos) | 9,29 / 14,59 | 9,62 / 15,88 | 15,94 / 17,19 | 10,00 / 15,25 |
+| Andar 23, sala comum (5–6) | 15,01 / 17,52 | 11,50 / 17,75 | 12,17 / 16,18 | 15,10 / 17,40 |
+| Arena do Cavaleiro (10) | 15,36 / 18,72 | 15,88 / 19,90 | 10,55 / 19,33 | 11,06 / 18,06 |
+| Arena do Axioma (30) | 12,16 / 23,12 | 11,31 / 19,41 | 11,20 / 20,80 | 11,96 / 18,18 |
+
+A variação entre rodadas da **mesma** versão (até 6 ms na mediana) é maior que a diferença entre as versões: não há
+regressão mensurável no desenho com as folhas novas, as arenas e as luzes. Custos novos por quadro: até 12 luzes de
+projéteis inimigos (raio 26 px), rastro curto dos projéteis inimigos, contorno escuro das áreas de perigo, marcador de
+vulnerabilidade; as estruturas e o tom das arenas são pintados **uma vez** na imagem da sala.
+
+Janela real no Xvfb (`DevDiagnostics --andar=10 --chefe --medir-fps=10`, tela cheia 1920×1080 por software):
+27,4 quadros por segundo, intervalo mediano 36 ms — o custo dominante aqui é copiar a imagem de 1920×1080 para a tela
+virtual sem aceleração; serve só para provar que a ferramenta funciona, não como número de desempenho.
+
+### Memória
+A maior folha nova é a do Axioma (3312×5328, ~70 MB decodificada só durante o carregamento; os quadros são recortados
+e a folha inteira é descartada, como desde a 1.4.1).
+
 ## 1.4.2 — Polimento Final e Playtest
 
 **A medição completa da 1.4.1 (30 andares, duas configurações de heap) não foi refeita nesta versão.** O que mudou no

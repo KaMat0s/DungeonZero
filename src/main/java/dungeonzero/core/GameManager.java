@@ -1449,7 +1449,14 @@ public class GameManager implements GameView {
                     }
                 }
             }
-            case GAME_OVER -> updateGameOver();
+            case GAME_OVER -> {
+                // 1.4.3: a queda do herói (4 quadros) aparece antes da tela de derrota; até lá nenhuma tecla da tela
+                // de derrota é aceita (o jogador não escolhe às cegas)
+                deathSeconds += deltaSeconds;
+                if (deathSeconds >= DEATH_REVEAL_SECONDS) {
+                    updateGameOver();
+                }
+            }
             case VICTORY -> {
                 if (input.wasPressed(GameAction.CONFIRM)) {
                     newGame();
@@ -1845,6 +1852,7 @@ public class GameManager implements GameView {
         bossFellThisFrame = false;
         if (!player.isAlive()) {
             state = GameState.GAME_OVER;
+            deathSeconds = 0;
             gameOverDetail = false;
             commerceReportVisible = false;
             gameOverSelection = 0;
@@ -2445,6 +2453,20 @@ public class GameManager implements GameView {
     }
 
     /** Tempo de partida, contado somente no estado PLAYING. */
+    /** Tempo da queda do herói antes da tela de derrota (1.4.3): 4 quadros de 0,16 s e uma pausa curta. */
+    public static final double DEATH_REVEAL_SECONDS = 0.9;
+    private double deathSeconds;
+
+    @Override
+    public double getDeathSeconds() {
+        return state == GameState.GAME_OVER ? deathSeconds : 0;
+    }
+
+    /** Tela de derrota já visível (a queda do herói terminou). */
+    public boolean isDefeatScreenVisible() {
+        return state == GameState.GAME_OVER && deathSeconds >= DEATH_REVEAL_SECONDS;
+    }
+
     @Override
     public double getPlayTimeSeconds() {
         return playTimeSeconds;

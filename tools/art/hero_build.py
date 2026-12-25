@@ -38,6 +38,8 @@ HANDS = {k: ((x - 48) * R.K + R.CELL_W / 2, (y - 60) * R.K + R.FEET_Y - 1) for k
 HANDS.update({'idle_down': (51.0, 46.0), 'idle_right': (69.5, 51.5), 'idle_up': (78.5, 36.5), 'idle_left': (60.0, 53.0)})
 ANGLE_OVERRIDE = {'cut_0': 290.0, 'hurt_1': 60.0, 'cut_2': 0.5}
 VIEWS = ('down', 'up', 'right', 'left')
+RUN_FRAMES = 6
+RIG_CLIPS = {}  # (tipo, vista) -> quadros gerados por hero_rig143
 FACING = {'down': 90.0, 'up': 270.0, 'right': 0.0, 'left': 180.0}
 GROUPS = ('one', 'dual', 'heavy', 'fist', 'bow')
 
@@ -147,11 +149,13 @@ def build_frames():
         meta[f'idle_{v}_0'] = meta[base]
         h = meta[base][0]
         meta[f'idle_{v}_1'] = ((h[0], h[1] + 1) if h else None, None)
-    for v in VIEWS:
-        for k in range(4):
-            img, lean, bob = run_frame(frames[f'walk_{v}_{k}'], v, k)
-            frames[f'run_{v}_{k}'] = img
-            meta[f'run_{v}_{k}'] = (run_hand(meta[f'walk_{v}_{k}'][0], lean, bob), meta[f'walk_{v}_{k}'][1])
+    # 1.4.3: corrida própria (6 quadros), esquiva, queda, poção e ressonância nas 4 direções — rig articulado sobre
+    # as quatro vistas aprovadas (tools/art/hero_rig143.py); substitui a corrida derivada da caminhada (1.4.2)
+    import hero_rig143
+    nf, nm, rig_clips = hero_rig143.build(frames, meta, HANDS)
+    frames.update(nf)
+    meta.update(nm)
+    RIG_CLIPS.update(rig_clips)
     for v in ('down', 'up'):
         for k in (1, 3):
             frames[f'crouch_{v}_{k}'] = crouch(frames[f'walk_{v}_{k}'])
@@ -312,8 +316,12 @@ def loco_clip(group, view, kind, meta):
         bodies = [f'idle_{view}_0', f'idle_{view}_1']
         swing = [0, 2]
     else:
-        bodies = [f'{"run" if kind == "run" else "walk"}_{view}_{k}' for k in range(4)]
-        swing = [-6, 0, 6, 0] if kind == 'walk' else [-10, 0, 10, 0]
+        if kind == 'run':
+            bodies = [f'run_{view}_{k}' for k in range(RUN_FRAMES)]
+            swing = [-10, -4, 6, 10, 4, -6]
+        else:
+            bodies = [f'walk_{view}_{k}' for k in range(4)]
+            swing = [-6, 0, 6, 0]
     out = []
     for b, s in zip(bodies, swing):
         out.append(entry_for(view, b, meta, rest + s, c))
@@ -357,22 +365,16 @@ def guard_clip(group, view, kind, meta):
 
 
 def misc_clips(meta):
+    """Esquiva, queda, poção e ressonância (1.4.3): quadros próprios de cada vista, sem espelho; a arma fica na mão
+    (posição medida no rig) e, na queda, termina no chão junto do corpo."""
     clips = {}
     for v in VIEWS:
-        if v in ('right', 'left'):
-            m = (lambda e: e) if v == 'right' else (lambda e: e.mirrored())
-            clips[f'dodge.{v}'] = [m(Entry(f'dodge_{k}')) for k in range(4)]
-            clips[f'death.{v}'] = [m(Entry('hurt_0')), m(Entry('death_0')),
-                                   m(Entry('death_1', meta['death_1'][0], meta['death_1'][1], 'back'))]
-            clips[f'potion.{v}'] = [m(Entry('pose_potion')), m(Entry('pose_potion'))]
-            clips[f'cast.{v}'] = [m(Entry('pose_cast')), m(Entry('pose_cast'))]
-        else:
-            clips[f'dodge.{v}'] = [Entry(f'crouch_{v}_1'), Entry(f'crouch_{v}_3'), Entry(f'crouch_{v}_1'),
-                                   Entry(f'walk_{v}_3')]
-            clips[f'death.{v}'] = [Entry('hurt_0'), Entry('death_0'),
-                                   Entry('death_1', meta['death_1'][0], meta['death_1'][1], 'back')]
-            clips[f'potion.{v}'] = [Entry('pose_potion'), Entry('pose_potion')]
-            clips[f'cast.{v}'] = [Entry('pose_cast'), Entry('pose_cast')]
+        for kind, clip in (('dodge', 'dodge'), ('death', 'death'), ('potion', 'potion'), ('cast', 'cast')):
+            seq = []
+            for name in RIG_CLIPS[(kind, v)]:
+                hand, ang = meta[name]
+                seq.append(Entry(name, hand, ang, 'back' if v == 'up' else 'front'))
+            clips[f'{clip}.{v}'] = seq
     return clips
 
 

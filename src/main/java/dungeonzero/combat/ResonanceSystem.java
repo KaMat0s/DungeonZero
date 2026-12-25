@@ -118,6 +118,13 @@ public class ResonanceSystem {
     private boolean stableNext;
     private int stableFrequencies;
 
+    /** Vezes em que uma defesa perfeita descartou o vermelho pendente para guardar o caminho defensivo (1.4.3). */
+    private int defensivePriorities;
+
+    public int getDefensivePriorities() {
+        return defensivePriorities;
+    }
+
     public int getStableFrequencies() {
         return stableFrequencies;
     }
@@ -251,10 +258,20 @@ public class ResonanceSystem {
     private void generate(ResonanceType type) {
         boolean renewed = state.isActive(type);
         double duration = frequencyDurationFor(type);
+        boolean stable = stableNext;
         if (stableNext) {
             stableNext = false;
             stableFrequencies++;
             duration = Math.min(config.frequencyDuration() * 2, duration * (1 + STABLE_BONUS));
+        }
+        if (stable && type == ResonanceType.BLUE && state.isActive(ResonanceType.RED)) {
+            // 1.4.3 (§7): prioridade defensiva. O vermelho (golpes) está quase sempre ativo e combinava na hora com
+            // qualquer frequência defensiva — o Véu Glacial (azul + cinza) era quase inalcançável (17 em 60 partidas
+            // do bot equilibrado). Só a esquiva perfeita PRECISA (azul estável) descarta o vermelho pendente e guarda
+            // o caminho defensivo: o próximo bloqueio forma o Véu. A esquiva perfeita comum continua formando a
+            // Ruptura e o bloqueio perfeito continua formando o Colapso (docs/BALANCEAMENTO.md, seção 1.4.3).
+            state.remove(ResonanceType.RED);
+            defensivePriorities++;
         }
         state.activate(type, duration);
         listener.onFrequencyGenerated(type, renewed);

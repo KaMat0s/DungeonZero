@@ -30,6 +30,8 @@ public class Malakar extends CavernBoss {
 
     public Malakar(double x, double y) {
         super(x, y, 40, 26, BASE_HP, BASE_ATTACK, 66, 1.4, 0.65, 34, 0.70, 0.35);
+        setVisualHeight(121); // 1.4.3: corpo desenhado atingível (getHurtBounds)
+        useAnimation("boss_malakar"); // 1.4.3: folha articulada (antes três vistas fixas)
     }
 
     @Override
@@ -51,6 +53,9 @@ public class Malakar extends CavernBoss {
 
     /** Núcleo exposto por alguns segundos (instabilidade da fase 3 ou cristais destruídos). */
     public void exposeCore(double seconds) {
+        if (coreExposed <= 0) {
+            playClipAnimation("exposed"); // 1.4.3: o peito se abre e o núcleo pulsa
+        }
         coreExposed = Math.max(coreExposed, seconds);
     }
 

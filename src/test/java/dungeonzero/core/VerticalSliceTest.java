@@ -253,6 +253,7 @@ class VerticalSliceTest {
         walkThroughDoor(door.getKey());
         game.getPlayer().takeDamage(1000);
         run(1);
+        DefeatReveal.await(game);
         press(KeyEvent.VK_ENTER);
         assertEquals(GameState.PLAYING, game.getState());
         assertEquals(1, game.getFloorNumber());

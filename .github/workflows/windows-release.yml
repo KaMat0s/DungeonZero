@@ -184,6 +184,37 @@ jobs:
           if (Compare-Object @($before) @($after)) { throw 'A ferramenta de diagnóstico mexeu na pasta de salvamento normal' }
           'Pasta normal intocada; pasta de desenvolvimento: ' + (Join-Path $env:APPDATA 'DungeonZero-dev')
 
+      # 1.4.3 (§11): tempo de cada quadro numa janela de verdade do Windows (loop real do jogo, bot lutando na sala).
+      # Só mede; não reprova a build (a tela do runner não é a de um jogador). Salvamento só na pasta de desenvolvimento.
+      - name: Medição de quadros no Windows (janela real, ferramenta de desenvolvimento)
+        continue-on-error: true
+        run: |
+          $normal = Join-Path $env:APPDATA 'DungeonZero'
+          $before = if (Test-Path $normal) { Get-ChildItem $normal -File | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } } else { @() }
+          if (Test-Path fps-windows.txt) { Remove-Item fps-windows.txt }
+          $cenas = @('--andar=8', '--andar=10 --chefe', '--andar=23', '--andar=30 --chefe')
+          foreach ($cena in $cenas) {
+            $argList = @('-jar', 'target\DungeonZero-DEV-diagnostico.jar') + $cena.Split(' ') + @('--perfil=HIGH_RARITY', '--medir-fps=30', '--saida=fps-windows.txt')
+            $p = Start-Process -FilePath java -ArgumentList $argList -RedirectStandardOutput fps-log.txt -PassThru -NoNewWindow
+            $null = $p.Handle  # sem isso o ExitCode volta vazio quando não se usa -Wait
+            if (-not $p.WaitForExit(900000)) { $p.Kill(); throw "Medição travou: $cena" }
+            $p.WaitForExit()
+            Get-Content fps-log.txt
+            if ($p.ExitCode -ne 0) { throw "Medição falhou ($cena, código $($p.ExitCode))" }
+            Add-Content fps-windows.txt ''
+          }
+          Get-Content fps-windows.txt
+          $after = if (Test-Path $normal) { Get-ChildItem $normal -File | ForEach-Object { "$($_.Name)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" } } else { @() }
+          if (Compare-Object @($before) @($after)) { throw 'A medição mexeu na pasta de salvamento normal' }
+
+      - name: Publicar medição de quadros no Windows
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: DungeonZero-fps-windows
+          path: fps-windows.txt
+          if-no-files-found: warn
+
       - name: Publicar ferramenta de diagnóstico (só desenvolvimento)
         uses: actions/upload-artifact@v6
         with:

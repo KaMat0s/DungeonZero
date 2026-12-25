@@ -259,6 +259,18 @@ public final class BalanceBot {
         hold(KeyEvent.VK_W, dy < -0.38);
     }
 
+    /** 1.4.3 (medição de quadros): quem avança o jogo é o loop da janela; o bot só decide as teclas. */
+    private boolean externalUpdate;
+
+    /** Decide as teclas de um quadro na sala atual sem avançar o jogo (usado com o loop real da janela). */
+    void drive() {
+        externalUpdate = true;
+        Room room = game.getCurrentRoom();
+        if (room != null && (game.getState() == GameState.PLAYING || game.getState() == GameState.LEVEL_UP)) {
+            step(room);
+        }
+    }
+
     void releaseAll() {
         for (Integer k : new ArrayList<>(held)) {
             hold(k, false);
@@ -566,7 +578,9 @@ public final class BalanceBot {
         if (game.getState() == GameState.LEVEL_UP) {
             releaseAll();
             chooseLevelUp();
-            game.update(DT);
+            if (!externalUpdate) {
+                game.update(DT);
+            }
             return;
         }
         Player p = game.getPlayer();
@@ -887,7 +901,9 @@ public final class BalanceBot {
             tap(KeyEvent.VK_R);
             potionsUsed++;
         }
-        game.update(DT);
+        if (!externalUpdate) {
+            game.update(DT);
+        }
     }
 
     /** Alcance de tiro da besta e distância em que o bot prefere recuar enquanto recarrega. */

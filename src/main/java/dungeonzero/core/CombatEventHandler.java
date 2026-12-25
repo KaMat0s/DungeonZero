@@ -212,8 +212,12 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     /** Chefe derrotado: explosão de partículas, onda e tremor (animação de derrota). */
     void onBossDefeated(Enemy boss) {
-        effects.shake(6, 0.8);
-        effects.spawnShockwave(boss.getCenterX(), boss.getCenterY(), 180);
+        // 1.4.3: derrota proporcional — chefes de 10/20/30 tremem mais e por mais tempo, com hitstop de encerramento;
+        // a animação de derrota própria de cada chefe toca como efeito (folha articulada)
+        boolean major = floorNumber.getAsInt() % 10 == 0;
+        effects.hitstop(major ? 0.22 : 0.14);
+        effects.shake(major ? 8 : 5, major ? 1.1 : 0.7);
+        effects.spawnShockwave(boss.getCenterX(), boss.getCenterY(), major ? 220 : 160);
         particles.burst(boss.getCenterX(), boss.getCenterY() - 20, 70, 60, 260, 1.2, 3, 0xFFB45CFF, -30);
         particles.burst(boss.getCenterX(), boss.getCenterY() - 20, 30, 30, 140, 1.4, 2, 0xFFFFE9A0, -60);
         sound.play(SoundSystem.Sound.KEEPER_PHASE);
@@ -259,9 +263,13 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
 
     @Override
     public void onCriticalHit(Enemy enemy, int damage) {
+        effects.hitstop(CRIT_HITSTOP); // 1.4.3: o crítico "pesa" um pouco mais que o acerto comum (máx. 0,07 s)
         effects.spawn("CRÍTICO!", enemy.getCenterX(), enemy.getY() - 34, EffectSystem.Kind.CRITICAL);
         particles.burst(enemy.getCenterX(), enemy.getCenterY(), 10, 60, 140, 0.35, 2, 0xFFFFD648, 0);
     }
+
+    /** Hitstop do golpe crítico (1.4.3). */
+    static final double CRIT_HITSTOP = 0.07;
 
     /** Hitstop do acerto comum pela categoria (1.4): armas pesadas "param" mais o mundo; rápidas, menos. */
     static double hitstopFor(Player p) {
@@ -338,6 +346,26 @@ final class CombatEventHandler implements CombatListener, ResonanceListener {
     @Override
     public void onEnemyAttackResolved(Enemy enemy, AttackOutcome outcome) {
         ai.onEnemyAttackResolved(enemy, outcome);
+        if (enemy.isBoss() && enemy.getStrikeKind() != null) {
+            bossImpact(enemy, enemy.getStrikeKind());
+        }
+    }
+
+    /**
+     * 1.4.3: impacto do golpe de chefe proporcional ao tamanho e à força — onda no chão e tremor sempre que o golpe
+     * sai (acertando ou não: o peso é do chefe), maiores nos golpes circulares e pesados e nos chefes de 10/20/30.
+     * O tremor respeita "Reduzir tremor" (EffectSystem) e as partículas, a opção de partículas.
+     */
+    void bossImpact(Enemy boss, Enemy.StrikeKind kind) {
+        boolean heavy = kind == Enemy.StrikeKind.SLAM || kind == Enemy.StrikeKind.HEAVY;
+        double size = Math.min(1.6, boss.getVisualHeight() / 80.0);
+        boolean major = floorNumber.getAsInt() % 10 == 0;
+        double amp = (heavy ? 3.0 : 1.6) * size * (major ? 1.25 : 1.0);
+        effects.shake(amp, heavy ? 0.28 : 0.16);
+        double fx = boss.getCenterX() + boss.getFacingX() * (kind == Enemy.StrikeKind.SLAM ? 0 : boss.getStrikeReach());
+        double fy = boss.getY() + boss.getHeight() + boss.getFacingY() * (kind == Enemy.StrikeKind.SLAM ? 0 : boss.getStrikeReach());
+        effects.spawnShockwave(fx, fy, (heavy ? 46 : 26) * size);
+        particles.burst(fx, fy - 2, (int) Math.round((heavy ? 14 : 7) * size), 40, 130, 0.45, 2, 0xFF9C8A7A, 80);
     }
 
     @Override

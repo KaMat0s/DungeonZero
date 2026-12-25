@@ -140,6 +140,7 @@ public abstract class BossBehavior extends BaseBehavior {
             lastPhase = phase;
             phaseChanges++;
             w.events().onKeeperPhase(ctl, phase);
+            boss.playClipAnimation("phase"); // 1.4.3: transição de fase animada (sem folha: nada)
             onPhase(ctl, w, phase);
             ctl.requestDecision();
         }

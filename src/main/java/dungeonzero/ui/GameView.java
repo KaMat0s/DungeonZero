@@ -32,6 +32,14 @@ public interface GameView {
 
     double getPlayTimeSeconds();
 
+    /**
+     * Segundos desde a queda do herói (1.4.3). O relógio da partida para na derrota; a animação da queda usa este,
+     * que continua andando até a tela de derrota aparecer. 0 com o herói vivo.
+     */
+    default double getDeathSeconds() {
+        return 0;
+    }
+
     int getEnemiesDefeated();
 
     boolean isExitUnlocked();
